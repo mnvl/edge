@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-06
+
 ### Added
 
 - A `.edge` model from its bytes, kept wherever a program keeps them: `Model::read_bytes()` and `Model::load_from_bytes()`

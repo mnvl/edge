@@ -43,7 +43,7 @@ distribution. To build one from source, with the Vulkan headers and loader, `gls
 SDK has the first three; CI builds pyedge this way and draws with it there, on lavapipe):
 
 ```bash
-pip install --no-binary pyrove "git+https://github.com/mnvl/edge@v3.0.1"
+pip install --no-binary pyrove "git+https://github.com/mnvl/edge@v3.1.0"
 ```
 
 `pyrove` and `pyedge` share rove's types through nanobind, and only between modules built with the same C++ ABI. That is why pyedge requires
@@ -127,8 +127,8 @@ The recipe is `conanfile.py` in this repository; it takes rove from rove's recip
 rove and edge are in ConanCenter, create both packages from checkouts:
 
 ```bash
-git clone --branch v3.0.1 https://github.com/mnvl/rove
-git clone --branch v3.0.1 https://github.com/mnvl/edge
+git clone --branch v3.1.0 https://github.com/mnvl/rove
+git clone --branch v3.1.0 https://github.com/mnvl/edge
 conan create rove -s compiler.cppstd=20
 conan create edge -s compiler.cppstd=20 --build=missing
 ```
@@ -140,7 +140,7 @@ in your project's `conanfile.txt`:
 
 ```ini
 [requires]
-edge/3.0.1
+edge/3.1.0
 
 [tool_requires]
 glslang/1.4.313.0
