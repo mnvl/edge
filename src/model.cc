@@ -190,6 +190,44 @@ void Model::bind_animations()
 		animation->model = self;
 }
 
+void Model::share_animations_of(Model const &other)
+{
+	if (&other == this)
+	{
+		throw std::invalid_argument("share_animations_of: a model's own clips");
+	}
+	std::unordered_map<std::string, std::shared_ptr<Joint>> by_name;
+	for (std::shared_ptr<Joint> const &joint : joints_)
+	{
+		by_name.emplace(joint->name, joint);
+	}
+	// (made aside: a refusal leaves the model's own)
+	animations_type shared;
+	shared.reserve(other.animations().size());
+	for (std::shared_ptr<Animation> const &animation : other.animations())
+	{
+		auto copy = std::make_shared<Animation>(*animation);
+		for (Sampler &sampler : copy->samplers)
+		{
+			std::shared_ptr<Joint> const joint = sampler.joint();
+			if (!joint)
+			{
+				continue;
+			}
+			auto const it = by_name.find(joint->name);
+			if (it == by_name.end())
+			{
+				throw std::invalid_argument("share_animations_of: clip '" + animation->name + "' moves joint '" + joint->name +
+					"', which this model has not");
+			}
+			sampler.set_joint(it->second);
+		}
+		shared.push_back(std::move(copy));
+	}
+	animations_ = std::move(shared);
+	bind_animations();
+}
+
 void Model::load_from_gltf(std::string const &filename, GltfOptions const &options)
 {
 	load(GltfLoader::read(filename, options, mesh_serialization_type()), options.keep_cpu_copy, false);

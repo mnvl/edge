@@ -7,11 +7,14 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
+#include <miniz.h>
 #include <rove/vec.h>
 
 #include "image.h"
@@ -64,6 +67,36 @@ edge::Image<bgra8> gradients(int width, int height)
 			image(x, y) = bgra8(std::uint8_t(255 * x / (width - 1)), std::uint8_t(255 * y / (height - 1)),
 				std::uint8_t(255 * (x + y) / (width + height - 2)), 255);
 	return image;
+}
+
+/// A picture with detail everywhere, as a model's texture has (cloth, skin): gradients, a grain of a few levels and edges, different
+/// in every block, so that no two blocks are the same to begin with.
+edge::Image<bgra8> detailed(int width, int height)
+{
+	edge::Image<bgra8> image(width, height);
+	std::uint32_t state = 12345;
+	auto const grain = [&] {
+		state = state * 1664525u + 1013904223u;
+		return int(state >> 29) - 4;          // -4 .. 3
+	};
+	auto const level = [](int v) { return std::uint8_t(std::clamp(v, 0, 255)); };
+	for (int y = 0; y < height; ++y)
+		for (int x = 0; x < width; ++x)
+		{
+			int const stripe = ((x / 11 + y / 7) % 3) * 40;
+			image(x, y) = bgra8(level(60 + 120 * x / width + stripe + grain()), level(90 + 100 * y / height + grain()),
+				level(140 - stripe + grain()), 255);
+		}
+	return image;
+}
+
+/// The bytes deflated (miniz's, at its default level).
+std::size_t deflated(std::vector<std::uint8_t> const &bytes)
+{
+	mz_ulong size = mz_compressBound(mz_ulong(bytes.size()));
+	std::vector<unsigned char> out(size);
+	BOOST_REQUIRE_EQUAL(mz_compress(out.data(), &size, bytes.data(), mz_ulong(bytes.size())), MZ_OK);
+	return std::size_t(size);
 }
 
 }
@@ -154,6 +187,82 @@ BOOST_AUTO_TEST_CASE(the_same_image_gives_the_same_bytes_and_a_big_one_too_acros
 	BOOST_CHECK(a == edge::compress_bc7(image, edge::BlockContent::Colour));
 	// the picture's last rows are not the first's: the parts the cores had are put together in order
 	BOOST_TEST(psnr(image, decode(a, 256, 130)) > 38.0);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+// compress_bc7() with a lambda (bc7enc_rdo's entropy reduction): the blocks are still a BC7 texture of the image, close to it, but
+// they pack smaller under an LZ compressor (deflate here, miniz's: zstd and the rest find the same repeats), the more so and the
+// further from the picture the larger the lambda; with none they are the blocks made without it.
+
+BOOST_AUTO_TEST_SUITE(image_compress_bc7_rdo)
+
+BOOST_AUTO_TEST_CASE(no_lambda_is_the_blocks_made_without_it)
+{
+	auto const image = detailed(64, 48);
+	for (auto content : {edge::BlockContent::Colour, edge::BlockContent::Data})
+		BOOST_CHECK(edge::compress_bc7(image, content, 0.0f) == edge::compress_bc7(image, content));
+}
+
+BOOST_AUTO_TEST_CASE(a_lambda_packs_the_blocks_smaller_and_a_larger_one_smaller_still_at_more_error)
+{
+	auto const image = detailed(256, 256);
+	for (auto content : {edge::BlockContent::Colour, edge::BlockContent::Data})
+	{
+		auto const plain = edge::compress_bc7(image, content);
+		auto const one = edge::compress_bc7(image, content, 1.0f);
+		auto const four = edge::compress_bc7(image, content, 4.0f);
+		BOOST_REQUIRE_EQUAL(one.size(), plain.size());
+		BOOST_REQUIRE_EQUAL(four.size(), plain.size());
+		BOOST_TEST_MESSAGE("deflated " << deflated(plain) << ", lambda 1 " << deflated(one) << ", 4 " << deflated(four) << "; psnr " <<
+			psnr(image, decode(plain, 256, 256)) << ", " << psnr(image, decode(one, 256, 256)) << ", " << psnr(image, decode(four, 256, 256)));
+		BOOST_TEST(deflated(one) < 0.8 * deflated(plain));
+		BOOST_TEST(deflated(four) < 0.8 * deflated(one));
+		double const p0 = psnr(image, decode(plain, 256, 256)), p1 = psnr(image, decode(one, 256, 256)), p4 = psnr(image, decode(four, 256, 256));
+		BOOST_TEST(p1 < p0);
+		BOOST_TEST(p4 < p1);
+		// (the picture is still there: 30 dB is some 8 levels of 255 off a texel on average, on a grain BC7 takes worst; a model's
+		// texture, smoother, is nearer)
+		BOOST_TEST(p1 > 30.0);
+	}
+}
+
+BOOST_AUTO_TEST_CASE(a_smooth_picture_stays_as_close_as_a_block_of_it_can_be)
+{
+	// the error of a smooth block shows (banding), so it is weighed more: a gradient is as near as without the reduction
+	auto const image = gradients(128, 128);
+	double const plain = psnr(image, decode(edge::compress_bc7(image, edge::BlockContent::Colour), 128, 128));
+	double const reduced = psnr(image, decode(edge::compress_bc7(image, edge::BlockContent::Colour, 4.0f), 128, 128));
+	BOOST_TEST(reduced > plain - 3.0, "psnr " << plain << " without, " << reduced << " at lambda 4");
+}
+
+BOOST_AUTO_TEST_CASE(alpha_is_kept_where_it_is_opaque_and_where_it_is_clear)
+{
+	edge::Image<bgra8> image = detailed(64, 64);
+	for (int y = 0; y < 64; ++y)
+		for (int x = 0; x < 64; ++x)
+			image(x, y).a = x < 32 ? 255 : 0;
+	auto const decoded = decode(edge::compress_bc7(image, edge::BlockContent::Colour, 4.0f), 64, 64);
+	for (int y = 0; y < 64; ++y)
+		for (int x = 0; x < 64; ++x)
+			BOOST_REQUIRE_MESSAGE(x < 32 ? decoded(x, y).a >= 250 : decoded(x, y).a <= 5, "texel " << x << "," << y << " alpha " << int(decoded(x, y).a));
+}
+
+BOOST_AUTO_TEST_CASE(the_same_image_gives_the_same_bytes_however_many_blocks_and_cores)
+{
+	// more blocks than one stretch of the reduction (they are reduced a stretch at a time, the stretches over the cores)
+	auto const image = detailed(512, 260);
+	auto const a = edge::compress_bc7(image, edge::BlockContent::Colour, 1.0f);
+	BOOST_CHECK(a == edge::compress_bc7(image, edge::BlockContent::Colour, 1.0f));
+	// (every stretch back in its place: the picture differs everywhere, so one out of place would be far off it)
+	BOOST_TEST(psnr(image, decode(a, 512, 260)) > 30.0);
+}
+
+BOOST_AUTO_TEST_CASE(a_lambda_below_zero_or_not_a_number_is_refused)
+{
+	auto const image = detailed(16, 16);
+	for (float lambda : {-0.5f, std::nanf(""), std::numeric_limits<float>::infinity()})
+		BOOST_CHECK_THROW(edge::compress_bc7(image, edge::BlockContent::Colour, lambda), std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

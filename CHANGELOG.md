@@ -5,6 +5,22 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Compact meshes: `.edge` version 13 (versions 10 to 12 still read). `compact_vertices(mesh)` (`SerializedMesh::compact`;
+  `ConvertOptions::compact_vertices`, `edge_convert --compact-vertices`) puts every float of a vertex but its joint weights in 16 bits
+  over its range in the mesh (within half a step of it, the ends of each range as they were), its joint indices and indices as narrow
+  as they fit, and grows a skinned mesh's pose box by the most a vertex moved; the file has them so (`pack_compact_vertices()`,
+  `pack_compact_indices()`), and reading it gives them back to the bit. A mesh is written whole unless it is compact; a model loaded and
+  saved again is written whole. A game's skinned and static models: their meshes some two thirds of the bytes zstd'd.
+- BC7 with less entropy: `TextureOptions::bc7_rdo` (`edge_convert --bc7-rdo LAMBDA`): the textures made BC7 by the converter are made
+  again by bc7enc_rdo's entropy reduction (`compress_bc7(image, content, rdo_lambda)`), blocks that repeat the bytes before them, which
+  zstd or deflate packs to a third or less, a few levels of 255 off the picture. Not with ASTC or uncompressed textures.
+- A size limit for a model's textures: `TextureOptions::max_side` (`edge_convert --max-texture-size N`, `limit_texture_size()`), after
+  the atlas: every texture at most that many texels a side, halved as its mips are, compressed or not.
+- One model plays another's clips: `Model::share_animations_of(other)`, copies of its animations that share their keys, aimed at this
+  model's joints by name (a keeper converted without clips plays a player's).
+
 ## [3.1.0] - 2026-12-06
 
 ### Added

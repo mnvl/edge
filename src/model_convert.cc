@@ -4,6 +4,7 @@
 #include "model_convert.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <filesystem>
@@ -46,8 +47,9 @@ std::string describe(GltfOptions const &options, LodOptions const &lods, float t
 		" mipmaps=" + (options.mipmaps ? "1" : "0") + " occlusion=" + (options.occlusion ? "1" : "0") + " pose_margin=" + number(options.pose_margin) + " codec=" +
 		(textures.codec == TextureCodec::BC7 ? "bc7" : "astc") + " lods=" + ratios + " lod_min_triangles=" + std::to_string(lods.min_triangles) +
 		" lod_lock_border=" + (lods.lock_border ? "1" : "0") + " tile=" + number(tile_metres) + " atlas=" + atlas + " atlas_size=" +
-		std::to_string(textures.atlas_size) + " atlas_keep=" + keep + " emissive=" + (textures.emissive ? "1" : "0") + " skinned_colors=" +
-		(convert.skinned_colors ? "1" : "0");
+		std::to_string(textures.atlas_size) + " atlas_keep=" + keep + " emissive=" + (textures.emissive ? "1" : "0") + " max_side=" +
+		std::to_string(textures.max_side) + " bc7_rdo=" + number(textures.bc7_rdo) + " skinned_colors=" + (convert.skinned_colors ? "1" : "0") +
+		" compact_vertices=" + (convert.compact_vertices ? "1" : "0");
 }
 
 template <class M>
@@ -73,13 +75,21 @@ std::vector<std::size_t> convert_as(std::shared_ptr<Renderer> const &renderer, s
 		atlas.keep = textures.atlas_keep;
 		atlas_materials(serialized, atlas);
 	}
+	if (textures.max_side > 0)
+	{
+		limit_texture_size(serialized, textures.max_side);
+	}
 	for (SerializedMesh &mesh : serialized.meshes)
 	{
 		add_lods(mesh, lods);
+		if (how.compact_vertices)
+		{
+			compact_vertices(mesh);
+		}
 	}
 	if (bake)
 	{
-		bake_textures(serialized, textures.codec);
+		bake_textures(serialized, textures.codec, textures.bc7_rdo);
 	}
 	serialized.options = describe(options, lods, tile_metres, textures, how);
 	Model::write_file(serialized, temporary);
@@ -117,6 +127,18 @@ std::vector<std::size_t> convert_gltf_to_edge(std::string const &gltf_file, std:
 	if (!options.compress_textures && textures.codec == TextureCodec::ASTC)
 	{
 		throw std::invalid_argument("texture options: ASTC needs compress_textures");
+	}
+	if (textures.max_side < 0)
+	{
+		throw std::invalid_argument("texture options: max_side " + std::to_string(textures.max_side) + ", 0 (none) or more");
+	}
+	if (!std::isfinite(textures.bc7_rdo) || textures.bc7_rdo < 0)
+	{
+		throw std::invalid_argument("texture options: bc7_rdo " + std::to_string(textures.bc7_rdo) + ", 0 (none) or more");
+	}
+	if (textures.bc7_rdo > 0 && (!options.compress_textures || textures.codec != TextureCodec::BC7))
+	{
+		throw std::invalid_argument("texture options: bc7_rdo is for textures made BC7 (compress_textures, codec BC7)");
 	}
 	// the textures are read as they are and made BC7 with their mips here (bake_textures()), not BC1 or BC3 without mips by the loader
 	bool const bake = options.compress_textures;

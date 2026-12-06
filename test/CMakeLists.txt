@@ -13,6 +13,7 @@ SET(EDGE_TEST_SOURCES
   test_blend_order.cc
   test_bundled_runtime.cc
   test_camera.cc
+  test_compact_vertices.cc
   test_custom_attributes.cc
   test_debug_lines.cc
   test_dds.cc

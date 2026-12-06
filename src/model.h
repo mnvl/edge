@@ -82,6 +82,13 @@ public:
 	/// rebuilds these joints.  Needs this model to be owned by a shared_ptr.
 	void bind_animations();
 
+	/// The clips of @p other, a model of the same skeleton, in place of this model's own: copies of its animations that share their keys
+	/// (as an instance's share its prototype's), each sampler aimed at this model's joint of the same name, and bound to this model
+	/// (bind_animations(): it must be owned by a shared_ptr).  Two models that play the same clips keep them once (a player's and a
+	/// keeper's, say); an instance of this one has them too.  std::invalid_argument, the model as it was, for a clip on a joint this model
+	/// has none of the name of, or for @p other this model itself.
+	void share_animations_of(Model const &other);
+
 	virtual std::shared_ptr<Joint> add_joint();
 	virtual std::shared_ptr<Mesh> add_mesh() = 0;
 	/// What serialization_type() says of the meshes add_mesh() makes: the type a .edge file's meshes must be of for this model.

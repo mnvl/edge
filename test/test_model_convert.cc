@@ -5,6 +5,8 @@
 // an AnimatedModelPTBNJWT file and any other a StaticModelPTBNT one, made with the options it was given, and a conversion that
 // fails leaves no output behind -- a half-written file would look up to date to a build that goes by file times.
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -319,7 +321,16 @@ BOOST_AUTO_TEST_CASE(a_converted_file_says_the_pipeline_and_the_options_that_mad
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("srgb.edge"), srgb);
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("lods.edge"), plain, lods);
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("phone.edge"), plain, edge::LodOptions(), 0, phone);
-	for (char const *name : {"srgb.edge", "lods.edge", "phone.edge"})
+	edge::TextureOptions small;
+	small.max_side = 2;
+	edge::TextureOptions reduced;
+	reduced.bc7_rdo = 1.5f;
+	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("small.edge"), plain, edge::LodOptions(), 0, small);
+	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("reduced.edge"), plain, edge::LodOptions(), 0, reduced);
+	edge::ConvertOptions compact;
+	compact.compact_vertices = true;
+	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("compact.edge"), plain, edge::LodOptions(), 0, edge::TextureOptions(), compact);
+	for (char const *name : {"srgb.edge", "lods.edge", "phone.edge", "small.edge", "reduced.edge", "compact.edge"})
 	{
 		edge::SerializedModel const b = edge::Model::read_file(out(name));
 		BOOST_TEST(b.pipeline == hash, name);
@@ -329,6 +340,102 @@ BOOST_AUTO_TEST_CASE(a_converted_file_says_the_pipeline_and_the_options_that_mad
 	// the same options, the same words
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("again.edge"), plain);
 	BOOST_TEST(edge::Model::read_file(out("again.edge")).options == a.options);
+}
+
+BOOST_AUTO_TEST_CASE(a_size_limit_makes_every_texture_that_size_or_less_compressed_or_not)
+{
+	edge::TextureOptions small;
+	small.max_side = 2;
+	edge::GltfOptions gpu;
+	gpu.compress_textures = false;
+	gpu.mipmaps = true;
+	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("full.edge"), edge::GltfOptions());
+	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("bc7.edge"), edge::GltfOptions(), edge::LodOptions(), 0, small);
+	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("gpu.edge"), gpu, edge::LodOptions(), 0, small);
+	edge::SerializedModel const full = edge::Model::read_file(out("full.edge"));
+	BOOST_REQUIRE(!full.textures.empty());
+	bool larger = false;
+	for (auto const &t : full.textures)
+		larger = larger || std::max(t.width, t.height) > 2;
+	BOOST_REQUIRE_MESSAGE(larger, "the test model has a texture over the limit");
+	for (char const *name : {"bc7.edge", "gpu.edge"})
+	{
+		edge::SerializedModel const m = edge::Model::read_file(out(name));
+		BOOST_TEST(m.textures.size() == full.textures.size(), name);
+		for (auto const &t : m.textures)
+			BOOST_TEST(std::max(t.width, t.height) <= 2, name << ": " << t.filename << " is " << t.width << " x " << t.height);
+	}
+	for (auto const &t : edge::Model::read_file(out("bc7.edge")).textures)
+		BOOST_TEST(t.pixel_format == edge::PixelFormat::BC7);
+}
+
+BOOST_AUTO_TEST_CASE(a_bc7_lambda_is_for_textures_made_BC7_by_the_converter)
+{
+	edge::TextureOptions reduced;
+	reduced.bc7_rdo = 1.0f;
+	edge::GltfOptions gpu;
+	gpu.compress_textures = false;
+	BOOST_CHECK_THROW(edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("gpu.edge"), gpu, edge::LodOptions(), 0, reduced), std::invalid_argument);
+	BOOST_CHECK(!std::filesystem::exists(out("gpu.edge")));
+	edge::TextureOptions phone = reduced;
+	phone.codec = edge::TextureCodec::ASTC;
+	BOOST_CHECK_THROW(edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("phone.edge"), edge::GltfOptions(), edge::LodOptions(), 0, phone), std::invalid_argument);
+	BOOST_CHECK(!std::filesystem::exists(out("phone.edge")));
+	edge::TextureOptions none;
+	none.max_side = 0;
+	none.bc7_rdo = -1.0f;
+	BOOST_CHECK_THROW(edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("negative.edge"), edge::GltfOptions(), edge::LodOptions(), 0, none), std::invalid_argument);
+	edge::TextureOptions limit;
+	limit.max_side = -2;
+	BOOST_CHECK_THROW(edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("limit.edge"), edge::GltfOptions(), edge::LodOptions(), 0, limit), std::invalid_argument);
+	// made BC7 with it: the textures BC7, as many and as large as without
+	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("plain.edge"), edge::GltfOptions());
+	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("reduced.edge"), edge::GltfOptions(), edge::LodOptions(), 0, reduced);
+	auto const a = edge::Model::read_file(out("plain.edge")), b = edge::Model::read_file(out("reduced.edge"));
+	BOOST_REQUIRE_EQUAL(b.textures.size(), a.textures.size());
+	for (size_t i = 0; i < a.textures.size(); ++i)
+	{
+		BOOST_TEST(b.textures[i].pixel_format == edge::PixelFormat::BC7);
+		BOOST_TEST(b.textures[i].pixels.size() == a.textures[i].pixels.size());
+	}
+}
+
+BOOST_AUTO_TEST_CASE(compact_vertices_make_every_mesh_compact_near_the_whole_one_and_the_file_smaller)
+{
+	edge::LodOptions lods;
+	lods.ratios = {0.5f};
+	edge::ConvertOptions compact;
+	compact.compact_vertices = true;
+	for (char const *gltf : {"test_figure.glb", "test_gltf_loader_pbr.glb"})
+		BOOST_TEST_CONTEXT(gltf)
+		{
+			edge::convert_gltf_to_edge(asset(gltf), out("whole.edge"), edge::GltfOptions(), lods);
+			edge::convert_gltf_to_edge(asset(gltf), out("compact.edge"), edge::GltfOptions(), lods, 0, edge::TextureOptions(), compact);
+			edge::SerializedModel const whole = edge::Model::read_file(out("whole.edge")), small = edge::Model::read_file(out("compact.edge"));
+			BOOST_REQUIRE_EQUAL(small.meshes.size(), whole.meshes.size());
+			for (std::size_t m = 0; m < whole.meshes.size(); ++m)
+			{
+				edge::SerializedMesh const &a = whole.meshes[m], &b = small.meshes[m];
+				BOOST_CHECK(!a.compact && b.compact);
+				BOOST_CHECK(a.indices == b.indices);          // (the levels too)
+				BOOST_REQUIRE_EQUAL(a.vertices.size(), b.vertices.size());
+				float lo = 0, hi = 0, most = 0;
+				for (std::size_t i = 0; i < a.vertices.size(); ++i)
+					for (int c = 0; c < 3; ++c)
+					{
+						lo = std::min(lo, float(a.vertices[i].position[c])), hi = std::max(hi, float(a.vertices[i].position[c]));
+						most = std::max(most, std::abs(float(a.vertices[i].position[c] - b.vertices[i].position[c])));
+					}
+				BOOST_CHECK_MESSAGE(most <= (hi - lo) / 65535, "a position " << most << " off");
+				BOOST_CHECK(a.pose_bounds.has_value() == b.pose_bounds.has_value());
+			}
+			BOOST_CHECK_LT(std::filesystem::file_size(out("compact.edge")), std::filesystem::file_size(out("whole.edge")));
+		}
+	// it loads and plays as the whole one does
+	auto model = std::make_shared<edge::AnimatedModelPTBNJWT>(renderer);
+	edge::convert_gltf_to_edge(asset("test_figure.glb"), out("compact.edge"), edge::GltfOptions(), edge::LodOptions(), 0, edge::TextureOptions(), compact);
+	model->load_from_file(out("compact.edge"));
+	BOOST_CHECK_EQUAL(model->animations().size(), 3u);
 }
 
 BOOST_AUTO_TEST_CASE(mipmaps_by_the_GPU_are_for_textures_that_are_not_compressed)

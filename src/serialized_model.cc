@@ -3,9 +3,13 @@
 
 #include "serialized_model.h"
 
+#include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <limits>
+#include <stdexcept>
 #include <string>
 
 #include "pixel.h"
@@ -120,6 +124,286 @@ std::vector<GenericVertex> unpack_vertices(std::vector<std::uint8_t> const &byte
 		}
 	}
 	return vertices;
+}
+
+namespace
+{
+
+constexpr std::uint16_t COMPACT_MOST = 65535;          // a compact float's u16 at the most of its range
+
+static_assert(sizeof(GenericVertex::position) == 3 * sizeof(float) && sizeof(GenericVertex::weights) == 8 * sizeof(float) &&
+	sizeof(GenericVertex::joints) == 8 * sizeof(std::uint32_t), "a vertex's components are floats and 32-bit joints");
+
+/// A compact float: @p q's share of the way from @p lo to @p hi (0 @p lo and COMPACT_MOST @p hi exactly).
+float compact_float(float lo, float hi, std::uint16_t q)
+{
+	float const t = float(q) / float(COMPACT_MOST);
+	float const from = lo * (1 - t);          // (two statements: no fused multiply-add, the same bits on every machine that rounds as IEEE)
+	float const to = hi * t;
+	return from + to;
+}
+
+/// @p v (of @p lo .. @p hi) as a compact float's u16: the nearest share of the way.
+std::uint16_t compact_share(float lo, float hi, float v)
+{
+	if (!(hi > lo))
+	{
+		return 0;
+	}
+	long const q = std::lround(double(v - lo) / double(hi - lo) * COMPACT_MOST);
+	if (q < 0 || q > COMPACT_MOST)
+	{
+		throw std::logic_error("a compact float of " + std::to_string(v) + " out of " + std::to_string(lo) + " .. " + std::to_string(hi));
+	}
+	return std::uint16_t(q);
+}
+
+template <class T>
+void put(std::vector<std::uint8_t> &out, T v)
+{
+	std::uint8_t bytes[sizeof(T)];
+	std::memcpy(bytes, &v, sizeof(T));
+	out.insert(out.end(), bytes, bytes + sizeof(T));
+}
+
+/// Takes values off compact bytes, refusing to read past their end.
+struct CompactReader
+{
+	std::vector<std::uint8_t> const &bytes;
+	char const *what;
+	std::size_t at = 0;
+
+	template <class T>
+	T take()
+	{
+		if (bytes.size() - at < sizeof(T))
+		{
+			throw std::runtime_error(std::string(what) + " cut short");
+		}
+		T v;
+		std::memcpy(&v, bytes.data() + at, sizeof(T));
+		at += sizeof(T);
+		return v;
+	}
+	void finish() const
+	{
+		if (at != bytes.size())
+		{
+			throw std::runtime_error(std::string(what) + ": " + std::to_string(bytes.size() - at) + " bytes more than they hold");
+		}
+	}
+};
+
+float float_of(GenericVertex const &vertex, VertexComponent const &component, std::size_t k)
+{
+	float f;
+	std::memcpy(&f, reinterpret_cast<std::uint8_t const *>(&vertex) + component.offset + k * sizeof(float), sizeof f);
+	return f;
+}
+
+void set_float(GenericVertex &vertex, VertexComponent const &component, std::size_t k, float f)
+{
+	std::memcpy(reinterpret_cast<std::uint8_t *>(&vertex) + component.offset + k * sizeof(float), &f, sizeof f);
+}
+
+}
+
+std::vector<std::uint8_t> pack_compact_vertices(std::vector<GenericVertex> const &vertices, GenericVertex::format_type format)
+{
+	if (vertices.size() > std::numeric_limits<std::uint32_t>::max())
+	{
+		throw std::invalid_argument(std::to_string(vertices.size()) + " vertices, more than a compact mesh counts");
+	}
+	std::vector<std::uint8_t> out;
+	put(out, std::uint32_t(vertices.size()));
+	for (VertexComponent const &component : VERTEX_COMPONENTS)
+	{
+		if (!(format & component.bit))
+		{
+			continue;
+		}
+		if (component.bit == GenericVertex::FORMAT_JOINT_INDICES)
+		{
+			unsigned most = 0;
+			for (GenericVertex const &v : vertices)
+			{
+				for (int k = 0; k < 8; ++k)
+				{
+					most = std::max(most, unsigned(v.joints[k]));
+				}
+			}
+			std::uint8_t const width = most < 256 ? 1 : most < 65536 ? 2 : 4;
+			put(out, width);
+			for (int k = 0; k < 8; ++k)
+			{
+				for (GenericVertex const &v : vertices)
+				{
+					std::uint32_t const j = v.joints[k];
+					std::uint8_t bytes[4];
+					std::memcpy(bytes, &j, 4);
+					out.insert(out.end(), bytes, bytes + width);          // (little-endian: its low bytes)
+				}
+			}
+			continue;
+		}
+		std::size_t const floats = component.size / sizeof(float);
+		for (std::size_t k = 0; k < floats; ++k)
+		{
+			float lo = 0, hi = 0;
+			for (std::size_t i = 0; i < vertices.size(); ++i)
+			{
+				float const f = float_of(vertices[i], component, k);
+				if (!std::isfinite(f))
+				{
+					throw std::invalid_argument("vertex " + std::to_string(i) + " has a float of " + std::to_string(f) + ": a compact mesh's are numbers");
+				}
+				lo = i == 0 ? f : std::min(lo, f), hi = i == 0 ? f : std::max(hi, f);
+			}
+			if (component.bit == GenericVertex::FORMAT_JOINT_WEIGHTS)
+			{
+				for (GenericVertex const &v : vertices)
+				{
+					put(out, float_of(v, component, k));          // (as they are: they sum to one)
+				}
+				continue;
+			}
+			put(out, lo);
+			put(out, hi);
+			for (GenericVertex const &v : vertices)
+			{
+				put(out, compact_share(lo, hi, float_of(v, component, k)));
+			}
+		}
+	}
+	return out;
+}
+
+std::vector<GenericVertex> unpack_compact_vertices(std::vector<std::uint8_t> const &bytes, GenericVertex::format_type format)
+{
+	CompactReader in{bytes, "compact vertices"};
+	std::size_t const count = in.take<std::uint32_t>();
+	std::size_t least = 0;          // (bytes a vertex takes at the least)
+	for (VertexComponent const &component : VERTEX_COMPONENTS)
+	{
+		if (format & component.bit)
+		{
+			least += component.bit == GenericVertex::FORMAT_JOINT_INDICES ? 8 : component.bit == GenericVertex::FORMAT_JOINT_WEIGHTS ? component.size
+				: component.size / 2;
+		}
+	}
+	if (least == 0 || count > (bytes.size() - in.at) / least)
+	{
+		throw std::runtime_error("compact vertices: a count of " + std::to_string(count) + " the bytes have no room for");
+	}
+	std::vector<GenericVertex> vertices(count);
+	std::memset(static_cast<void *>(vertices.data()), 0, vertices.size() * sizeof(GenericVertex));
+	for (VertexComponent const &component : VERTEX_COMPONENTS)
+	{
+		if (!(format & component.bit))
+		{
+			continue;
+		}
+		if (component.bit == GenericVertex::FORMAT_JOINT_INDICES)
+		{
+			std::uint8_t const width = in.take<std::uint8_t>();
+			if (width != 1 && width != 2 && width != 4)
+			{
+				throw std::runtime_error("compact vertices: joint indices " + std::to_string(int(width)) + " bytes wide");
+			}
+			for (int k = 0; k < 8; ++k)
+			{
+				for (GenericVertex &v : vertices)
+				{
+					v.joints[k] = width == 1 ? in.take<std::uint8_t>() : width == 2 ? in.take<std::uint16_t>() : in.take<std::uint32_t>();
+				}
+			}
+			continue;
+		}
+		std::size_t const floats = component.size / sizeof(float);
+		for (std::size_t k = 0; k < floats; ++k)
+		{
+			if (component.bit == GenericVertex::FORMAT_JOINT_WEIGHTS)
+			{
+				for (GenericVertex &v : vertices)
+				{
+					set_float(v, component, k, in.take<float>());
+				}
+				continue;
+			}
+			float const lo = in.take<float>(), hi = in.take<float>();
+			if (!std::isfinite(lo) || !std::isfinite(hi) || !(lo <= hi))
+			{
+				throw std::runtime_error("compact vertices: a range of " + std::to_string(lo) + " .. " + std::to_string(hi));
+			}
+			for (GenericVertex &v : vertices)
+			{
+				set_float(v, component, k, compact_float(lo, hi, in.take<std::uint16_t>()));
+			}
+		}
+	}
+	in.finish();
+	return vertices;
+}
+
+std::vector<std::uint8_t> pack_compact_indices(std::vector<unsigned> const &indices)
+{
+	std::uint8_t const width = std::all_of(indices.begin(), indices.end(), [](unsigned i) { return i < 65536; }) ? 2 : 4;
+	std::vector<std::uint8_t> out;
+	put(out, width);
+	for (unsigned const i : indices)
+	{
+		if (width == 2)
+		{
+			put(out, std::uint16_t(i));
+		}
+		else
+		{
+			put(out, std::uint32_t(i));
+		}
+	}
+	return out;
+}
+
+std::vector<unsigned> unpack_compact_indices(std::vector<std::uint8_t> const &bytes, std::size_t vertices)
+{
+	CompactReader in{bytes, "compact indices"};
+	std::uint8_t const width = in.take<std::uint8_t>();
+	if (width != 2 && width != 4)
+	{
+		throw std::runtime_error("compact indices " + std::to_string(int(width)) + " bytes wide");
+	}
+	if ((bytes.size() - in.at) % width != 0)
+	{
+		throw std::runtime_error("compact indices: " + std::to_string(bytes.size() - in.at) + " bytes, not a whole number of indices");
+	}
+	std::vector<unsigned> indices((bytes.size() - in.at) / width);
+	for (unsigned &i : indices)
+	{
+		i = width == 2 ? in.take<std::uint16_t>() : in.take<std::uint32_t>();
+		if (i >= vertices)
+		{
+			throw std::runtime_error("compact indices: an index " + std::to_string(i) + " of " + std::to_string(vertices) + " vertices");
+		}
+	}
+	return indices;
+}
+
+void compact_vertices(SerializedMesh &mesh)
+{
+	GenericVertex::format_type const format = serialized_vertex_format(mesh.serialization_type);
+	std::vector<GenericVertex> vertices = unpack_compact_vertices(pack_compact_vertices(mesh.vertices, format), format);
+	float moved = 0;
+	for (std::size_t i = 0; i < vertices.size(); ++i)
+	{
+		moved = std::max(moved, float((vertices[i].position - mesh.vertices[i].position).length()));
+	}
+	if (mesh.pose_bounds && moved > 0)
+	{
+		rove::vec<3> const pad(moved, moved, moved);          // (a joint that moves it and turns it moves it as far)
+		mesh.pose_bounds = rove::aabb<3>(mesh.pose_bounds->lo - pad, mesh.pose_bounds->hi + pad);
+	}
+	mesh.vertices = std::move(vertices);
+	mesh.compact = true;
 }
 
 SerializedTexture export_texture(Texture &texture)
