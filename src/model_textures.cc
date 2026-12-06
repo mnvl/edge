@@ -3,8 +3,11 @@
 
 #include "model_textures.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -59,8 +62,15 @@ int astc_block(Role role, int side)
 	return side <= 128 ? 8 : 6;
 }
 
-/// The texture as BC7 or ASTC with every mip level; std::runtime_error if it is not of a format that can be.
-SerializedTexture bake(SerializedTexture const &texture, Role role, TextureCodec codec)
+/// How a texture of @p role is averaged into its mips.
+MipKind mip_kind(Role role, SerializedTexture const &texture)
+{
+	return role == NORMAL ? MipKind::Normal : role == COLOUR && texture.srgb ? MipKind::Srgb : MipKind::Linear;
+}
+
+/// The texels of a texture of 8 bits a texel, one without alpha made opaque (its fourth byte is nothing); std::runtime_error if it is not
+/// of that format, brings mips or has texels not as many as its size needs.
+Image<bgra8> texels_of(SerializedTexture const &texture)
 {
 	if (texture.pixel_format != PixelFormat::A8R8G8B8 && texture.pixel_format != PixelFormat::X8R8G8B8)
 	{
@@ -82,13 +92,18 @@ SerializedTexture bake(SerializedTexture const &texture, Role role, TextureCodec
 	std::memcpy(static_cast<void *>(level.pixels()), texture.pixels.data(), need);
 	if (texture.pixel_format == PixelFormat::X8R8G8B8)
 	{
-		// the fourth byte is nothing: the texture is opaque
 		for (int y = 0; y < level.height(); ++y)
 			for (int x = 0; x < level.width(); ++x)
 				level(x, y).a = 255;
 	}
+	return level;
+}
 
-	MipKind const kind = role == NORMAL ? MipKind::Normal : role == COLOUR && texture.srgb ? MipKind::Srgb : MipKind::Linear;
+/// The texture as BC7 or ASTC with every mip level, BC7 with @p bc7_rdo's lambda; std::runtime_error if it is not of a format that can be.
+SerializedTexture bake(SerializedTexture const &texture, Role role, TextureCodec codec, float bc7_rdo)
+{
+	Image<bgra8> level = texels_of(texture);
+	MipKind const kind = mip_kind(role, texture);
 	BlockContent const content = role == COLOUR ? BlockContent::Colour : BlockContent::Data;
 
 	int const block = astc_block(role, std::max(texture.width, texture.height));
@@ -103,7 +118,7 @@ SerializedTexture bake(SerializedTexture const &texture, Role role, TextureCodec
 	result.provided_mip_levels = 0;
 	for (;;)
 	{
-		std::vector<std::uint8_t> const blocks = codec == TextureCodec::BC7 ? compress_bc7(level, content) : compress_astc(level, block, texture.srgb);
+		std::vector<std::uint8_t> const blocks = codec == TextureCodec::BC7 ? compress_bc7(level, content, bc7_rdo) : compress_astc(level, block, texture.srgb);
 		result.pixels.insert(result.pixels.end(), blocks.begin(), blocks.end());
 		++result.provided_mip_levels;
 		if (level.width() == 1 && level.height() == 1)
@@ -115,8 +130,16 @@ SerializedTexture bake(SerializedTexture const &texture, Role role, TextureCodec
 
 }
 
-void bake_textures(SerializedModel &model, TextureCodec codec)
+void bake_textures(SerializedModel &model, TextureCodec codec, float bc7_rdo)
 {
+	if (!std::isfinite(bc7_rdo) || bc7_rdo < 0)
+	{
+		throw std::invalid_argument("a BC7 entropy reduction's lambda of " + std::to_string(bc7_rdo) + ": 0 or more");
+	}
+	if (bc7_rdo > 0 && codec != TextureCodec::BC7)
+	{
+		throw std::invalid_argument("a BC7 entropy reduction's lambda for textures made ASTC");
+	}
 	// (a mask is numbers as BC7: a texture of both is one)
 	auto const role_of = [&](Role role) { return codec == TextureCodec::BC7 && role == MASK ? DATA : role; };
 	// the roles each texture has, from the materials
@@ -166,7 +189,7 @@ void bake_textures(SerializedModel &model, TextureCodec codec)
 			else
 			{
 				index[t][role] = std::int64_t(textures.size());
-				textures.push_back(bake(texture, Role(role), codec));
+				textures.push_back(bake(texture, Role(role), codec, bc7_rdo));
 			}
 		}
 		if (!any)
@@ -180,6 +203,53 @@ void bake_textures(SerializedModel &model, TextureCodec codec)
 		if (slot != -1)
 			slot = index[size_t(slot)][role_of(role)];
 	});
+}
+
+void limit_texture_size(SerializedModel &model, int max_side)
+{
+	if (max_side < 1)
+	{
+		throw std::invalid_argument("a texture size limit of " + std::to_string(max_side) + " texels: 1 or more");
+	}
+	// how each texture is averaged, from its uses
+	std::vector<std::optional<MipKind>> kinds(model.textures.size());
+	std::vector<bool> two_ways(model.textures.size(), false);
+	for_each_slot(std::as_const(model.materials), [&](std::int64_t slot, Role role) {
+		if (slot == -1)
+			return;
+		if (slot < 0 || size_t(slot) >= model.textures.size())
+		{
+			throw std::runtime_error("a material names texture " + std::to_string(slot) + " of " + std::to_string(model.textures.size()));
+		}
+		MipKind const kind = mip_kind(role, model.textures[size_t(slot)]);
+		std::optional<MipKind> &known = kinds[size_t(slot)];
+		two_ways[size_t(slot)] = two_ways[size_t(slot)] || (known && *known != kind);
+		known = kind;
+	});
+
+	// (made aside, so that an error leaves the model as it was)
+	std::vector<SerializedTexture> textures = model.textures;
+	for (size_t t = 0; t < textures.size(); ++t)
+	{
+		SerializedTexture &texture = textures[t];
+		if (std::max(texture.width, texture.height) <= max_side)
+			continue;
+		std::string const what = "texture '" + texture.filename + "' of " + std::to_string(texture.width) + " x " + std::to_string(texture.height);
+		if (is_block_compressed(texture.pixel_format))
+			throw std::runtime_error(what + " is block-compressed already, and is not made " + std::to_string(max_side) + " texels a side at most");
+		if (!kinds[t])
+			throw std::runtime_error(what + " is used by no material");
+		if (two_ways[t])
+			throw std::runtime_error(what + " is used in two ways averaged differently, and is not made smaller");
+		Image<bgra8> level = texels_of(texture);
+		while (std::max(level.width(), level.height()) > max_side)
+			level = next_mip(level, *kinds[t]);
+		texture.width = level.width();
+		texture.height = level.height();
+		texture.pixels.assign(reinterpret_cast<std::uint8_t const *>(level.pixels()),
+			reinterpret_cast<std::uint8_t const *>(level.pixels()) + size_t(level.width()) * size_t(level.height()) * 4);
+	}
+	model.textures = std::move(textures);
 }
 
 void remove_unused_textures(SerializedModel &model)

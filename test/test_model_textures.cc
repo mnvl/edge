@@ -6,6 +6,7 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -340,6 +341,159 @@ BOOST_AUTO_TEST_CASE(without_emissive_no_material_glows_and_the_textures_only_it
 	BOOST_TEST(model.textures.at(1).width == 6);
 	BOOST_TEST(model.materials.at(0).diffuse_textures.at(0) == 0);
 	BOOST_TEST(model.materials.at(2).diffuse_textures.at(0) == 1);
+}
+
+BOOST_AUTO_TEST_CASE(a_lambda_makes_every_level_with_it_and_the_chain_is_the_same_size)
+{
+	auto const grain = [](int x, int y) {
+		std::uint32_t const h = std::uint32_t(x) * 73856093u ^ std::uint32_t(y) * 19349663u;
+		return bgra8(std::uint8_t(100 + x / 2 + (h >> 29)), std::uint8_t(80 + y / 2 + ((h >> 26) & 7)), std::uint8_t(60 + (x + y) / 4), 255);
+	};
+	SerializedModel plain = model_of({texture_of(128, 128, true, grain)}, {material(0)});
+	SerializedModel reduced = plain;
+	edge::bake_textures(plain);
+	edge::bake_textures(reduced, edge::TextureCodec::BC7, 2.0f);
+	auto const &a = plain.textures.at(0), &b = reduced.textures.at(0);
+	BOOST_TEST(b.provided_mip_levels == a.provided_mip_levels);
+	BOOST_TEST(b.pixels.size() == a.pixels.size());
+	BOOST_TEST(b.pixel_format == BC7);
+	BOOST_CHECK(b.pixels != a.pixels);
+	// each level is the picture still: its texels near the plain level's
+	for (int level = 0; level < a.provided_mip_levels; ++level)
+	{
+		auto const x = level_of(a, level), y = level_of(b, level);
+		double sum = 0;
+		for (int j = 0; j < x.height(); ++j)
+			for (int i = 0; i < x.width(); ++i)
+				for (int c = 0; c < 3; ++c)
+					sum += std::pow(double(x(i, j).i[c]) - double(y(i, j).i[c]), 2);
+		BOOST_TEST(std::sqrt(sum / (3.0 * x.width() * x.height())) < 6.0, "level " << level);
+	}
+}
+
+BOOST_AUTO_TEST_CASE(a_lambda_is_for_BC7_and_not_below_zero)
+{
+	SerializedModel model = model_of({checker(8, true)}, {material(0)});
+	SerializedModel const before = model;
+	BOOST_CHECK_THROW(edge::bake_textures(model, edge::TextureCodec::ASTC, 1.0f), std::invalid_argument);
+	BOOST_CHECK_THROW(edge::bake_textures(model, edge::TextureCodec::BC7, -1.0f), std::invalid_argument);
+	BOOST_CHECK(model.textures.at(0).pixels == before.textures.at(0).pixels);
+	BOOST_TEST(model.textures.at(0).pixel_format == PixelFormat::A8R8G8B8);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+// limit_texture_size(): a texture of 8 bits a texel larger than the limit on a side becomes the level of its mip chain that is not, averaged
+// the way its use says (as bake_textures() makes that level); one within it, or block-compressed and within it, is left as it is.
+
+BOOST_AUTO_TEST_SUITE(texture_size_limit)
+
+BOOST_AUTO_TEST_CASE(a_texture_over_the_limit_becomes_the_first_level_within_it)
+{
+	SerializedModel model = model_of({checker(64, true), checker(64, false)}, {material(0), material(1)});
+	edge::limit_texture_size(model, 16);
+	for (int i = 0; i < 2; ++i)
+	{
+		auto const &t = model.textures.at(size_t(i));
+		BOOST_TEST(t.width == 16);
+		BOOST_TEST(t.height == 16);
+		BOOST_TEST(t.pixel_format == PixelFormat::A8R8G8B8);
+		BOOST_TEST(t.pixels.size() == 16u * 16u * 4u);
+		BOOST_TEST(t.provided_mip_levels <= 1);
+		BOOST_TEST(t.filename == "t64x64");
+	}
+	// the checker averaged: in light when sRGB (188), as numbers otherwise (128)
+	bgra8 a, b;
+	std::memcpy(&a, &model.textures.at(0).pixels[(5 * 16 + 7) * 4], 4);
+	std::memcpy(&b, &model.textures.at(1).pixels[(5 * 16 + 7) * 4], 4);
+	BOOST_TEST(close(a, bgra8(188, 188, 188, 255), 1));
+	BOOST_TEST(close(b, bgra8(128, 128, 128, 255), 1));
+}
+
+BOOST_AUTO_TEST_CASE(the_longer_side_decides_and_the_shorter_halves_with_it_down_to_one)
+{
+	SerializedModel model = model_of({flat(64, 4, bgra8(1, 2, 3, 255)), flat(37, 21, bgra8(1, 2, 3, 255)), flat(16, 16, bgra8(1, 2, 3, 255))},
+		{material(0), material(1), material(2)});
+	edge::limit_texture_size(model, 16);
+	BOOST_TEST(model.textures.at(0).width == 16);
+	BOOST_TEST(model.textures.at(0).height == 1);
+	// 37 x 21, 18 x 10: the sides as the mip chain halves them
+	BOOST_TEST(model.textures.at(1).width == 9);
+	BOOST_TEST(model.textures.at(1).height == 5);
+	BOOST_TEST(model.textures.at(2).width == 16);
+	BOOST_TEST(close(*reinterpret_cast<bgra8 const *>(model.textures.at(1).pixels.data()), bgra8(1, 2, 3, 255), 0));
+}
+
+BOOST_AUTO_TEST_CASE(a_normal_map_is_averaged_as_directions)
+{
+	auto tilts = [](int x, int) { return x & 1 ? bgra8(220, 128, 240, 255) : bgra8(220, 128, 16, 255); };
+	SerializedModel model = model_of({texture_of(8, 8, false, tilts), texture_of(8, 8, false, tilts)}, {material(-1, 0, 1)});
+	edge::limit_texture_size(model, 4);
+	bgra8 normal, data;
+	std::memcpy(&normal, model.textures.at(0).pixels.data(), 4);
+	std::memcpy(&data, model.textures.at(1).pixels.data(), 4);
+	BOOST_TEST(close(normal, bgra8(255, 128, 128, 255), 2));
+	BOOST_TEST(close(data, bgra8(220, 128, 128, 255), 2));
+}
+
+BOOST_AUTO_TEST_CASE(limited_then_baked_is_the_chain_from_that_level)
+{
+	SerializedModel limited = model_of({checker(32, true)}, {material(0)});
+	edge::limit_texture_size(limited, 8);
+	edge::bake_textures(limited);
+	auto const &t = limited.textures.at(0);
+	BOOST_TEST(t.width == 8);
+	BOOST_TEST(t.provided_mip_levels == 4);
+	BOOST_TEST(close(level_of(t, 0)(3, 3), bgra8(188, 188, 188, 255), 4));
+}
+
+BOOST_AUTO_TEST_CASE(a_texture_within_the_limit_is_left_byte_for_byte)
+{
+	SerializedModel model = model_of({checker(16, true)}, {material(0)});
+	SerializedModel const before = model;
+	edge::limit_texture_size(model, 16);
+	BOOST_CHECK(model.textures.at(0).pixels == before.textures.at(0).pixels);
+	BOOST_TEST(model.textures.at(0).width == 16);
+}
+
+BOOST_AUTO_TEST_CASE(a_texture_without_alpha_stays_one)
+{
+	SerializedModel model = model_of({texture_of(8, 8, false, [](int, int) { return bgra8(10, 20, 30, 0); }, PixelFormat::X8R8G8B8)}, {material(0)});
+	edge::limit_texture_size(model, 2);
+	BOOST_TEST(model.textures.at(0).pixel_format == PixelFormat::X8R8G8B8);
+	BOOST_TEST(model.textures.at(0).width == 2);
+}
+
+BOOST_AUTO_TEST_CASE(what_cannot_be_made_smaller_is_an_error_and_the_model_is_left_as_it_was)
+{
+	auto unchanged = [](SerializedModel model, int limit, auto error, std::string const &why) {
+		SerializedModel const before = model;
+		BOOST_CHECK_THROW(edge::limit_texture_size(model, limit), decltype(error));
+		bool same = model.textures.size() == before.textures.size();
+		for (size_t i = 0; same && i < model.textures.size(); ++i)
+			same = model.textures[i].pixels == before.textures[i].pixels && model.textures[i].width == before.textures[i].width;
+		BOOST_CHECK_MESSAGE(same, why << ": the model changed");
+	};
+	SerializedTexture dds;
+	dds.filename = "from a dds";
+	dds.width = 32;
+	dds.height = 32;
+	dds.pixel_format = BC7;
+	dds.provided_mip_levels = 6;
+	dds.pixels.assign(edge::Texture::levels_size(32, 32, BC7, 6), 0x5A);
+	// a block-compressed texture over the limit (after one that would be made smaller)
+	unchanged(model_of({checker(32, true), dds}, {material(0), material(1)}), 16, std::runtime_error(""), "BC7 over the limit");
+	// a texture of two uses averaged two ways
+	unchanged(model_of({checker(32, false)}, {material(0, 0)}), 16, std::runtime_error(""), "colour and normal map");
+	// a texture no material uses, or a material naming none there
+	unchanged(model_of({checker(32, true), checker(32, true)}, {material(0)}), 16, std::runtime_error(""), "unused");
+	unchanged(model_of({checker(32, true)}, {material(3)}), 16, std::runtime_error(""), "dangling");
+	// no limit to speak of
+	unchanged(model_of({checker(32, true)}, {material(0)}), 0, std::invalid_argument(""), "a limit of 0");
+	// a block-compressed one within it is fine
+	SerializedModel model = model_of({dds}, {material(0)});
+	edge::limit_texture_size(model, 32);
+	BOOST_CHECK(model.textures.at(0).pixels == dds.pixels);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

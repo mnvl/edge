@@ -390,8 +390,9 @@ if(EDGE_ASSET_TOOLS)
     endif()
   endif()
 
-  # bc7enc: the BC7 encoder of the textures edge_convert makes (src/image_compress.h), and its decoder, which the tests check the
-  # encoder against.  The repository is fetched for two files each, not built by its own CMakeLists (SOURCE_SUBDIR names none).
+  # bc7enc: the BC7 encoder of the textures edge_convert makes (src/image_compress.h), its entropy reduction (ert.cpp: blocks traded
+  # for ones an LZ compressor packs smaller, compress_bc7()'s lambda), and its decoder, which the tests check the encoder against.  The
+  # repository is fetched for those files, not built by its own CMakeLists (SOURCE_SUBDIR names none).
   FetchContent_Declare(
       bc7enc_rdo
       GIT_REPOSITORY https://github.com/richgel999/bc7enc_rdo
@@ -401,7 +402,8 @@ if(EDGE_ASSET_TOOLS)
   FetchContent_MakeAvailable(bc7enc_rdo)
   add_library(edge_bc7enc STATIC
       ${bc7enc_rdo_SOURCE_DIR}/bc7enc.cpp
-      ${bc7enc_rdo_SOURCE_DIR}/bc7decomp.cpp)
+      ${bc7enc_rdo_SOURCE_DIR}/bc7decomp.cpp
+      ${bc7enc_rdo_SOURCE_DIR}/ert.cpp)          # (which uses nothing of utils.cpp, the repository's tool's)
   target_include_directories(edge_bc7enc SYSTEM PUBLIC $<BUILD_INTERFACE:${bc7enc_rdo_SOURCE_DIR}>)
   set_target_properties(edge_bc7enc PROPERTIES POSITION_INDEPENDENT_CODE ON EXPORT_NAME bc7enc)
 

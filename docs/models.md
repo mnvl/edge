@@ -73,8 +73,8 @@ pixels = rt.color_texture.download()  # bytes, BGRX format
 
 Binary format using cereal serialization (the structures of `src/serialized_model.h`, laid out by `src/serialized_model_archive.h`,
 which is edge's own: a program reads and writes a file with `Model::read_file()` and `Model::write_file()`). Versions
-`MODEL_BINARY_OLDEST_VERSION` (10, whose materials have no occlusion) to `MODEL_BINARY_VERSION` (12, which is written; to 11 meshes had
-morph weights and clips moved them, and a file with any to play is refused): a file of another
+`MODEL_BINARY_OLDEST_VERSION` (10, whose materials have no occlusion) to `MODEL_BINARY_VERSION` (13, which is written; to 11 meshes had
+morph weights and clips moved them, and a file with any to play is refused; 13 has compact meshes): a file of another
 version is refused with a message to convert it again from its glTF. So is a damaged
 one: a length the rest of the file has no room for is refused before anything that long is allocated. Stores everything a model is
 except what the renderer owns, and what made it:
@@ -83,7 +83,9 @@ except what the renderer owns, and what made it:
 - Materials: every setting (cull and blend state, extra parameters, base colour, metallic, roughness, emissive, alpha cutoff, normal
   scale, occlusion and its strength) and their textures (diffuse, blend weights, normal, metallic-roughness with occlusion in its red,
   emissive)
-- Meshes: vertex and index data (a vertex as the components of the mesh's vertex type and no more, packed), morph targets (data: below), triangle groups with material indices, skin (inverse bind matrices), custom attributes (any glTF vertex attribute whose name starts with an underscore, kept as floats for the application), and for a
+- Meshes: vertex and index data (a vertex as the components of the mesh's vertex type and no more, packed; a compact mesh's, 13, a
+  column at a time, every float but the joint weights in 16 bits over its range in the mesh, joint indices and indices as narrow as they
+  fit: `compact_vertices()`, `pack_compact_vertices()` in `src/serialized_model.h`), morph targets (data: below), triangle groups with material indices, skin (inverse bind matrices), custom attributes (any glTF vertex attribute whose name starts with an underscore, kept as floats for the application), and for a
   skinned mesh its pose box
 - Joints: hierarchy (parent and the order of the children), matrices, transforms
 - Animations: the clips and their joint samplers
@@ -98,7 +100,7 @@ unmorphed. They were played on the CPU to November 2026; why that was taken out,
 `morph_target_deltas()` in `src/static_mesh.h`.
 
 **`edge_convert`** (`tools/edge_convert.cc`, built with edge) makes the file from a glTF:
-`edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-min-triangles N] [--lod-lock-border] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--no-emissive] [--no-occlusion] in.glb out.edge` (`--inputs`, `--version` for a build). A glTF with a skin becomes
+`edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-min-triangles N] [--lod-lock-border] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA] [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices] in.glb out.edge` (`--inputs`, `--version` for a build). A glTF with a skin becomes
 an `AnimatedModelPTBNJWT` file, one with vertex colors (`COLOR_0`) a `StaticModelPTBNTC` one, any other a `StaticModelPTBNT` one (a
 skinned one with vertex colors drops them with a warning); the file is written whole or not at all, and the same input gives the
 same bytes. Its textures are made BC7 with the whole mip chain (`src/model_textures.h`): colour (diffuse, emissive) is encoded for the eye and, with

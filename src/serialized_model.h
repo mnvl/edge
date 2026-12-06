@@ -25,7 +25,7 @@
 namespace edge {
 
 constexpr std::uint32_t MODEL_BINARY_MAGIC = 0x4544424dU;  // "EDBM"
-constexpr std::uint32_t MODEL_BINARY_VERSION = 12U;
+constexpr std::uint32_t MODEL_BINARY_VERSION = 13U;          // 13: a mesh may be compact (SerializedMesh::compact)
 /// The oldest version read: 10, whose materials have no occlusion (11 has SerializedMaterial::occlusion and its strength).  To 11 meshes
 /// had morph weights and clips moved them: a file of those versions that has any to play -- weights that are not zero, clips of
 /// them -- is refused, as edge plays none (BasicStaticMesh::morph_target_deltas()).
@@ -39,6 +39,23 @@ std::vector<std::uint8_t> pack_vertices(std::vector<GenericVertex> const &vertic
 /// pack_vertices() undone; the components @p format does not name are zero.  Throws std::runtime_error for bytes that are not
 /// a whole number of vertices.
 std::vector<GenericVertex> unpack_vertices(std::vector<std::uint8_t> const &bytes, GenericVertex::format_type format);
+
+/// The vertices of @p format as a compact mesh's file has them (SerializedMesh::compact): their count (u32), then for each component
+/// @p format names, in the order of their bits, a column at a time: the joint indices' width (u8: 1, 2 or 4 bytes, the least that holds
+/// them all), then each of the eight as wide; the joint weights' each as a float, as they are; every other float of a component
+/// the least and the most it is in the mesh (floats), then each vertex's (u16: 0 the least, 65535 the most, the rest evenly
+/// between, rounded to the nearest; a float the same throughout 0).  Throws std::invalid_argument for a float that is not a
+/// number or is infinite.
+std::vector<std::uint8_t> pack_compact_vertices(std::vector<GenericVertex> const &vertices, GenericVertex::format_type format);
+/// pack_compact_vertices() undone: each float its u16's share of the way from the least to the most (the ends exactly them).  Throws
+/// std::runtime_error for bytes cut short or longer than the vertices, a width of none of 1, 2 and 4, a least above its most or not
+/// a number.
+std::vector<GenericVertex> unpack_compact_vertices(std::vector<std::uint8_t> const &bytes, GenericVertex::format_type format);
+/// A compact mesh's indices as its file has them: their width (u8: 2 when every index is below 65536, 4 otherwise), then each.
+std::vector<std::uint8_t> pack_compact_indices(std::vector<unsigned> const &indices);
+/// pack_compact_indices() undone.  Throws std::runtime_error for bytes not a whole number of indices of their width, a width of
+/// none of 2 and 4, or an index of @p vertices or more.
+std::vector<unsigned> unpack_compact_indices(std::vector<std::uint8_t> const &bytes, std::size_t vertices);
 
 /// A texture as the GPU has it, with the CPU's copy of what it holds: `pixels` is the texels of level 0, or of all
 /// `provided_mip_levels` levels one after the other when the file brought its own (a DDS).  The mip chain of a texture with
@@ -120,11 +137,20 @@ struct SerializedMesh
 	std::vector<SerializedCustomAttribute> custom_attributes;
 	std::optional<rove::aabb<3>> pose_bounds;    // a skinned mesh's (BasicAnimatedMesh::pose_bounds()), none for the others
 	bool always_visible = false;
+	/// The file has its vertices in 16 bits (pack_compact_vertices(): every float but the joint weights within half a step of its
+	/// component's range in the mesh) and its joint indices and indices as narrow as they fit; written as compact_vertices() would
+	/// leave them (13; a mesh of a model loaded and saved again is whole).
+	bool compact = false;
 	std::vector<GenericVertex> vertices;
 	std::vector<unsigned> indices;
 	std::vector<std::vector<GenericVertex>> morph_target_deltas;      // as many as the vertices, each
 	std::vector<SerializedLod> lods;      // levels 1, 2, ... (level 0 is `triangles`); their indices follow the others' in `indices`
 };
+
+/// Makes @p mesh compact (SerializedMesh::compact): its vertices as reading its file gives them back (pack_compact_vertices(), unpacked),
+/// its pose box (a skinned mesh's) grown by the most any vertex moved.  Once is as twice.  Throws std::invalid_argument for a float
+/// that is not a number or is infinite, the mesh as it was.
+void compact_vertices(SerializedMesh &mesh);
 
 struct SerializedJointTransform
 {

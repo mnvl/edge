@@ -33,6 +33,11 @@ struct TextureOptions
 	std::vector<std::string> atlas_keep;
 	/// False: no material glows (drop_emissive()), which is no emissive texture to keep.
 	bool emissive = true;
+	/// Above 0: the most texels along a side of any texture (limit_texture_size(), after the atlas), compressed or not; 0: no limit.
+	int max_side = 0;
+	/// Above 0: the lambda the textures made BC7 are made with (bake_textures(), compress_bc7(): they pack smaller, a little further
+	/// from the picture); only with GltfOptions::compress_textures and BC7.  0: none.
+	float bc7_rdo = 0;
 };
 
 /// What a conversion makes besides (convert_gltf_to_edge()).
@@ -41,6 +46,9 @@ struct ConvertOptions
 	/// A skinned glTF's vertex colors (COLOR_0) are kept: an AnimatedModelPTBNJWTC file.  Otherwise they are left out with a warning,
 	/// and the file is an AnimatedModelPTBNJWT one, the skinned type a game loads.
 	bool skinned_colors = false;
+	/// Every mesh compact (compact_vertices(), after its levels of detail): its vertices in 16 bits over each float's range in the mesh
+	/// but the joint weights, its joint indices and indices as narrow as they fit.  A smaller file, its positions within half a step.
+	bool compact_vertices = false;
 };
 
 /// Makes the .edge file @p edge_file from the glTF file @p gltf_file: loads it with @p options (the CPU copy of the textures is
@@ -52,7 +60,8 @@ struct ConvertOptions
 /// With GltfOptions::compress_textures (the default) the textures are made BC7 with their whole mip chain, colour as sRGB when
 /// GltfOptions::srgb_color (bake_textures(), which says how each is averaged); a texture a glTF brings compressed (MSFT_texture_dds) is kept
 /// as it is.  Without it they are kept as the 8-bit texels they were decoded to, and GltfOptions::mipmaps has the GPU make their mips;
-/// mipmaps with compress_textures is std::invalid_argument, and so is TextureOptions::codec ASTC without compress_textures.
+/// mipmaps with compress_textures is std::invalid_argument, and so is TextureOptions::codec ASTC without compress_textures, a max_side below 0,
+/// and a bc7_rdo below 0, not finite, or above 0 for textures not made BC7 (ASTC, or not compressed).
 ///
 /// The file is written whole or not at all: a failed conversion leaves @p edge_file as it was (or absent), so that a build
 /// that goes by file times never takes a broken file for a finished one.  Throws std::runtime_error (GltfLoader::load_error

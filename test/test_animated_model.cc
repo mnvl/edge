@@ -402,3 +402,97 @@ BOOST_AUTO_TEST_CASE(figure_joint_hierarchy)
 }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+// Model::share_animations_of(): a model takes the clips of another of the same skeleton, their keys shared, each aimed at its own joint of
+// the name; posing it moves its joints as posing the other moves the other's, and nothing of the other.
+
+namespace
+{
+bool same(rove::matrix<4, 4> const &a, rove::matrix<4, 4> const &b)
+{
+	for (int c = 0; c < 4; ++c)
+		for (int r = 0; r < 4; ++r)
+			if (a.ij[c][r] != b.ij[c][r])
+				return false;
+	return true;
+}
+}
+
+BOOST_AUTO_TEST_SUITE(shared_animations)
+
+BOOST_AUTO_TEST_CASE(a_model_given_another_s_clips_poses_its_own_joints_as_the_other_poses_its)
+{
+	auto const a = make_model(), b = make_model();
+	a->load_from_gltf(make_asset_path("test_figure.glb"));
+	b->load_from_gltf(make_asset_path("test_figure.glb"));
+	BOOST_REQUIRE(!a->animations().empty());
+	b->share_animations_of(*a);
+	BOOST_REQUIRE_EQUAL(b->animations().size(), a->animations().size());
+	for (std::size_t i = 0; i < a->animations().size(); ++i)
+	{
+		edge::Animation const &from = *a->animations()[i], &to = *b->animations()[i];
+		BOOST_TEST(&from != &to);
+		BOOST_TEST(to.name == from.name);
+		BOOST_REQUIRE_EQUAL(to.samplers.size(), from.samplers.size());
+		for (std::size_t s = 0; s < from.samplers.size(); ++s)
+		{
+			// the keys shared, not copied; the joint b's own of the name
+			BOOST_TEST(&to.samplers[s].sample(0) == &from.samplers[s].sample(0));
+			std::shared_ptr<edge::Joint> const joint = to.samplers[s].joint();
+			BOOST_REQUIRE(joint);
+			BOOST_TEST((std::find(b->joints().begin(), b->joints().end(), joint) != b->joints().end()));
+			BOOST_TEST(joint->name == from.samplers[s].joint()->name);
+		}
+	}
+	std::size_t const clip = a->animations().size() - 1;
+	float const t = float(a->animations()[clip]->duration()) * 0.6f;
+	a->animations()[0]->pose(0.0f);
+	std::vector<rove::matrix<4, 4>> rest;
+	for (auto const &j : a->joints())
+		rest.push_back(j->matrix);
+	b->animations()[clip]->pose(t);
+	// a's joints as they were: b's clips move b
+	for (std::size_t j = 0; j < a->joints().size(); ++j)
+		BOOST_REQUIRE(same(a->joints()[j]->matrix, rest[j]));
+	a->animations()[clip]->pose(t);
+	bool moved = false;
+	for (std::size_t j = 0; j < a->joints().size(); ++j)
+	{
+		BOOST_REQUIRE_MESSAGE(same(b->joints()[j]->matrix, a->joints()[j]->matrix), "joint " << a->joints()[j]->name);
+		moved = moved || !same(a->joints()[j]->matrix, rest[j]);
+	}
+	BOOST_TEST(moved);
+}
+
+BOOST_AUTO_TEST_CASE(the_clips_replace_the_model_s_own_and_an_instance_of_it_has_them)
+{
+	auto const a = make_model(), b = make_model();
+	a->load_from_gltf(make_asset_path("test_figure.glb"));
+	b->load_from_gltf(make_asset_path("test_figure.glb"));
+	std::size_t const had = b->animations().size();
+	b->share_animations_of(*a);
+	BOOST_TEST(b->animations().size() == had);          // (in place of its own, not after them)
+	auto const instance = std::make_shared<edge::AnimatedModelPTBNJWT>(std::static_pointer_cast<edge::AnimatedModelPTBNJWT const>(b));
+	instance->bind_animations();
+	BOOST_REQUIRE_EQUAL(instance->animations().size(), a->animations().size());
+	BOOST_TEST(&instance->animations()[0]->samplers[0].sample(0) == &a->animations()[0]->samplers[0].sample(0));
+}
+
+BOOST_AUTO_TEST_CASE(a_clip_on_a_joint_the_model_has_not_is_refused_and_the_model_keeps_its_own)
+{
+	auto const a = make_model(), b = make_model();
+	a->load_from_gltf(make_asset_path("test_figure.glb"));
+	b->load_from_gltf(make_asset_path("test_figure.glb"));
+	std::vector<std::shared_ptr<edge::Animation>> const own = b->animations();
+	std::shared_ptr<edge::Joint> const moved = a->animations()[0]->samplers[0].joint();
+	BOOST_REQUIRE(moved);
+	for (auto const &j : b->joints())
+		if (j->name == moved->name)
+			j->name = "another";
+	BOOST_CHECK_THROW(b->share_animations_of(*a), std::invalid_argument);
+	BOOST_CHECK(b->animations() == own);
+	// nor are a model's own clips given to it
+	BOOST_CHECK_THROW(a->share_animations_of(*a), std::invalid_argument);
+}
+
+BOOST_AUTO_TEST_SUITE_END()

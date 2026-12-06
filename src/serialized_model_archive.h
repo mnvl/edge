@@ -145,7 +145,8 @@ void serialize(Archive &archive, SerializedCustomAttribute &a)
 	archive(a.name, a.components, a.values);
 }
 
-// (a mesh's vertices and morph targets as the components its vertex format names, packed: pack_vertices())
+// (a mesh's vertices and morph targets as the components its vertex format names, packed: pack_vertices(); a compact mesh's vertices and
+// indices pack_compact_vertices() and pack_compact_indices())
 template <class Archive>
 void save(Archive &archive, SerializedMesh const &m)
 {
@@ -156,17 +157,40 @@ void save(Archive &archive, SerializedMesh const &m)
 		deltas.push_back(pack_vertices(target, format));
 	}
 	archive(m.serialization_type, m.id, m.name, m.bind_shape_matrix, m.inverted_bind_matrices, m.joint_index_transform, m.triangles,
-		m.custom_attributes, m.pose_bounds, m.always_visible, pack_vertices(m.vertices, format), m.indices, deltas, m.lods);
+		m.custom_attributes, m.pose_bounds, m.always_visible, m.compact);
+	if (m.compact)
+	{
+		archive(pack_compact_vertices(m.vertices, format), pack_compact_indices(m.indices));
+	}
+	else
+	{
+		archive(pack_vertices(m.vertices, format), m.indices);
+	}
+	archive(deltas, m.lods);
 }
 
-/// A mesh as a file of @p version has it: with morph weights to 11.
+/// A mesh as a file of @p version has it: with morph weights to 11, compact or not from 13.
 template <class Archive>
 void load_mesh(Archive &archive, SerializedMesh &m, std::uint32_t version)
 {
-	std::vector<std::uint8_t> packed;
+	std::vector<std::uint8_t> packed, packed_indices;
 	std::vector<std::vector<std::uint8_t>> deltas;
 	archive(m.serialization_type, m.id, m.name, m.bind_shape_matrix, m.inverted_bind_matrices, m.joint_index_transform, m.triangles,
-		m.custom_attributes, m.pose_bounds, m.always_visible, packed, m.indices, deltas);
+		m.custom_attributes, m.pose_bounds, m.always_visible);
+	m.compact = false;
+	if (version >= 13)
+	{
+		archive(m.compact);
+	}
+	if (m.compact)
+	{
+		archive(packed, packed_indices);
+	}
+	else
+	{
+		archive(packed, m.indices);
+	}
+	archive(deltas);
 	if (version < 12)
 	{
 		std::vector<float> weights;
@@ -182,7 +206,11 @@ void load_mesh(Archive &archive, SerializedMesh &m, std::uint32_t version)
 	}
 	archive(m.lods);
 	GenericVertex::format_type const format = serialized_vertex_format(m.serialization_type);
-	m.vertices = unpack_vertices(packed, format);
+	m.vertices = m.compact ? unpack_compact_vertices(packed, format) : unpack_vertices(packed, format);
+	if (m.compact)
+	{
+		m.indices = unpack_compact_indices(packed_indices, m.vertices.size());
+	}
 	m.morph_target_deltas.clear();
 	for (std::vector<std::uint8_t> const &target : deltas)
 	{

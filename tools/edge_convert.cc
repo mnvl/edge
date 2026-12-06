@@ -5,7 +5,8 @@
 //
 //   edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION]
 //                [--lods RATIO,RATIO,...] [--lod-min-triangles N] [--lod-lock-border] [--tile METRES]
-//                [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--no-emissive] [--no-occlusion] [--skinned-colors]
+//                [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA]
+//                [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices]
 //                <in.glb> <out.edge>
 //   edge_convert --inputs <in.glb>
 //   edge_convert --version
@@ -18,7 +19,7 @@
 // xatlas unwraps the meshes anew and draws the textures into the atlas at the density they had (nothing of a texture that tiles repeated),
 // both as large as --atlas-size texels along a side at most (2048 when not given; model_atlas.h); --no-emissive leaves the light of the materials out (no emissive texture, no
 // emissive colour), --no-occlusion the occlusion maps (GltfOptions::occlusion: they are packed into the red of the metallic-roughness
-// texture, and one that cannot be is an error), --skinned-colors keeps a skinned glTF's vertex colors (an AnimatedModelPTBNJWTC file; ConvertOptions).  --atlas-keep leaves the named material (as often as given) out of the atlas, with its own textures and coordinates.  --tile cuts a model of one static mesh, a ground, into tiles of that side first (mesh_tiles.h).  Exits 0 when the file is written, 1 with a message on stderr when it
+// texture, and one that cannot be is an error), --skinned-colors keeps a skinned glTF's vertex colors (an AnimatedModelPTBNJWTC file; ConvertOptions).  --compact-vertices writes every mesh compact (ConvertOptions::compact_vertices: its floats in 16 bits over their ranges but the joint weights, a smaller file).  --atlas-keep leaves the named material (as often as given) out of the atlas, with its own textures and coordinates.  --max-texture-size makes every texture at most that many texels a side (halved as its mips are, after the atlas: TextureOptions::max_side), compressed or not.  --bc7-rdo makes the BC7 textures with that lambda (bc7enc_rdo's entropy reduction, TextureOptions::bc7_rdo): they pack smaller under zstd or deflate, a little further from the picture; not with --astc or --no-compress.  --tile cuts a model of one static mesh, a ground, into tiles of that side first (mesh_tiles.h).  Exits 0 when the file is written, 1 with a message on stderr when it
 // is not.
 //
 // --inputs prints the files a model is made from, one a line (GltfContents::files: the glTF, its buffers' and images' files), for a build
@@ -27,6 +28,7 @@
 // makes them (pipeline.h), which every file it makes keeps.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -157,6 +159,28 @@ int main(int argc, char **argv)
 				return 1;
 			}
 		}
+		else if (a == "--max-texture-size")
+		{
+			char *end = nullptr;
+			if (++i < argc)
+				textures.max_side = int(std::strtol(argv[i], &end, 10));
+			if (i == argc || end == argv[i] || *end != '\0' || textures.max_side < 1)
+			{
+				std::fprintf(stderr, "edge_convert: --max-texture-size takes a whole number of texels, 1 or more\n");
+				return 1;
+			}
+		}
+		else if (a == "--bc7-rdo")
+		{
+			char *end = nullptr;
+			if (++i < argc)
+				textures.bc7_rdo = std::strtof(argv[i], &end);
+			if (i == argc || end == argv[i] || *end != '\0' || !(textures.bc7_rdo > 0) || !std::isfinite(textures.bc7_rdo))
+			{
+				std::fprintf(stderr, "edge_convert: --bc7-rdo takes a lambda above 0 (about 1: a texture packs to a third, a few levels of 255 off)\n");
+				return 1;
+			}
+		}
 		else if (a == "--atlas-keep")
 		{
 			if (++i == argc)
@@ -180,6 +204,8 @@ int main(int argc, char **argv)
 			textures.codec = edge::TextureCodec::ASTC;
 		else if (a == "--skinned-colors")
 			convert.skinned_colors = true;
+		else if (a == "--compact-vertices")
+			convert.compact_vertices = true;
 		else if (a.rfind("--", 0) == 0)
 		{
 			std::fprintf(stderr, "edge_convert: unknown option %s\n", a.c_str());
@@ -190,7 +216,7 @@ int main(int argc, char **argv)
 	}
 	if (files.size() != 2)
 	{
-		std::fprintf(stderr, "usage: edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-min-triangles N] [--lod-lock-border] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--no-emissive] [--no-occlusion] [--skinned-colors] <in.glb> <out.edge>\n");
+		std::fprintf(stderr, "usage: edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-min-triangles N] [--lod-lock-border] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA] [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices] <in.glb> <out.edge>\n");
 		return 1;
 	}
 	try
