@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdint>          // (before <ert.h>, which needs it and includes it not)
 #include <cstring>
 #include <exception>
 #include <functional>

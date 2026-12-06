@@ -403,7 +403,7 @@ if(EDGE_ASSET_TOOLS)
   add_library(edge_bc7enc STATIC
       ${bc7enc_rdo_SOURCE_DIR}/bc7enc.cpp
       ${bc7enc_rdo_SOURCE_DIR}/bc7decomp.cpp
-      ${bc7enc_rdo_SOURCE_DIR}/ert.cpp)          # (which uses nothing of utils.cpp, the repository's tool's)
+      ${EDGE_ROOT}/src/bc7enc_ert.cpp)          # (ert.cpp with <cstdint> before it; it uses nothing of utils.cpp, the repository's tool's)
   target_include_directories(edge_bc7enc SYSTEM PUBLIC $<BUILD_INTERFACE:${bc7enc_rdo_SOURCE_DIR}>)
   set_target_properties(edge_bc7enc PROPERTIES POSITION_INDEPENDENT_CODE ON EXPORT_NAME bc7enc)
 
