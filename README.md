@@ -14,7 +14,7 @@ Much of the binding code, refactorings, new backends and documentation were writ
 
 The library was also used successfully to build computer games which are running on MacOS, Windows, Linux, iOS, Android, and
 web browsers:
-- [Advantage Football](https://manvel.dev/), a free eleven-a-side football (soccer) game.
+- [Advantage Football](https://advantagefootball.net), a free eleven-a-side football (soccer) game.
 
 ## Features
 
