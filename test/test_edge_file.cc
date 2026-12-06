@@ -592,13 +592,14 @@ BOOST_AUTO_TEST_CASE(a_skinned_mesh_without_a_pose_box_cannot_be_saved)
 	BOOST_CHECK_THROW(model->save_to_file(file.string()), std::logic_error);
 }
 
-/// Version 5 wrote vertices without a color, version 6 every vertex whole whatever its type: read as this version either is garbage.
+/// Version 5 wrote vertices without a color, version 6 every vertex whole whatever its type, 13 and before a key at a time: read as this
+/// version any of them is garbage.  A file is read by the edge that wrote it: no version but this one is read.
 BOOST_AUTO_TEST_CASE(a_file_of_an_older_version_is_refused_and_says_so)
 {
 	auto original = from_gltf<Animated>("test_figure.glb");
 	original->save_to_file(file.string());
 	std::vector<char> const whole = bytes();
-	for (std::uint32_t const version : {4u, 5u, 6u})
+	for (std::uint32_t const version : {4u, 5u, 6u, 10u, 11u, 12u, 13u, edge::MODEL_BINARY_VERSION - 1})
 	{
 		std::vector<char> data = whole;
 		std::memcpy(data.data() + 4, &version, 4);
@@ -685,10 +686,96 @@ BOOST_AUTO_TEST_CASE(a_rotation_key_that_is_no_rotation_is_refused)
 	original->save_to_file(file.string());
 	edge::SerializedModel model = serialized();
 	BOOST_REQUIRE(!model.animations.empty() && !model.animations.at(0).samplers.empty());
-	std::vector<float> &values = model.animations.at(0).samplers.at(0).keyframes.at(1).values;
-	values[3] = values[4] = values[5] = values[6] = 0;
+	edge::SerializedSampler &sampler = model.animations.at(0).samplers.at(0);
+	BOOST_REQUIRE(sampler.times.size() >= 2 && sampler.values.size() == sampler.times.size() * edge::SERIALIZED_KEY_VALUES);
+	std::fill_n(sampler.values.begin() + edge::SERIALIZED_KEY_VALUES + 3, 4, 0.0f);      // the second key's rotation
 	write(model);
 	refused<edge::StaticModelPTBNT>("rotation keyframe");
+}
+
+/// A sampler's keys are two arrays: its times, then their numbers (translation xyz, rotation xyzw, scale xyz) one key after another.
+/// Its numbers not ten a key is damage, whichever way they are off.
+BOOST_AUTO_TEST_CASE(a_sampler_whose_numbers_are_not_ten_a_key_is_refused)
+{
+	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
+	original->save_to_file(file.string());
+	edge::SerializedModel const whole = serialized();
+	BOOST_REQUIRE(!whole.animations.empty() && !whole.animations.at(0).samplers.empty());
+	std::string const clip = whole.animations.at(0).name;
+	for (int const off : {-1, +1, -int(edge::SERIALIZED_KEY_VALUES), +int(edge::SERIALIZED_KEY_VALUES)})
+	{
+		edge::SerializedModel model = whole;
+		std::vector<float> &values = model.animations.at(0).samplers.at(0).values;
+		values.resize(std::size_t(int(values.size()) + off), 1.0f);
+		write(model);
+		refused<edge::StaticModelPTBNT>("clip '" + clip + "'");
+		refused<edge::StaticModelPTBNT>(std::to_string(values.size()) + " numbers");
+	}
+}
+
+/// A key takes the file its time and its ten numbers and nothing else: no length of its own.
+BOOST_AUTO_TEST_CASE(a_key_costs_the_file_its_time_and_ten_numbers)
+{
+	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
+	original->save_to_file(file.string());
+	edge::SerializedModel const whole = serialized();
+	edge::SerializedSampler const &sampler = whole.animations.at(0).samplers.at(0);
+	BOOST_REQUIRE(sampler.times.size() >= 4);
+	auto const size_with = [&](std::size_t keys)
+	{
+		edge::SerializedModel model = whole;
+		edge::SerializedSampler &cut = model.animations.at(0).samplers.at(0);
+		cut.times.resize(keys);
+		cut.values.resize(keys * edge::SERIALIZED_KEY_VALUES);
+		write(model);
+		return std::filesystem::file_size(file);
+	};
+	BOOST_CHECK_EQUAL(size_with(4) - size_with(3), 4u + 10u * 4u);
+	BOOST_CHECK_EQUAL(size_with(3) - size_with(1), 2u * (4u + 10u * 4u));
+	// and the cut clip loads, its sampler of three keys
+	size_with(3);
+	auto loaded = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	loaded->load_from_file(file.string());
+	BOOST_CHECK_EQUAL(loaded->animations().at(0)->samplers.at(0).samples_count(), 3u);
+}
+
+/// Byte for byte: the joint, the sid, the times' count and the times, the numbers' count and the numbers.
+BOOST_AUTO_TEST_CASE(a_samplers_bytes_are_its_joint_sid_times_and_numbers)
+{
+	edge::SerializedSampler sampler;
+	sampler.joint_index = 3;
+	sampler.sid = "s";
+	sampler.times = {0.5f, 2.0f};
+	for (std::size_t i = 0; i < 2 * edge::SERIALIZED_KEY_VALUES; ++i)
+		sampler.values.push_back(float(i) + 0.25f);
+	std::ostringstream stream;
+	{
+		cereal::BinaryOutputArchive archive(stream);
+		archive(sampler);
+	}
+	std::string const got = stream.str();
+	std::string expected;
+	auto const put = [&](auto value) { expected.append(reinterpret_cast<char const *>(&value), sizeof(value)); };
+	put(std::int64_t(3));
+	put(std::uint64_t(1));
+	expected += 's';
+	put(std::uint64_t(2));
+	for (float t : sampler.times)
+		put(t);
+	put(std::uint64_t(20));
+	for (float v : sampler.values)
+		put(v);
+	BOOST_TEST(got.size() == expected.size());
+	BOOST_TEST(got == expected);
+	// and back
+	std::istringstream in(got);
+	cereal::BinaryInputArchive archive(in);
+	edge::SerializedSampler again;
+	archive(again);
+	BOOST_TEST(again.joint_index == 3);
+	BOOST_TEST(again.sid == "s");
+	BOOST_TEST(again.times == sampler.times, boost::test_tools::per_element());
+	BOOST_TEST(again.values == sampler.values, boost::test_tools::per_element());
 }
 
 /// A length the file has no room for is damage, found before anything that long is made: not an allocation of terabytes.

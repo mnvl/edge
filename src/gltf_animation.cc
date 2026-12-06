@@ -585,8 +585,9 @@ void GltfReader::build_animations()
 							: base_trs.scale;
 
 						// translation, rotation (x, y, z, w), scale: a .edge file's key
-						sampler.keyframes.push_back(SerializedKeyframe{time, {translation[0], translation[1], translation[2], rotation[0], rotation[1], rotation[2],
-							rotation[3], scale[0], scale[1], scale[2]}});
+						sampler.times.push_back(time);
+						sampler.values.insert(sampler.values.end(), {translation[0], translation[1], translation[2], rotation[0], rotation[1],
+							rotation[2], rotation[3], scale[0], scale[1], scale[2]});
 					}
 
 					animation.samplers.push_back(sampler);

@@ -4,9 +4,9 @@
 // Contract of morph targets: data a mesh has for its application (Mesh::morph_targets_count(), BasicStaticMesh::morph_target_deltas()),
 // which edge does not play (static_mesh.h says why).  They come from a glTF and go through a .edge file as they are; a file that is
 // not drawn as it should be without playing them -- weights other than zero, weights that are animated -- is refused by name, never
-// drawn unmorphed.  The files test_format11_morph_*.edge are of edge b5d2ec2, the last that played them:
-// convert_gltf_to_edge() of test_gltf_loder_animation_weights_path.gltf without its animation (targets), that with default weights of 0.5
-// and the mesh named "smile" (weights), and the file itself (animation).
+// drawn unmorphed.  The files test_format11_morph_*.edge are of edge b5d2ec2, the last that played them (format 11, which had weights and
+// clips of them, refused now as every format but this one): convert_gltf_to_edge() of test_gltf_loder_animation_weights_path.gltf without
+// its animation (targets), that with default weights of 0.5 and the mesh named "smile" (weights), and the file itself (animation).
 
 #include <algorithm>
 #include <filesystem>
@@ -246,16 +246,13 @@ BOOST_AUTO_TEST_CASE(no_default_weights_are_zero)
 	check_targets(mesh_of(loaded(gltf("none.gltf", [&](std::string &text) { replace(text, "\"weights\":[0.0],", ""); }))));
 }
 
-BOOST_AUTO_TEST_CASE(a_file_of_before_has_its_targets)
+BOOST_AUTO_TEST_CASE(a_file_of_before_is_refused_naming_its_version)
 {
-	BOOST_TEST(text_of(asset("test_format11_morph_targets.edge")).at(4) == 11);
-	check_targets(mesh_of(loaded(asset("test_format11_morph_targets.edge"))));
-}
-
-BOOST_AUTO_TEST_CASE(a_file_of_before_that_would_have_to_be_played_is_refused)
-{
-	refused(asset("test_format11_morph_weights.edge"), {"smile", "morph", "0.5"});
-	refused(asset("test_format11_morph_animation.edge"), {"weights_anim", "morph"});
+	for (char const *name : {"test_format11_morph_targets.edge", "test_format11_morph_weights.edge", "test_format11_morph_animation.edge"})
+	{
+		BOOST_TEST(text_of(asset(name)).at(4) == 11);
+		refused(asset(name), {"version 11"});
+	}
 }
 
 BOOST_AUTO_TEST_CASE(a_target_of_another_count_than_the_vertices_is_refused)
