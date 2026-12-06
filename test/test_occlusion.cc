@@ -4,9 +4,9 @@
 // Occlusion maps: glTF's occlusionTexture packed into the red of the metallic-roughness texture (glTF's ORM: occlusion red, roughness
 // green, metallic blue), as the 16 texture units OpenGL ES promises are spent; a material says whether it has occlusion, and how strong,
 // and edge_material.glsl's surface makes it.  What cannot be packed (another set of UVs, a DDS) is refused, naming the file: never left
-// out but where asked (GltfOptions::occlusion).  A .edge file keeps it from format 11; a file of format 10 loads, without occlusion.
+// out but where asked (GltfOptions::occlusion).  A .edge file keeps it.
 // The assets are made by data/make_test_occlusion.py; test_format10_pbr.edge by edge_convert of format 10 (edge 1e9c88a) of
-// test_gltf_loader_pbr.glb.
+// test_gltf_loader_pbr.glb, a file of a format no longer read.
 
 #include <cmath>
 #include <cstdint>
@@ -279,29 +279,18 @@ BOOST_AUTO_TEST_CASE(a_gltf_without_occlusion_loads_as_it_did)
 	BOOST_CHECK(got[0][0].x == 0 && got[0][0].y == 192 && got[0][0].z == 128);
 }
 
-BOOST_AUTO_TEST_CASE(a_format_10_file_loads_without_occlusion)
+BOOST_AUTO_TEST_CASE(a_format_10_file_is_refused_naming_its_format)
 {
-	SerializedModel const serialized = Model::read_file(asset("test_format10_pbr.edge"));
-	BOOST_CHECK_EQUAL(serialized.version, 10u);
-	BOOST_REQUIRE_EQUAL(serialized.materials.size(), 2u);
-	auto renderer = std::make_shared<NullRenderer>(4, 4);
-	auto const model = std::make_shared<StaticModelPTBNT>(renderer);
-	model->load_from_file(asset("test_format10_pbr.edge"));
-	std::shared_ptr<Material> const pbr = material_named(*model, "pbr");
-	BOOST_CHECK(!pbr->occlusion());
-	BOOST_CHECK_EQUAL(pbr->occlusion_strength(), 1.0f);
-	BOOST_CHECK(pbr->metallic_roughness_texture());
-	BOOST_CHECK_EQUAL(pbr->metallic_factor(), 0.25f);
-	BOOST_CHECK_EQUAL(pbr->roughness_factor(), 0.5f);
-	BOOST_CHECK_EQUAL(pbr->alpha_cutoff(), 0.3f);
-	BOOST_CHECK(pbr->normal_map_texture() && pbr->emissive_texture() && pbr->diffuse_textures_count() == 1);
-	BOOST_CHECK(!material_named(*model, "plain")->occlusion());
-	// saved again, it is of this format, and the same
-	model->save_to_file(out("again.edge"));
-	SerializedModel const again = Model::read_file(out("again.edge"));
-	BOOST_CHECK_EQUAL(again.version, MODEL_BINARY_VERSION);
-	BOOST_CHECK(MODEL_BINARY_VERSION > 10u);
-	BOOST_CHECK(!again.materials[0].occlusion && !again.materials[1].occlusion);
+	// (a file is read by the edge that wrote it: its glTF converted again has occlusion)
+	try
+	{
+		Model::read_file(asset("test_format10_pbr.edge"));
+		BOOST_ERROR("a file of format 10 read");
+	}
+	catch (std::runtime_error const &e)
+	{
+		BOOST_CHECK_MESSAGE(std::string(e.what()).find("version 10") != std::string::npos, e.what());
+	}
 }
 
 BOOST_AUTO_TEST_CASE(a_file_of_a_format_not_read_is_refused)

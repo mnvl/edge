@@ -25,11 +25,9 @@
 namespace edge {
 
 constexpr std::uint32_t MODEL_BINARY_MAGIC = 0x4544424dU;  // "EDBM"
-constexpr std::uint32_t MODEL_BINARY_VERSION = 13U;          // 13: a mesh may be compact (SerializedMesh::compact)
-/// The oldest version read: 10, whose materials have no occlusion (11 has SerializedMaterial::occlusion and its strength).  To 11 meshes
-/// had morph weights and clips moved them: a file of those versions that has any to play -- weights that are not zero, clips of
-/// them -- is refused, as edge plays none (BasicStaticMesh::morph_target_deltas()).
-constexpr std::uint32_t MODEL_BINARY_OLDEST_VERSION = 10U;
+/// The version written, and the only one read: a .edge file is read by the edge that wrote it (convert the model again from its glTF).
+/// 14: a sampler's keys are two arrays (SerializedSampler); 13: a mesh may be compact (SerializedMesh::compact).
+constexpr std::uint32_t MODEL_BINARY_VERSION = 14U;
 
 /// The vertex format a mesh's serialization type names (`static_mesh:<format>`, Mesh::serialization_type()).  Throws
 /// std::runtime_error for a type that names none.
@@ -170,18 +168,16 @@ struct SerializedJoint
 	std::vector<SerializedJointTransform> transforms;
 };
 
-struct SerializedKeyframe
-{
-	float time = 0;
-	std::vector<float> values;            // a joint sampler's translation xyz, rotation xyzw, scale xyz; a weights sampler's weights
-};
+/// The numbers of a key: translation xyz, rotation xyzw, scale xyz.
+constexpr std::size_t SERIALIZED_KEY_VALUES = 10;
 
-/// What a clip writes to a joint's transform with this sid.
+/// What a clip writes to a joint's transform with this sid: its keys as two arrays, each read in one copy.
 struct SerializedSampler
 {
 	std::int64_t joint_index = -1;
 	std::string sid;
-	std::vector<SerializedKeyframe> keyframes;
+	std::vector<float> times;             // a key's time each
+	std::vector<float> values;            // SERIALIZED_KEY_VALUES a key, one key after another: as many as the times hold keys
 };
 
 struct SerializedAnimation

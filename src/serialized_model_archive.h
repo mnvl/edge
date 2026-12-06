@@ -99,32 +99,13 @@ void serialize(Archive &archive, SerializedTexture &t)
 	archive(t.filename, t.width, t.height, t.pixel_format, t.srgb, t.mipmaps, t.provided_mip_levels, t.pixels);
 }
 
-/// A material as a file of @p version has it: no occlusion before 11.
 template <class Archive>
-void load_material(Archive &archive, SerializedMaterial &m, std::uint32_t version)
-{
-	archive(m.name, m.cull_mode, m.zwrite_enabled, m.alpha_blend_enabled, m.preserve_destination_alpha, m.src_blend_mode,
-		m.dest_blend_mode, m.extra_parameters, m.base_color_factor, m.metallic_factor, m.roughness_factor, m.emissive_factor,
-		m.alpha_cutoff, m.normal_scale, m.diffuse_textures, m.texture_blending_weights, m.normal_map, m.metallic_roughness, m.emissive);
-	if (version >= 11)
-	{
-		archive(m.occlusion, m.occlusion_strength);
-	}
-}
-
-template <class Archive>
-void save(Archive &archive, SerializedMaterial const &m)
+void serialize(Archive &archive, SerializedMaterial &m)
 {
 	archive(m.name, m.cull_mode, m.zwrite_enabled, m.alpha_blend_enabled, m.preserve_destination_alpha, m.src_blend_mode,
 		m.dest_blend_mode, m.extra_parameters, m.base_color_factor, m.metallic_factor, m.roughness_factor, m.emissive_factor,
 		m.alpha_cutoff, m.normal_scale, m.diffuse_textures, m.texture_blending_weights, m.normal_map, m.metallic_roughness, m.emissive,
 		m.occlusion, m.occlusion_strength);
-}
-
-template <class Archive>
-void load(Archive &archive, SerializedMaterial &m)
-{
-	load_material(archive, m, MODEL_BINARY_VERSION);
 }
 
 template <class Archive>
@@ -169,19 +150,13 @@ void save(Archive &archive, SerializedMesh const &m)
 	archive(deltas, m.lods);
 }
 
-/// A mesh as a file of @p version has it: with morph weights to 11, compact or not from 13.
 template <class Archive>
-void load_mesh(Archive &archive, SerializedMesh &m, std::uint32_t version)
+void load(Archive &archive, SerializedMesh &m)
 {
 	std::vector<std::uint8_t> packed, packed_indices;
 	std::vector<std::vector<std::uint8_t>> deltas;
 	archive(m.serialization_type, m.id, m.name, m.bind_shape_matrix, m.inverted_bind_matrices, m.joint_index_transform, m.triangles,
-		m.custom_attributes, m.pose_bounds, m.always_visible);
-	m.compact = false;
-	if (version >= 13)
-	{
-		archive(m.compact);
-	}
+		m.custom_attributes, m.pose_bounds, m.always_visible, m.compact);
 	if (m.compact)
 	{
 		archive(packed, packed_indices);
@@ -190,21 +165,7 @@ void load_mesh(Archive &archive, SerializedMesh &m, std::uint32_t version)
 	{
 		archive(packed, m.indices);
 	}
-	archive(deltas);
-	if (version < 12)
-	{
-		std::vector<float> weights;
-		archive(weights);
-		for (float const weight : weights)
-		{
-			if (weight != 0)
-			{
-				throw std::runtime_error("mesh '" + m.name + "' in the model file has a morph weight of " + std::to_string(weight) +
-					", and edge does not play morph targets: it is not drawn as it should be without (a weight of 0 is)");
-			}
-		}
-	}
-	archive(m.lods);
+	archive(deltas, m.lods);
 	GenericVertex::format_type const format = serialized_vertex_format(m.serialization_type);
 	m.vertices = m.compact ? unpack_compact_vertices(packed, format) : unpack_vertices(packed, format);
 	if (m.compact)
@@ -216,12 +177,6 @@ void load_mesh(Archive &archive, SerializedMesh &m, std::uint32_t version)
 	{
 		m.morph_target_deltas.push_back(unpack_vertices(target, format));
 	}
-}
-
-template <class Archive>
-void load(Archive &archive, SerializedMesh &m)
-{
-	load_mesh(archive, m, MODEL_BINARY_VERSION);
 }
 
 template <class Archive>
@@ -237,43 +192,15 @@ void serialize(Archive &archive, SerializedJoint &j)
 }
 
 template <class Archive>
-void serialize(Archive &archive, SerializedKeyframe &k)
-{
-	archive(k.time, k.values);
-}
-
-template <class Archive>
 void serialize(Archive &archive, SerializedSampler &s)
 {
-	archive(s.joint_index, s.sid, s.keyframes);
+	archive(s.joint_index, s.sid, s.times, s.values);
 }
 
 template <class Archive>
-void save(Archive &archive, SerializedAnimation const &a)
+void serialize(Archive &archive, SerializedAnimation &a)
 {
 	archive(a.name, a.samplers);
-}
-
-/// A clip as a file of @p version has it: with what moves morph weights to 11.
-template <class Archive>
-void load_animation(Archive &archive, SerializedAnimation &a, std::uint32_t version)
-{
-	archive(a.name, a.samplers);
-	if (version < 12)
-	{
-		cereal::size_type weight_samplers = 0;
-		archive(cereal::make_size_tag(weight_samplers));
-		if (weight_samplers != 0)
-		{
-			throw std::runtime_error("clip '" + a.name + "' in the model file moves morph weights, and edge does not play morph targets");
-		}
-	}
-}
-
-template <class Archive>
-void load(Archive &archive, SerializedAnimation &a)
-{
-	load_animation(archive, a, MODEL_BINARY_VERSION);
 }
 
 template <class Archive>
@@ -290,29 +217,12 @@ void load(Archive &archive, SerializedModel &m)
 	{
 		throw std::runtime_error("invalid model file: bad magic");
 	}
-	if (m.version < MODEL_BINARY_OLDEST_VERSION || m.version > MODEL_BINARY_VERSION)
+	if (m.version != MODEL_BINARY_VERSION)
 	{
-		throw std::runtime_error("unsupported model file version " + std::to_string(m.version) + ": this reader takes versions " +
-			std::to_string(MODEL_BINARY_OLDEST_VERSION) + " to " + std::to_string(MODEL_BINARY_VERSION) +
-			" (convert the model again from its glTF)");
+		throw std::runtime_error("unsupported model file version " + std::to_string(m.version) + ": this reader takes version " +
+			std::to_string(MODEL_BINARY_VERSION) + " only (convert the model again from its glTF)");
 	}
-	archive(m.pipeline, m.options, m.textures);
-	// a vector as it is saved (a length, then each), each as the file's version has it
-	auto const load_each = [&](auto &list, auto const &load_one)
-	{
-		cereal::size_type count = 0;
-		archive(cereal::make_size_tag(count));
-		list.clear();
-		list.resize(static_cast<std::size_t>(count));
-		for (auto &one : list)
-		{
-			load_one(archive, one, m.version);
-		}
-	};
-	load_each(m.materials, [](auto &from, SerializedMaterial &material, std::uint32_t version) { load_material(from, material, version); });
-	load_each(m.meshes, [](auto &from, SerializedMesh &mesh, std::uint32_t version) { load_mesh(from, mesh, version); });
-	archive(m.joints);
-	load_each(m.animations, [](auto &from, SerializedAnimation &clip, std::uint32_t version) { load_animation(from, clip, version); });
+	archive(m.pipeline, m.options, m.textures, m.materials, m.meshes, m.joints, m.animations);
 }
 
 }  // namespace edge

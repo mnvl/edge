@@ -72,10 +72,9 @@ pixels = rt.color_texture.download()  # bytes, BGRX format
 ## .edge File Format
 
 Binary format using cereal serialization (the structures of `src/serialized_model.h`, laid out by `src/serialized_model_archive.h`,
-which is edge's own: a program reads and writes a file with `Model::read_file()` and `Model::write_file()`). Versions
-`MODEL_BINARY_OLDEST_VERSION` (10, whose materials have no occlusion) to `MODEL_BINARY_VERSION` (13, which is written; to 11 meshes had
-morph weights and clips moved them, and a file with any to play is refused; 13 has compact meshes): a file of another
-version is refused with a message to convert it again from its glTF. So is a damaged
+which is edge's own: a program reads and writes a file with `Model::read_file()` and `Model::write_file()`). A file is read by the
+edge that wrote it: version `MODEL_BINARY_VERSION` (14) only, and a file of another version is refused with a message to convert it
+again from its glTF. So is a damaged
 one: a length the rest of the file has no room for is refused before anything that long is allocated. Stores everything a model is
 except what the renderer owns, and what made it:
 - The pipeline (`edge::pipeline_hash()`, which `edge_convert --version` says) and the converter's options (none when the model saved itself)
@@ -88,7 +87,8 @@ except what the renderer owns, and what made it:
   fit: `compact_vertices()`, `pack_compact_vertices()` in `src/serialized_model.h`), morph targets (data: below), triangle groups with material indices, skin (inverse bind matrices), custom attributes (any glTF vertex attribute whose name starts with an underscore, kept as floats for the application), and for a
   skinned mesh its pose box
 - Joints: hierarchy (parent and the order of the children), matrices, transforms
-- Animations: the clips and their joint samplers
+- Animations: the clips and their joint samplers, a sampler's keys as two arrays (14): the times, then ten numbers a key (translation,
+  rotation, scale), each read in one copy
 
 **Not stored**: shader programs, GPU resources. Whether the CPU keeps a copy of the texels is the loader's choice
 (`load_from_file(filename, keep_cpu_copy)`; `ModelCache` takes it from its `GltfOptions`).

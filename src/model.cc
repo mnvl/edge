@@ -407,14 +407,14 @@ SerializedModel Model::serialize() const
 			}
 			serialized_sampler.joint_index = found->second;
 			serialized_sampler.sid = sampler.sid();
+			serialized_sampler.times.reserve(sampler.samples_count());
+			serialized_sampler.values.reserve(sampler.samples_count() * SERIALIZED_KEY_VALUES);
 			for (std::size_t k = 0; k < sampler.samples_count(); ++k)
 			{
-				SerializedKeyframe keyframe;
 				Sampler::Key const &key = sampler.sample(k);
-				keyframe.time = key.time;
-				keyframe.values = {key.translation.x, key.translation.y, key.translation.z,
-					key.rotation.x, key.rotation.y, key.rotation.z, key.rotation.w, key.scale.x, key.scale.y, key.scale.z};
-				serialized_sampler.keyframes.push_back(keyframe);
+				serialized_sampler.times.push_back(key.time);
+				serialized_sampler.values.insert(serialized_sampler.values.end(), {key.translation.x, key.translation.y, key.translation.z,
+					key.rotation.x, key.rotation.y, key.rotation.z, key.rotation.w, key.scale.x, key.scale.y, key.scale.z});
 			}
 			serialized_animation.samplers.push_back(serialized_sampler);
 		}
@@ -739,21 +739,23 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 			}
 			Sampler sampler;
 			sampler.set_target(loaded_joints[static_cast<std::size_t>(serialized_sampler.joint_index)], serialized_sampler.sid);
-			for (SerializedKeyframe const &keyframe : serialized_sampler.keyframes)
+			std::vector<float> const &times = serialized_sampler.times;
+			if (serialized_sampler.values.size() != times.size() * SERIALIZED_KEY_VALUES)
 			{
-				if (keyframe.values.size() != 10)
-				{
-					throw std::runtime_error("clip '" + animation->name + "' in the model file has a keyframe of " + std::to_string(keyframe.values.size()) +
-						" numbers, not a translation, rotation and scale");
-				}
-				std::vector<float> const &v = keyframe.values;
+				throw std::runtime_error("clip '" + animation->name + "' in the model file has " + std::to_string(times.size()) + " keys and " +
+					std::to_string(serialized_sampler.values.size()) + " numbers, not " + std::to_string(SERIALIZED_KEY_VALUES) +
+					" a key (a translation, rotation and scale)");
+			}
+			for (std::size_t k = 0; k < times.size(); ++k)
+			{
+				float const *const v = serialized_sampler.values.data() + k * SERIALIZED_KEY_VALUES;
 				float const norm_sq = v[3] * v[3] + v[4] * v[4] + v[5] * v[5] + v[6] * v[6];
 				if (!(norm_sq > rove::scalar_traits<float>::zero_length_sq) || !std::isfinite(norm_sq))
 				{
 					throw std::runtime_error("clip '" + animation->name + "' in the model file has a rotation keyframe at " +
-						std::to_string(keyframe.time) + " that is no rotation (squared norm " + std::to_string(norm_sq) + ")");
+						std::to_string(times[k]) + " that is no rotation (squared norm " + std::to_string(norm_sq) + ")");
 				}
-				sampler.add_sample({keyframe.time, rove::vec<3>(v[0], v[1], v[2]), rove::quaternion<>(v[3], v[4], v[5], v[6]),
+				sampler.add_sample({times[k], rove::vec<3>(v[0], v[1], v[2]), rove::quaternion<>(v[3], v[4], v[5], v[6]),
 					rove::vec<3>(v[7], v[8], v[9])});
 			}
 			animation->samplers.push_back(sampler);

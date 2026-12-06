@@ -5,9 +5,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `.edge` version 14, and only it is read: a file is read by the edge that wrote it (convert a model again from its glTF). A clip's
+  sampler keeps its keys as two arrays, `SerializedSampler::times` and `values` (`SERIALIZED_KEY_VALUES`, ten numbers a key), each read
+  in one copy; `SerializedKeyframe` is gone. A key no longer has a length and an allocation of its own: a game's player model with its
+  clips some 7 % smaller. `MODEL_BINARY_OLDEST_VERSION` is gone.
+
 ### Added
 
-- Compact meshes: `.edge` version 13 (versions 10 to 12 still read). `compact_vertices(mesh)` (`SerializedMesh::compact`;
+- Compact meshes: `.edge` version 13. `compact_vertices(mesh)` (`SerializedMesh::compact`;
   `ConvertOptions::compact_vertices`, `edge_convert --compact-vertices`) puts every float of a vertex but its joint weights in 16 bits
   over its range in the mesh (within half a step of it, the ends of each range as they were), its joint indices and indices as narrow
   as they fit, and grows a skinned mesh's pose box by the most a vertex moved; the file has them so (`pack_compact_vertices()`,
