@@ -20,6 +20,10 @@ struct LodOptions
 	/// The vertices on the mesh's open edge (where a triangle has no neighbour) are kept at every level: for meshes that meet others along it, the tiles
 	/// of a ground (mesh_tiles.h), so that no crack opens between a tile at one level and its neighbour at another.
 	bool lock_border = false;
+	/// A piece of the mesh not joined to the rest (a bolt, a rung, a railing of a model built of many) may be taken away whole at a level
+	/// (meshoptimizer's pruning): the simplifier cannot shrink a small closed piece with hard corners, so without this such pieces keep a level of a
+	/// model made of hundreds of them near its full count.  What a piece taken away leaves is counted in the level's error as for any vertex.
+	bool prune = false;
 };
 
 /// Gives @p mesh levels of detail: for each ratio of @p options a version of every triangle group of the mesh with about that share of its

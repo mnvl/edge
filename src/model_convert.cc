@@ -46,7 +46,7 @@ std::string describe(GltfOptions const &options, LodOptions const &lods, float t
 	return std::string("compress=") + (options.compress_textures ? "1" : "0") + " srgb_color=" + (options.srgb_color ? "1" : "0") +
 		" mipmaps=" + (options.mipmaps ? "1" : "0") + " occlusion=" + (options.occlusion ? "1" : "0") + " pose_margin=" + number(options.pose_margin) + " codec=" +
 		(textures.codec == TextureCodec::BC7 ? "bc7" : "astc") + " lods=" + ratios + " lod_min_triangles=" + std::to_string(lods.min_triangles) +
-		" lod_lock_border=" + (lods.lock_border ? "1" : "0") + " tile=" + number(tile_metres) + " atlas=" + atlas + " atlas_size=" +
+		" lod_lock_border=" + (lods.lock_border ? "1" : "0") + " lod_prune=" + (lods.prune ? "1" : "0") + " tile=" + number(tile_metres) + " atlas=" + atlas + " atlas_size=" +
 		std::to_string(textures.atlas_size) + " atlas_keep=" + keep + " emissive=" + (textures.emissive ? "1" : "0") + " max_side=" +
 		std::to_string(textures.max_side) + " bc7_rdo=" + number(textures.bc7_rdo) + " skinned_colors=" + (convert.skinned_colors ? "1" : "0") +
 		" compact_vertices=" + (convert.compact_vertices ? "1" : "0");

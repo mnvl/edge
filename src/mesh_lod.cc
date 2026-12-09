@@ -84,6 +84,8 @@ double distance_to_triangle(Vec p, Vec a, Vec b, Vec c)
 
 /// The farthest any of `points` (vertex numbers) is from the surface of `indices` (triangles over `positions`): a uniform grid of the triangles,
 /// searched in rings of cells round the point until nothing farther out can be nearer.
+long const NEAR_RINGS = 6;             // rings of cells searched round a point before every triangle is (farthest_from_surface)
+
 double farthest_from_surface(std::vector<float> const &positions, std::vector<unsigned> const &points, std::vector<unsigned> const &indices)
 {
 	if (indices.empty())
@@ -127,6 +129,14 @@ double farthest_from_surface(std::vector<float> const &positions, std::vector<un
 		double best = std::numeric_limits<double>::infinity();
 		for (long ring = 0; ring <= span + std::max({std::labs(cx), std::labs(cy), std::labs(cz)}) + 2; ++ring)
 		{
+			// a point far from every triangle (a piece pruned away) would visit ring after ring, each a cube of cells: past a few, every
+			// triangle once is cheaper, and as exact
+			if (ring > NEAR_RINGS)
+			{
+				for (std::size_t t = 0; t < indices.size(); t += 3)
+					best = std::min(best, distance_to_triangle(p, at(indices[t]), at(indices[t + 1]), at(indices[t + 2])));
+				break;
+			}
 			for (long x = cx - ring; x <= cx + ring; ++x)
 				for (long y = cy - ring; y <= cy + ring; ++y)
 					for (long z = cz - ring; z <= cz + ring; ++z)
@@ -257,7 +267,7 @@ void add_lods(SerializedMesh &mesh, LodOptions const &options)
 			std::vector<unsigned> out(have);
 			std::size_t const got = have == 0 ? 0 : meshopt_simplifyWithAttributes(out.data(), source.data() + group.first_index_offset, have,
 				positions.data(), count, sizeof(float) * 3, attributes.data(), sizeof(float) * ATTRIBUTES, weights, ATTRIBUTES, lock.data(),
-				want, 1.0f, options.lock_border ? meshopt_SimplifyLockBorder : 0, nullptr);
+				want, 1.0f, (options.lock_border ? meshopt_SimplifyLockBorder : 0) | (options.prune ? meshopt_SimplifyPrune : 0), nullptr);
 			out.resize(got);
 			made.triangles_count = got / 3;
 			level_triangles += made.triangles_count;
