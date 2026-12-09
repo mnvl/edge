@@ -228,10 +228,17 @@ ADD_CUSTOM_TARGET(edge_performance_tests
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
   DEPENDS test_edge USES_TERMINAL)
 SET(EDGE_SERIAL_SUITES "")
+# Suites of many cases each a renderer or more made and let go (a second or more each on a software GPU): whole, 17 to 25 s alone,
+# past a test's timeout under load; a test for each case instead.
+SET(EDGE_SPLIT_SUITES "")
+IF(EDGE_USE_VULKAN)
+  LIST(APPEND EDGE_SPLIT_SUITES vulkan vulkan_instance vulkan_descriptor_sets vulkan_buffer_memory)
+ENDIF()
 SET(EDGE_DISCOVERED_TESTS ${CMAKE_CURRENT_BINARY_DIR}/test_edge_discovered.cmake)
 ADD_CUSTOM_COMMAND(TARGET test_edge POST_BUILD
   COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:test_edge> -DWORKDIR=${CMAKE_CURRENT_SOURCE_DIR}
           -DOUT=${EDGE_DISCOVERED_TESTS} "-DSKIP=${EDGE_PERFORMANCE_SUITES}" "-DSERIAL=${EDGE_SERIAL_SUITES}"
+          "-DSPLIT=${EDGE_SPLIT_SUITES}"
           -P ${EDGE_CMAKE_DIR}/DiscoverBoostTests.cmake
   BYPRODUCTS ${EDGE_DISCOVERED_TESTS}
   VERBATIM)

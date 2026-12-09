@@ -361,3 +361,72 @@ def test_the_pipeline_is_what_makes_a_file_and_not_what_draws_it():
                     "texture_io.cc", "static_mesh.cc", "animated_mesh.cc", "edge_convert.cc", "CMakeLists.txt", "vec.h"]:
         assert made_by in sources, made_by
     assert not [s for s in sources if s.startswith(("vulkan_", "gles_", "bind_"))]
+
+
+# --- DiscoverBoostTests.cmake: the ctest tests of a Boost.Test binary -------------------------------------------------------------
+
+LISTING = """a*
+    x*
+    y*
+b*
+    z*
+c*
+    data*
+        _0*
+        _1*
+    w*
+"""
+
+
+def discover(tmp_path, listing=LISTING, **lists):
+    """The tests DiscoverBoostTests.cmake writes for a binary whose --list_content is listing (on stderr, as Boost.Test has it), with
+    the lists given (SKIP, SERIAL, SPLIT), as (the result, {name: its arguments}, {name: whether it is serial})."""
+    exe = tmp_path / "tests"
+    exe.write_text("#!/bin/sh\ncat >&2 <<'END'\n" + listing + "END\n")
+    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    out = tmp_path / "discovered.cmake"
+    args = [CMAKE, f"-DEXE={exe}", f"-DOUT={out}"] + [f"-D{k}={';'.join(v)}" for k, v in lists.items()]
+    result = subprocess.run(args + ["-P", EDGE_ROOT / "etc/cmake/DiscoverBoostTests.cmake"], capture_output=True, text=True)
+    tests, serial = {}, {}
+    if result.returncode == 0:
+        for line in out.read_text().splitlines():
+            if line.startswith("add_test("):
+                name = line.split('"')[1]
+                tests[name] = line.split('"--run_test=')[1].split('"')[0]
+                serial[name] = False
+            elif "RUN_SERIAL" in line:
+                serial[line.split('"')[1]] = True
+    return result, tests, serial
+
+
+def test_each_suite_is_a_test_of_its_own_that_runs_it_whole(tmp_path):
+    result, tests, _ = discover(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert tests == {"a": "a", "b": "b", "c": "c"}
+
+
+def test_a_suite_split_is_a_test_for_each_of_its_cases_a_data_case_one_for_all_its_samples(tmp_path):
+    result, tests, serial = discover(tmp_path, SPLIT=["c", "a"], SERIAL=["a"])
+    assert result.returncode == 0, result.stderr
+    assert tests == {"a/x": "a/x", "a/y": "a/y", "b": "b", "c/data": "c/data", "c/w": "c/w"}
+    assert serial == {"a/x": True, "a/y": True, "b": False, "c/data": False, "c/w": False}
+
+
+def test_a_suite_split_or_skipped_or_serial_that_is_not_there_fails_naming_it(tmp_path):
+    for lists in [{"SPLIT": ["gone"]}, {"SKIP": ["gone"]}, {"SERIAL": ["gone"]}]:
+        result, _, _ = discover(tmp_path, **lists)
+        assert result.returncode != 0, lists
+        assert "gone" in result.stderr, lists
+
+
+def test_a_suite_both_split_and_skipped_is_refused(tmp_path):
+    result, _, _ = discover(tmp_path, SPLIT=["a"], SKIP=["a"])
+    assert result.returncode != 0
+    assert '"a"' in result.stderr
+
+
+def test_a_disabled_case_of_a_suite_split_fails_the_discovery(tmp_path):
+    # (a disabled case is listed without its star: split, it would silently not run)
+    result, _, _ = discover(tmp_path, listing="a*\n    x*\n    y\n", SPLIT=["a"])
+    assert result.returncode != 0
+    assert "y" in result.stderr
