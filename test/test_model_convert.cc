@@ -314,12 +314,15 @@ BOOST_AUTO_TEST_CASE(a_converted_file_says_the_pipeline_and_the_options_that_mad
 	srgb.srgb_color = true;
 	edge::LodOptions lods;
 	lods.ratios = {0.5f};
+	edge::LodOptions bounded = lods;
+	bounded.max_errors = {0.01f};
 	edge::TextureOptions phone;
 	phone.codec = edge::TextureCodec::ASTC;
 	phone.atlas = edge::TextureOptions::Atlas::Grid;
 	std::set<std::string> seen = {a.options};
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("srgb.edge"), srgb);
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("lods.edge"), plain, lods);
+	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("bounded.edge"), plain, bounded);
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("phone.edge"), plain, edge::LodOptions(), 0, phone);
 	edge::TextureOptions small;
 	small.max_side = 2;
@@ -330,7 +333,7 @@ BOOST_AUTO_TEST_CASE(a_converted_file_says_the_pipeline_and_the_options_that_mad
 	edge::ConvertOptions compact;
 	compact.compact_vertices = true;
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("compact.edge"), plain, edge::LodOptions(), 0, edge::TextureOptions(), compact);
-	for (char const *name : {"srgb.edge", "lods.edge", "phone.edge", "small.edge", "reduced.edge", "compact.edge"})
+	for (char const *name : {"srgb.edge", "lods.edge", "bounded.edge", "phone.edge", "small.edge", "reduced.edge", "compact.edge"})
 	{
 		edge::SerializedModel const b = edge::Model::read_file(out(name));
 		BOOST_TEST(b.pipeline == hash, name);
