@@ -4,9 +4,11 @@
 #include "mesh_lod.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <unordered_map>
 #include <stdexcept>
 #include <string>
@@ -82,15 +84,22 @@ double distance_to_triangle(Vec p, Vec a, Vec b, Vec c)
 	return std::sqrt(dot(d, d));
 }
 
-/// The farthest any of `points` (vertex numbers) is from the surface of `indices` (triangles over `positions`): a uniform grid of the triangles,
-/// searched in rings of cells round the point until nothing farther out can be nearer.
+/// The farthest any of `points` (vertex numbers) is from the surface of `indices` (triangles over `positions`), each point's distance no more than
+/// its `caps` (as many; infinity: none): a uniform grid of the triangles, searched in rings of cells round the point until nothing farther out can be
+/// nearer, or nothing nearer than its cap.
 long const NEAR_RINGS = 6;             // rings of cells searched round a point before every triangle is (farthest_from_surface)
 
-double farthest_from_surface(std::vector<float> const &positions, std::vector<unsigned> const &points, std::vector<unsigned> const &indices)
+double farthest_from_surface(std::vector<float> const &positions, std::vector<unsigned> const &points, std::vector<double> const &caps,
+	std::vector<unsigned> const &indices)
 {
 	if (indices.empty())
 	{
-		return points.empty() ? 0.0 : std::numeric_limits<double>::infinity();
+		double worst = 0;
+		for (double cap : caps)
+		{
+			worst = std::max(worst, cap);
+		}
+		return worst;
 	}
 	auto const at = [&](unsigned v) { return Vec{positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]}; };
 	Vec lo = at(indices[0]), hi = lo;
@@ -122,9 +131,14 @@ double farthest_from_surface(std::vector<float> const &positions, std::vector<un
 	}
 	long const span = std::max({cell_of(hi.x, lo.x), cell_of(hi.y, lo.y), cell_of(hi.z, lo.z)}) + 2;
 	double worst = 0;
-	for (unsigned v : points)
+	for (std::size_t n = 0; n < points.size(); ++n)
 	{
-		Vec const p = at(v);
+		double const cap = caps[n];
+		if (cap <= worst)
+		{
+			continue;          // (it cannot be the farthest)
+		}
+		Vec const p = at(points[n]);
 		long const cx = cell_of(p.x, lo.x), cy = cell_of(p.y, lo.y), cz = cell_of(p.z, lo.z);
 		double best = std::numeric_limits<double>::infinity();
 		for (long ring = 0; ring <= span + std::max({std::labs(cx), std::labs(cy), std::labs(cz)}) + 2; ++ring)
@@ -151,10 +165,97 @@ double farthest_from_surface(std::vector<float> const &positions, std::vector<un
 					}
 			if (best <= double(ring) * cell)
 				break;
+			if (double(ring) * cell >= cap)
+				break;         // (what is left unsearched is at least this far: no nearer than the cap)
 		}
-		worst = std::max(worst, best);
+		worst = std::max(worst, std::min(best, cap));
 	}
 	return worst;
+}
+
+/// The pieces of level 0: its vertices joined by its triangles, those at the same position one (a seam of the texture or a hard edge does not cut a
+/// piece).  `of` gives each vertex its piece (NONE for a vertex no triangle uses), `size` each piece half the diagonal of its box: what the picture
+/// loses where a level takes the piece away whole.
+struct Pieces
+{
+	static constexpr unsigned NONE = ~0u;
+	std::vector<unsigned> of;
+	std::vector<double> size;
+};
+
+Pieces pieces_of(std::vector<float> const &positions, std::vector<unsigned> const &level0)
+{
+	std::size_t const count = positions.size() / 3;
+	std::vector<unsigned> parent(count);
+	for (unsigned v = 0; v < count; ++v)
+	{
+		parent[v] = v;
+	}
+	auto const root = [&](unsigned v) {
+		while (parent[v] != v)
+		{
+			parent[v] = parent[parent[v]];
+			v = parent[v];
+		}
+		return v;
+	};
+	auto const join = [&](unsigned a, unsigned b) {
+		a = root(a);
+		b = root(b);
+		if (a != b)
+		{
+			parent[std::max(a, b)] = std::min(a, b);
+		}
+	};
+	std::vector<char> used(count, 0);
+	for (std::size_t i = 0; i < level0.size(); i += 3)
+	{
+		join(level0[i], level0[i + 1]);
+		join(level0[i], level0[i + 2]);
+		used[level0[i]] = used[level0[i + 1]] = used[level0[i + 2]] = 1;
+	}
+	std::map<std::array<float, 3>, unsigned> at;          // the first used vertex at each position
+	for (unsigned v = 0; v < count; ++v)
+	{
+		if (!used[v])
+		{
+			continue;
+		}
+		auto const [it, first] = at.emplace(std::array<float, 3>{positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]}, v);
+		if (!first)
+		{
+			join(it->second, v);
+		}
+	}
+	Pieces pieces;
+	pieces.of.assign(count, Pieces::NONE);
+	std::vector<unsigned> number(count, Pieces::NONE);
+	std::vector<Vec> lo, hi;
+	for (unsigned v = 0; v < count; ++v)
+	{
+		if (!used[v])
+		{
+			continue;
+		}
+		unsigned const r = root(v);
+		if (number[r] == Pieces::NONE)
+		{
+			number[r] = static_cast<unsigned>(lo.size());
+			Vec const p{positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]};
+			lo.push_back(p);
+			hi.push_back(p);
+		}
+		unsigned const k = number[r];
+		pieces.of[v] = k;
+		lo[k] = {std::min(lo[k].x, double(positions[v * 3])), std::min(lo[k].y, double(positions[v * 3 + 1])), std::min(lo[k].z, double(positions[v * 3 + 2]))};
+		hi[k] = {std::max(hi[k].x, double(positions[v * 3])), std::max(hi[k].y, double(positions[v * 3 + 1])), std::max(hi[k].z, double(positions[v * 3 + 2]))};
+	}
+	for (std::size_t k = 0; k < lo.size(); ++k)
+	{
+		Vec const d = hi[k] - lo[k];
+		pieces.size.push_back(0.5 * std::sqrt(dot(d, d)));
+	}
+	return pieces;
 }
 
 void validate(SerializedMesh const &mesh, LodOptions const &options)
@@ -167,6 +268,23 @@ void validate(SerializedMesh const &mesh, LodOptions const &options)
 			throw std::invalid_argument("a level of detail's ratio is " + std::to_string(ratio) + ": the ratios must be in (0, 1) and fall");
 		}
 		previous = ratio;
+	}
+	if (!options.max_errors.empty())
+	{
+		if (options.max_errors.size() != options.ratios.size())
+		{
+			throw std::invalid_argument(std::to_string(options.max_errors.size()) + " error bounds for " + std::to_string(options.ratios.size()) +
+				" levels of detail: one a level, or none");
+		}
+		float least = 0;
+		for (float bound : options.max_errors)
+		{
+			if (!(bound > 0 && bound >= least && std::isfinite(bound)))
+			{
+				throw std::invalid_argument("a level of detail's error bound is " + std::to_string(bound) + ": the bounds must be above zero and rise");
+			}
+			least = bound;
+		}
 	}
 	if (!mesh.lods.empty())
 	{
@@ -243,18 +361,29 @@ void add_lods(SerializedMesh &mesh, LodOptions const &options)
 	float previous_error = 0;
 	std::vector<unsigned> const source = mesh.indices;       // level 0 is where every level is made from
 	std::vector<unsigned> level0_vertices;                    // the vertices level 0 uses: how far each is from a level is how far the level is
+	std::vector<unsigned> level0_indices;
 	{
 		std::vector<char> seen(count, 0);
 		for (SerializedTriangles const &group : mesh.triangles)
 			for (std::size_t i = group.first_index_offset; i < group.first_index_offset + group.triangles_count * 3; ++i)
+			{
+				level0_indices.push_back(source[i]);
 				if (!seen[source[i]])
 				{
 					seen[source[i]] = 1;
 					level0_vertices.push_back(source[i]);
 				}
+			}
 	}
-	for (float ratio : options.ratios)
+	Pieces const pieces = pieces_of(positions, level0_indices);
+	for (std::size_t level = 0; level < options.ratios.size(); ++level)
 	{
+		float const ratio = options.ratios[level];
+		// without a bound the simplifier may move the surface by the whole of the mesh's extent (1, relative) to reach the ratio
+		bool const bounded = !options.max_errors.empty();
+		float const target_error = bounded ? options.max_errors[level] : 1.0f;
+		unsigned const flags = (options.lock_border ? meshopt_SimplifyLockBorder : 0) | (options.prune ? meshopt_SimplifyPrune : 0) |
+			(bounded ? meshopt_SimplifyErrorAbsolute : 0);
 		SerializedLod lod;
 		std::size_t level_triangles = 0;
 		std::vector<unsigned> level_indices;
@@ -267,7 +396,7 @@ void add_lods(SerializedMesh &mesh, LodOptions const &options)
 			std::vector<unsigned> out(have);
 			std::size_t const got = have == 0 ? 0 : meshopt_simplifyWithAttributes(out.data(), source.data() + group.first_index_offset, have,
 				positions.data(), count, sizeof(float) * 3, attributes.data(), sizeof(float) * ATTRIBUTES, weights, ATTRIBUTES, lock.data(),
-				want, 1.0f, (options.lock_border ? meshopt_SimplifyLockBorder : 0) | (options.prune ? meshopt_SimplifyPrune : 0), nullptr);
+				want, target_error, flags, nullptr);
 			out.resize(got);
 			made.triangles_count = got / 3;
 			level_triangles += made.triangles_count;
@@ -279,7 +408,20 @@ void add_lods(SerializedMesh &mesh, LodOptions const &options)
 			break;
 		}
 		previous = level_triangles;
-		lod.error = static_cast<float>(farthest_from_surface(positions, level0_vertices, level_indices));
+		// a piece the level keeps any of: how far its vertices are from the level's surface; a piece it takes away whole: that, or its size if less
+		// (what the picture loses is the piece, however far it stood from what is left; and no more than the way to it, from against a surface)
+		std::vector<char> kept(pieces.size.size(), 0);
+		for (unsigned v : level_indices)
+		{
+			kept[pieces.of[v]] = 1;
+		}
+		std::vector<double> caps;
+		caps.reserve(level0_vertices.size());
+		for (unsigned v : level0_vertices)
+		{
+			caps.push_back(kept[pieces.of[v]] ? std::numeric_limits<double>::infinity() : pieces.size[pieces.of[v]]);
+		}
+		lod.error = static_cast<float>(farthest_from_surface(positions, level0_vertices, caps, level_indices));
 		// a level that could shrink no more than the one before may report less error than it did (meshoptimizer measures what it did), but its
 		// surface is at least as far from the original
 		lod.error = std::max(lod.error, previous_error);

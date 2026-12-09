@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -63,8 +64,17 @@ size_t triangles_of(std::vector<edge::SerializedTriangles> const &groups)
 
 /// Adds @p count cubes of side @p side to the mesh's one group, in rows over the 10 m grid's middle at height @p z, flat-shaded as a kit's bolts
 /// are (each face its own four vertices and normal): every corner is a seam of three, so the simplifier cannot shrink a cube, only take it whole.
+void add_boxes(edge::SerializedMesh &mesh, int count, float side_x, float side_y, float side_z, float z);
+
 void add_cubes(edge::SerializedMesh &mesh, int count, float side, float z)
 {
+	add_boxes(mesh, count, side, side, side, z);
+}
+
+/// Adds @p count boxes of the sides given, as add_cubes adds cubes.
+void add_boxes(edge::SerializedMesh &mesh, int count, float side_x, float side_y, float side_z, float z)
+{
+	float const side[3] = {side_x, side_y, side_z};
 	for (int k = 0; k < count; ++k)
 	{
 		rove::vec<3> const at(1.0f + float(k % 16) * 0.5f, 1.0f + float(k / 16) * 0.5f, z);
@@ -80,7 +90,7 @@ void add_cubes(edge::SerializedMesh &mesh, int count, float side, float z)
 					c[axis] = sign;
 					c[u] = sign > 0 ? a : b;
 					c[w] = sign > 0 ? b : a;
-					v.position = rove::vec<3>(at[0] + c[0] * side / 2, at[1] + c[1] * side / 2, at[2] + c[2] * side / 2);
+					v.position = rove::vec<3>(at[0] + c[0] * side[0] / 2, at[1] + c[1] * side[1] / 2, at[2] + c[2] * side[2] / 2);
 					float n[3] = {0, 0, 0};
 					n[axis] = sign;
 					v.normal = rove::vec<3>(n[0], n[1], n[2]);
@@ -230,10 +240,10 @@ BOOST_AUTO_TEST_CASE(the_error_is_the_distance_the_surface_really_moved_not_what
 	}
 }
 
-BOOST_AUTO_TEST_CASE(a_vertex_left_out_of_a_level_that_floats_off_the_surface_counts_whole)
+BOOST_AUTO_TEST_CASE(a_sheet_a_level_takes_away_whole_counts_its_size_and_never_less)
 {
-	// two flat sheets, the second 3 m above the first and a tenth of the area: it can shrink to nothing at a low level, and then the distance
-	// from its vertices to what is left is 3 m
+	// two flat sheets, the second 3 m above the first, 2.4 m a side: it can shrink to nothing at a low level, and then what the picture lost is a
+	// sheet of 2.4 m, half its diagonal 1.7 m (not the 3 m between them)
 	edge::SerializedMesh mesh = grid(40);
 	size_t const first_vertices = mesh.vertices.size();
 	std::vector<unsigned> top;
@@ -262,7 +272,10 @@ BOOST_AUTO_TEST_CASE(a_vertex_left_out_of_a_level_that_floats_off_the_surface_co
 	for (size_t i = g.first_index_offset; i < g.first_index_offset + g.triangles_count * 3; ++i)
 		any_top = any_top || mesh.indices[i] >= first_vertices;
 	if (!any_top)
-		BOOST_CHECK_GT(mesh.lods.back().error, 2.9f);
+	{
+		BOOST_CHECK_GE(mesh.lods.back().error, 1.2f * std::sqrt(2.0f) - 1e-3f);
+		BOOST_CHECK_LT(mesh.lods.back().error, 2.9f);
+	}
 }
 
 BOOST_AUTO_TEST_CASE(a_flat_grid_keeps_its_four_corners_at_every_level)
@@ -429,22 +442,166 @@ BOOST_AUTO_TEST_CASE(pruning_takes_away_whole_the_small_pieces_the_simplifier_ca
 	BOOST_CHECK_LE(triangles_of(pruned.lods[0].triangles), 0.2 * 2912.0);
 }
 
-BOOST_AUTO_TEST_CASE(a_pruned_piece_counts_its_whole_distance_from_what_is_left)
+BOOST_AUTO_TEST_CASE(a_piece_taken_away_whole_far_from_the_rest_counts_its_own_size_not_its_distance_from_what_is_left)
 {
-	// bolts 40 m over a floor of 10 m: pruned, the farthest of their corners is 40.05 m over the floor (its cells are 0.6 m: 67 rings away)
+	// bolts of 10 cm 40 m over a floor of 10 m, pruned: what the picture loses is a bolt, half its diagonal (8.7 cm) at most from where it was seen,
+	// not the 40 m to the floor (its cells are 0.6 m: 67 rings away, the search that once found them stays fast).  A piece taken away counts the
+	// lesser of its size and its distance from what is left (below)
+	edge::SerializedMesh mesh = grid(16);
+	add_cubes(mesh, 64, 0.1f, 40.0f);
+	edge::LodOptions options{{0.2f}, 300};
+	options.prune = true;
+	options.lock_border = true;             // (the floor's edge kept: a flat floor with its edge is where it was, its error none)
+	edge::add_lods(mesh, options);
+	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
+	auto const &g = mesh.lods[0].triangles[0];
+	size_t const floor_vertices = 17 * 17;
+	BOOST_REQUIRE(g.triangles_count > 0);
+	for (size_t i = g.first_index_offset; i < g.first_index_offset + g.triangles_count * 3; ++i)
+		BOOST_REQUIRE_MESSAGE(mesh.indices[i] < floor_vertices, "a bolt is left: nothing was pruned");
+	float const half_diagonal = 0.05f * std::sqrt(3.0f);
+	BOOST_CHECK_CLOSE(mesh.lods[0].error, half_diagonal, 0.5);
+}
+
+BOOST_AUTO_TEST_CASE(a_piece_taken_away_from_against_a_surface_counts_how_far_it_stood_from_it_not_its_size)
+{
+	// plates of 40 x 40 cm and 1 cm thick lying 5 mm over the floor (a sign on a wall): taken away, the surface is 1.5 cm from where the picture had
+	// it, though a plate is 28 cm half across
+	edge::SerializedMesh mesh = grid(16);
+	add_boxes(mesh, 64, 0.4f, 0.4f, 0.01f, 0.01f);
+	edge::LodOptions options{{0.2f}, 300};
+	options.prune = true;
+	options.lock_border = true;
+	edge::add_lods(mesh, options);
+	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
+	auto const &g = mesh.lods[0].triangles[0];
+	BOOST_REQUIRE(g.triangles_count > 0);
+	for (size_t i = g.first_index_offset; i < g.first_index_offset + g.triangles_count * 3; ++i)
+		BOOST_REQUIRE_MESSAGE(mesh.indices[i] < 17 * 17, "a plate is left: nothing was pruned");
+	BOOST_CHECK_CLOSE(mesh.lods[0].error, 0.015f, 1.0);
+}
+
+BOOST_AUTO_TEST_CASE(a_floor_a_level_shrinks_counts_how_far_its_corners_are_from_what_is_left_of_it)
+{
+	// the same without the floor's edge kept: the simplifier, its bolts gone, may shrink the floor past its corners, and then a corner's distance
+	// from what is left counts (a piece kept in part is measured by distance), more than a bolt's size
 	edge::SerializedMesh mesh = grid(16);
 	add_cubes(mesh, 64, 0.1f, 40.0f);
 	edge::LodOptions options{{0.2f}, 300};
 	options.prune = true;
 	edge::add_lods(mesh, options);
 	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
+	std::set<unsigned> used;
 	auto const &g = mesh.lods[0].triangles[0];
-	size_t const floor_vertices = 17 * 17;
 	for (size_t i = g.first_index_offset; i < g.first_index_offset + g.triangles_count * 3; ++i)
-		BOOST_REQUIRE_MESSAGE(mesh.indices[i] < floor_vertices, "a bolt is left: nothing was pruned");
-	// at least the height of their tops over the floor; at most that and the floor's diagonal (the floor may lose its corners too)
-	BOOST_CHECK_GE(mesh.lods[0].error, 40.05f - 1e-3f);
-	BOOST_CHECK_LE(mesh.lods[0].error, std::sqrt(40.05f * 40.05f + 200.0f) + 1e-3f);
+		used.insert(mesh.indices[i]);
+	bool const corners = used.count(0) && used.count(16) && used.count(17 * 16) && used.count(17 * 17 - 1);
+	if (!corners)
+		BOOST_CHECK_GT(mesh.lods[0].error, 1.0f);
+	BOOST_CHECK_LT(mesh.lods[0].error, 7.0711f + 1e-3f);      // never the 40 m from the bolts to the floor: at most the floor's own half diagonal
+}
+
+BOOST_AUTO_TEST_CASE(a_piece_partly_kept_counts_the_distance_its_vertices_moved)
+{
+	// one piece, a floor with a spike of 0.7 m on it, and a tiny bolt beside: whether or not the bolt goes, the spike's vertex, when the level drops
+	// it, is 0.7 m from the floor left, which is more than the bolt's size: the error is the spike's
+	for (int spike : {17 * 33 + 9, 5 * 33 + 5, 30 * 33 + 20})
+	{
+		edge::SerializedMesh mesh = grid(32);
+		mesh.vertices[size_t(spike)].position.z = 0.7f;
+		add_cubes(mesh, 1, 0.01f, 0.5f);
+		edge::LodOptions options{{0.5f, 0.02f}, 300};
+		options.prune = true;
+		edge::add_lods(mesh, options);
+		BOOST_REQUIRE_EQUAL(mesh.lods.size(), 2u);
+		auto const &g = mesh.lods[1].triangles[0];
+		bool kept = false;
+		for (size_t i = g.first_index_offset; i < g.first_index_offset + g.triangles_count * 3; ++i)
+			kept = kept || mesh.indices[i] == unsigned(spike);
+		if (!kept)
+			BOOST_CHECK_GT(mesh.lods[1].error, 0.65f);
+	}
+}
+
+BOOST_AUTO_TEST_CASE(a_piece_counts_whole_however_its_corners_are_split_by_seams_and_hard_edges)
+{
+	// a bolt's faces are each four vertices of their own (add_cubes): the six faces are one piece by their corners' positions, so a level that kept
+	// a face of it and dropped the rest would be measured by distance, and a level that dropped all of it by the bolt's size; never by one face's
+	edge::SerializedMesh mesh = grid(16);
+	add_cubes(mesh, 64, 0.2f, 30.0f);                // 20 cm bolts high over the floor: a face alone is 0.141 m half across, the bolt 0.173 m
+	edge::LodOptions options{{0.2f}, 300};
+	options.prune = true;
+	options.lock_border = true;
+	edge::add_lods(mesh, options);
+	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
+	bool any_bolt = false;
+	auto const &g = mesh.lods[0].triangles[0];
+	for (size_t i = g.first_index_offset; i < g.first_index_offset + g.triangles_count * 3; ++i)
+		any_bolt = any_bolt || mesh.indices[i] >= 17 * 17;
+	BOOST_REQUIRE_MESSAGE(!any_bolt, "the test wants every bolt pruned");
+	BOOST_CHECK_CLOSE(mesh.lods[0].error, 0.1f * std::sqrt(3.0f), 0.5);
+}
+
+BOOST_AUTO_TEST_CASE(a_level_bounded_in_error_stops_short_of_its_ratio_where_the_surface_would_move_more)
+{
+	// a bumpy grid (bumps of 0.8 m): at a twentieth of its triangles the surface moves by tens of centimetres; bounded to 2 cm, the level keeps more
+	// triangles and moves less
+	edge::SerializedMesh free = grid(40, bump), bounded = free;
+	edge::add_lods(free, {{0.05f}, 300});
+	edge::LodOptions options{{0.05f}, 300};
+	options.max_errors = {0.02f};
+	edge::add_lods(bounded, options);
+	BOOST_REQUIRE_EQUAL(free.lods.size(), 1u);
+	BOOST_REQUIRE_EQUAL(bounded.lods.size(), 1u);
+	BOOST_TEST_MESSAGE("free: " << triangles_of(free.lods[0].triangles) << " triangles, error " << free.lods[0].error << "; bounded: "
+		<< triangles_of(bounded.lods[0].triangles) << ", " << bounded.lods[0].error);
+	BOOST_CHECK_GT(free.lods[0].error, 0.1f);                           // else the test proves nothing
+	BOOST_CHECK_GT(triangles_of(bounded.lods[0].triangles), 2 * triangles_of(free.lods[0].triangles));
+	BOOST_CHECK_LT(bounded.lods[0].error, 0.05f);                       // the bound is the simplifier's own estimate: what is measured may stray past it
+}
+
+BOOST_AUTO_TEST_CASE(pruning_bounded_in_error_takes_away_only_the_pieces_smaller_than_the_bound)
+{
+	// bolts of 10 cm (8.7 cm half across): a level bounded to 5 cm keeps them all, one bounded to 20 cm may take them
+	for (float bound : {0.05f, 0.2f})
+	{
+		edge::SerializedMesh mesh = grid(16);
+		add_cubes(mesh, 200, 0.1f, 0.5f);
+		edge::LodOptions options{{0.1f}, 300};
+		options.prune = true;
+		options.lock_border = true;
+		options.max_errors = {bound};
+		edge::add_lods(mesh, options);
+		size_t bolts = 0;
+		if (!mesh.lods.empty())
+		{
+			auto const &g = mesh.lods[0].triangles[0];
+			for (size_t i = g.first_index_offset; i < g.first_index_offset + g.triangles_count * 3; ++i)
+				bolts += mesh.indices[i] >= 17 * 17;
+		}
+		if (bound < 0.087f)
+			BOOST_CHECK_EQUAL(bolts, 200u * 36u);                       // every bolt's every corner, as it was (none can shrink)
+		else
+		{
+			BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
+			BOOST_CHECK_LT(bolts, 200u * 36u / 2);
+			BOOST_CHECK_LE(mesh.lods[0].error, bound);
+		}
+	}
+}
+
+BOOST_AUTO_TEST_CASE(error_bounds_not_one_a_ratio_or_not_above_zero_are_refused)
+{
+	edge::SerializedMesh mesh = grid(16, bump);
+	edge::LodOptions options{{0.5f, 0.2f}, 300};
+	options.max_errors = {0.1f};
+	BOOST_CHECK_THROW(edge::add_lods(mesh, options), std::invalid_argument);
+	options.max_errors = {0.1f, 0.0f};
+	BOOST_CHECK_THROW(edge::add_lods(mesh, options), std::invalid_argument);
+	options.max_errors = {0.1f, std::numeric_limits<float>::quiet_NaN()};
+	BOOST_CHECK_THROW(edge::add_lods(mesh, options), std::invalid_argument);
+	options.max_errors = {0.2f, 0.1f};                                  // a coarser level allowed less than a finer one
+	BOOST_CHECK_THROW(edge::add_lods(mesh, options), std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_CASE(ratios_that_are_not_between_zero_and_one_or_not_falling_are_refused)
