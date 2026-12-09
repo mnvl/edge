@@ -10,6 +10,7 @@
 #include <cmath>
 #include <set>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -58,6 +59,40 @@ size_t triangles_of(std::vector<edge::SerializedTriangles> const &groups)
 	for (auto const &g : groups)
 		total += g.triangles_count;
 	return total;
+}
+
+/// Adds @p count cubes of side @p side to the mesh's one group, in rows over the 10 m grid's middle at height @p z, flat-shaded as a kit's bolts
+/// are (each face its own four vertices and normal): every corner is a seam of three, so the simplifier cannot shrink a cube, only take it whole.
+void add_cubes(edge::SerializedMesh &mesh, int count, float side, float z)
+{
+	for (int k = 0; k < count; ++k)
+	{
+		rove::vec<3> const at(1.0f + float(k % 16) * 0.5f, 1.0f + float(k / 16) * 0.5f, z);
+		for (int axis = 0; axis < 3; ++axis)
+			for (float sign : {-1.0f, 1.0f})
+			{
+				unsigned const first = unsigned(mesh.vertices.size());
+				int const u = (axis + 1) % 3, w = (axis + 2) % 3;
+				for (auto [a, b] : {std::pair{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}})
+				{
+					edge::GenericVertex v{};
+					float c[3];
+					c[axis] = sign;
+					c[u] = sign > 0 ? a : b;
+					c[w] = sign > 0 ? b : a;
+					v.position = rove::vec<3>(at[0] + c[0] * side / 2, at[1] + c[1] * side / 2, at[2] + c[2] * side / 2);
+					float n[3] = {0, 0, 0};
+					n[axis] = sign;
+					v.normal = rove::vec<3>(n[0], n[1], n[2]);
+					v.texcoords = rove::vec<2>(a * 0.5f + 0.5f, b * 0.5f + 0.5f);
+					mesh.vertices.push_back(v);
+				}
+				for (unsigned i : {0u, 1u, 2u, 0u, 2u, 3u})
+					mesh.indices.push_back(first + i);
+			}
+	}
+	mesh.triangles[0].vertices_count = mesh.vertices.size();
+	mesh.triangles[0].triangles_count = mesh.indices.size() / 3;
 }
 
 float bump(float x, float y)
@@ -377,6 +412,39 @@ BOOST_AUTO_TEST_CASE(without_the_lock_a_border_vertex_of_a_bumpy_mesh_is_taken_a
 			if ((x == 0 || y == 0 || x == n || y == n) && !used.count(unsigned(y * (n + 1) + x)))
 				++missing;
 	BOOST_CHECK_GT(missing, 0);        // else the test above proves nothing
+}
+
+BOOST_AUTO_TEST_CASE(pruning_takes_away_whole_the_small_pieces_the_simplifier_cannot_shrink)
+{
+	edge::SerializedMesh plain = grid(16);           // 512 triangles of floor
+	add_cubes(plain, 200, 0.1f, 0.5f);               // and 2400 of bolts over it
+	edge::SerializedMesh pruned = plain;
+	edge::add_lods(plain, {{0.1f}, 300});
+	BOOST_REQUIRE_EQUAL(plain.lods.size(), 1u);
+	BOOST_CHECK_GT(triangles_of(plain.lods[0].triangles), 2000u);      // else the test proves nothing: the bolts stay
+	edge::LodOptions options{{0.1f}, 300};
+	options.prune = true;
+	edge::add_lods(pruned, options);
+	BOOST_REQUIRE_EQUAL(pruned.lods.size(), 1u);
+	BOOST_CHECK_LE(triangles_of(pruned.lods[0].triangles), 0.2 * 2912.0);
+}
+
+BOOST_AUTO_TEST_CASE(a_pruned_piece_counts_its_whole_distance_from_what_is_left)
+{
+	// bolts 40 m over a floor of 10 m: pruned, the farthest of their corners is 40.05 m over the floor (its cells are 0.6 m: 67 rings away)
+	edge::SerializedMesh mesh = grid(16);
+	add_cubes(mesh, 64, 0.1f, 40.0f);
+	edge::LodOptions options{{0.2f}, 300};
+	options.prune = true;
+	edge::add_lods(mesh, options);
+	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
+	auto const &g = mesh.lods[0].triangles[0];
+	size_t const floor_vertices = 17 * 17;
+	for (size_t i = g.first_index_offset; i < g.first_index_offset + g.triangles_count * 3; ++i)
+		BOOST_REQUIRE_MESSAGE(mesh.indices[i] < floor_vertices, "a bolt is left: nothing was pruned");
+	// at least the height of their tops over the floor; at most that and the floor's diagonal (the floor may lose its corners too)
+	BOOST_CHECK_GE(mesh.lods[0].error, 40.05f - 1e-3f);
+	BOOST_CHECK_LE(mesh.lods[0].error, std::sqrt(40.05f * 40.05f + 200.0f) + 1e-3f);
 }
 
 BOOST_AUTO_TEST_CASE(ratios_that_are_not_between_zero_and_one_or_not_falling_are_refused)
