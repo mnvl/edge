@@ -5,6 +5,7 @@
 // the instances out of view culled before anything reaches the GPU; a model drawn as instances is the model drawn at each place.
 
 #include <cmath>
+#include <cstdlib>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -28,6 +29,9 @@
 #include "test_fixture.h"
 #include "texture.h"
 #include "vertex.h"
+#ifdef EDGE_USE_VULKAN
+#include "vulkan_renderer.h"
+#endif
 
 using namespace edge;
 
@@ -229,6 +233,44 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(more_instances_than_a_batch_holds_are_all_drawn, F
 	BOOST_CHECK_EQUAL(drawn, int(instances.size()));
 	BOOST_CHECK(Scene::empty(scene.at(image, -0.9f, -0.75f)));       // between them
 }
+
+#ifdef EDGE_USE_VULKAN
+/// Vulkan: a frame's instances take as much of the instance buffer as their matrices (packed, each draw's rounded up to the offset
+/// alignment), not a batch's whole block each: forty instanced draws of two fit a buffer of four blocks (EDGE_VK_INSTANCE_BLOCKS), and are
+/// all drawn.  (A map of many models, each drawn in a few passes, took a block a draw and ran out of a thousand.)
+BOOST_AUTO_TEST_CASE(many_small_instanced_draws_fit_a_few_blocks_of_instances)
+{
+	setenv("EDGE_VK_INSTANCE_BLOCKS", "4", 1);
+	std::shared_ptr<VulkanRenderer> renderer;
+	std::string error;
+	try
+	{
+		renderer = std::make_shared<VulkanRenderer>(256, 256);
+	}
+	catch (std::exception const &e)
+	{
+		error = e.what();
+	}
+	unsetenv("EDGE_VK_INSTANCE_BLOCKS");
+	BOOST_REQUIRE_MESSAGE(renderer, "Vulkan renderer unavailable: " << error);
+	Scene scene(renderer, 0.02f, 256);
+	std::vector<std::vector<rove::matrix<4, 4>>> instances;
+	for (int row = 0; row < 8; ++row)
+		for (int column = 0; column < 5; ++column)
+			instances.push_back({moved(-0.9f + 0.4f * column, -0.9f + 0.2f * row), moved(-0.75f + 0.4f * column, -0.9f + 0.2f * row)});
+	std::vector<std::shared_ptr<DrawCall>> calls;
+	for (std::vector<rove::matrix<4, 4>> const &i : instances)
+		calls.push_back(scene.call(renderer, rove::matrix<4, 4>(), &i));
+	BOOST_REQUIRE_GT(calls.size(), 4u * 2u);      // more draws than the blocks, even were each frame in flight given all of them
+	Image<rove::rgba<float>> const image = scene.render(renderer, calls);
+	int drawn = 0;
+	for (std::vector<rove::matrix<4, 4>> const &i : instances)
+		for (rove::matrix<4, 4> const &m : i)
+			drawn += Scene::drawn(scene.at(image, m.ij[3][0], m.ij[3][1]));
+	BOOST_CHECK_EQUAL(drawn, 80);
+	BOOST_CHECK(Scene::empty(scene.at(image, -0.6f, -0.8f)));       // between them
+}
+#endif
 
 BOOST_AUTO_TEST_CASE(the_renderer_gets_each_visible_instances_world_and_none_out_of_view)
 {

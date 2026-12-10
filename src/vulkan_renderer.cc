@@ -55,7 +55,7 @@ namespace
 {
 
 constexpr VkDeviceSize VULKAN_DEFAULT_DRAW_CONSTANTS_BLOCKS_PER_FRAME = 262144;
-constexpr VkDeviceSize VULKAN_DEFAULT_INSTANCE_BLOCKS_PER_FRAME = 1024;        // batches of instances, 16 KB each
+constexpr VkDeviceSize VULKAN_DEFAULT_INSTANCE_BLOCKS_PER_FRAME = 1024;        // batches of instances, 16 KB each: the room a frame's instances share, packed
 constexpr VkDeviceSize VULKAN_DEFAULT_MATERIAL_PARAMETER_BLOCKS_PER_FRAME = 16384;      // draws of materials with parameters, 1 KB each
 
 VkDeviceSize capacity_from_env(char const *name, VkDeviceSize default_value, VkDeviceSize min_value)
@@ -327,8 +327,10 @@ void VulkanRenderer::create_constants_buffers()
 		1);
 
 	joint_matrices_ubo_->create_packed(device_, physical_device_, joint_block_size, joint_matrices * sizeof(rove::matrix<4,4>), slots);
-	instances_ubo_->create(device_, physical_device_, static_cast<VkDeviceSize>(MAX_INSTANCES * sizeof(rove::matrix<4,4>)),
-		instance_blocks_per_frame, slots);
+	// packed: a draw's instances take their matrices' bytes (rounded up to the offset alignment), not a batch's whole block, so a frame of
+	// many models each drawn in a few passes, mostly a few instances a draw, fits what a block a draw ran out of
+	VkDeviceSize const instance_block_size = static_cast<VkDeviceSize>(MAX_INSTANCES * sizeof(rove::matrix<4,4>));
+	instances_ubo_->create_packed(device_, physical_device_, instance_block_size, instance_blocks_per_frame * instance_block_size, slots);
 	VkDeviceSize const material_parameter_blocks_per_frame = capacity_from_env(
 		"EDGE_VK_MATERIAL_PARAMETER_BLOCKS",
 		VULKAN_DEFAULT_MATERIAL_PARAMETER_BLOCKS_PER_FRAME,
@@ -1155,7 +1157,7 @@ void VulkanRenderer::record_draw(VulkanDrawList &list, DrawCall const &call)
 		size_t const batch = std::min(MAX_INSTANCES, instances - first);
 		std::optional<uint32_t> instances_offset;
 		if (call.is_instanced())
-			instances_offset = instances_ubo_->write(call.visible_instances().data() + first, batch * sizeof(rove::matrix<4,4>),
+			instances_offset = instances_ubo_->write_packed(call.visible_instances().data() + first, batch * sizeof(rove::matrix<4,4>),
 				"Vulkan instances buffer overflow. Increase EDGE_VK_INSTANCE_BLOCKS");
 		bind_descriptor_set(command_buffer, descriptor_set, joints_offset, instances_offset, draw_constants_offset,
 			material_parameters_offset);
