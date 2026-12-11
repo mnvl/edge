@@ -178,6 +178,7 @@ SET(EDGE_VULKAN_SOURCES
   vulkan_dynamic_uniform_buffer.h
   vulkan_error.cc
   vulkan_error.h
+  vulkan_enumerate.h
   vulkan_gpu_timer.cc
   vulkan_gpu_timer.h
   vulkan_image_layout.cc

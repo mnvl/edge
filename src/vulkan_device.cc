@@ -9,6 +9,7 @@
 #include "log.h"
 #include "vulkan_device_info.h"
 #include "vulkan_error.h"
+#include "vulkan_enumerate.h"
 
 #ifndef VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME
 #define VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME "VK_KHR_portability_enumeration"
@@ -89,17 +90,9 @@ VkInstance create_vulkan_instance(std::vector<std::string> const &application_ex
 	VkInstance instance = VK_NULL_HANDLE;
 	std::vector<char const *> extensions;
 
-	uint32_t available_extensions_count = 0;
-	check_vk_result(vkEnumerateInstanceExtensionProperties(nullptr, &available_extensions_count, nullptr),
-		"vkEnumerateInstanceExtensionProperties(count)");
-
-	std::vector<VkExtensionProperties> available_extensions(available_extensions_count);
-	if (available_extensions_count > 0)
-	{
-		check_vk_result(vkEnumerateInstanceExtensionProperties(nullptr, &available_extensions_count,
-			&available_extensions[0]),
-			"vkEnumerateInstanceExtensionProperties(list)");
-	}
+	std::vector<VkExtensionProperties> const available_extensions = vk_enumerate<VkExtensionProperties>(
+		[](uint32_t *count, VkExtensionProperties *data) { return vkEnumerateInstanceExtensionProperties(nullptr, count, data); },
+		"vkEnumerateInstanceExtensionProperties");
 
 	if (contains_extension_name(available_extensions, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)
 		&& !contains_extension_name(extensions, VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
@@ -228,17 +221,12 @@ std::string vulkan_device_uuid(VkInstance instance, VkPhysicalDevice device)
 
 VkPhysicalDevice pick_vulkan_physical_device(VkInstance instance, std::string const &wanted_uuid, std::string &uuid)
 {
-	uint32_t device_count = 0;
-	check_vk_result(vkEnumeratePhysicalDevices(instance, &device_count, nullptr),
-		"vkEnumeratePhysicalDevices(count)");
-	if (device_count == 0)
+	std::vector<VkPhysicalDevice> const devices = vk_enumerate<VkPhysicalDevice>(
+		[&](uint32_t *count, VkPhysicalDevice *data) { return vkEnumeratePhysicalDevices(instance, count, data); }, "vkEnumeratePhysicalDevices");
+	if (devices.empty())
 	{
 		throw std::runtime_error("Vulkan physical device not found");
 	}
-
-	std::vector<VkPhysicalDevice> devices(device_count);
-	check_vk_result(vkEnumeratePhysicalDevices(instance, &device_count, &devices[0]),
-		"vkEnumeratePhysicalDevices(list)");
 
 	for (size_t i = 0; i < devices.size(); ++i)
 	{
@@ -330,16 +318,9 @@ VulkanLogicalDevice create_vulkan_device(VkPhysicalDevice physical_device, bool 
 
 	std::vector<char const *> extensions;
 
-	uint32_t extension_count = 0;
-	check_vk_result(vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &extension_count, nullptr),
-		"vkEnumerateDeviceExtensionProperties(count)");
-	std::vector<VkExtensionProperties> available_extensions(extension_count);
-	if (extension_count > 0)
-	{
-		check_vk_result(vkEnumerateDeviceExtensionProperties(physical_device, nullptr, &extension_count,
-			&available_extensions[0]),
-			"vkEnumerateDeviceExtensionProperties(list)");
-	}
+	std::vector<VkExtensionProperties> const available_extensions = vk_enumerate<VkExtensionProperties>(
+		[&](uint32_t *count, VkExtensionProperties *data) { return vkEnumerateDeviceExtensionProperties(physical_device, nullptr, count, data); },
+		"vkEnumerateDeviceExtensionProperties");
 	if (contains_extension_name(available_extensions, VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME))
 	{
 		extensions.push_back(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
