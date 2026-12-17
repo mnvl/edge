@@ -3,6 +3,7 @@
 
 #include "vulkan_uploader.h"
 
+#include <algorithm>
 #include <cstring>
 #include <stdexcept>
 #include <string>
@@ -167,13 +168,23 @@ void VulkanUploader::rewind_arena(uint32_t arena)
 		throw std::logic_error("staging arena " + std::to_string(arena) + " of " + std::to_string(arenas_.size()));
 	}
 	// a block no upload since the last rewind used goes back: the space a load staged once it has been copied, while the
-	// space every frame uses stays (allocate() fills the smallest block with room, so a big one is not kept busy by small uploads)
+	// space every frame uses stays (allocate() fills the smallest block with room, so a big one is not kept busy by small uploads);
+	// of the unused, the largest up to SPARE stay for the next upload that needs one
+	std::vector<Block> blocks;
+	blocks.swap(arenas_[arena]);
+	std::stable_sort(blocks.begin(), blocks.end(), [](Block const &a, Block const &b) { return a.capacity > b.capacity; });
 	std::vector<Block> kept;
-	for (Block &block : arenas_[arena])
+	VkDeviceSize spare = 0;
+	for (Block &block : blocks)
 	{
 		if (block.used > 0)
 		{
 			block.used = 0;
+			kept.push_back(block);
+		}
+		else if (spare + block.capacity <= SPARE)
+		{
+			spare += block.capacity;
 			kept.push_back(block);
 		}
 		else

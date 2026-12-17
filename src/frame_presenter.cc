@@ -58,7 +58,7 @@ bool FramePresenter::present(std::shared_ptr<Texture> const &frame, int window_w
 		renderer_->finish_frame();
 		throw;
 	}
-	renderer_->finish_frame();          // (the copy into the window comes after it on the GPU: neither is waited for)
+	renderer_->submit_frame();          // (the copy into the window comes after it on the GPU: neither is waited for)
 	return renderer_->present(*target_->color_texture(), window_width, window_height);
 }
 

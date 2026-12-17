@@ -54,12 +54,12 @@ struct Fixture
 
 	/// A renderer that can make this window's surface, the surface attached: on the first device whose queue can present to it (not every
 	/// driver can to the offscreen driver's surface: NVIDIA's cannot, lavapipe's can).  None that can is an error.
-	std::shared_ptr<VulkanRenderer> attached(bool vsync = false)
+	std::shared_ptr<VulkanRenderer> attached(bool vsync = false, int frames_in_flight = 1)
 	{
 		std::string refused;
 		for (PhysicalDeviceInfo const &device : enumerate_vulkan_physical_devices())
 		{
-			auto const renderer = std::make_shared<VulkanRenderer>(64, 48, device.uuid, sdl_vulkan_instance_extensions());
+			auto const renderer = std::make_shared<VulkanRenderer>(64, 48, device.uuid, sdl_vulkan_instance_extensions(), frames_in_flight);
 			try
 			{
 				attach_sdl_window(*renderer, window, vsync);
@@ -224,6 +224,27 @@ BOOST_AUTO_TEST_CASE(a_texture_is_shown_with_what_is_drawn_over_it_in_the_window
 	BOOST_CHECK_EQUAL(presenter.picture()->width(), 20);
 	BOOST_CHECK_EQUAL(presenter.picture()->height(), 10);
 	renderer->wait_frames();
+}
+
+BOOST_AUTO_TEST_CASE(showing_a_frame_does_not_wait_for_the_gpu_to_draw_it)
+{
+	// an application's own frame and the one that shows it, on a renderer that has a share for each: the host goes on to the next meanwhile
+	std::shared_ptr<VulkanRenderer> const renderer = attached(false, 3);
+	FramePresenter presenter(renderer);
+	std::shared_ptr<RenderTarget> const target = renderer->create_render_target(64, 48, PixelFormat::A8R8G8B8);
+	renderer->wait_frames();
+	double const before = renderer->gpu_wait_ms();
+	RenderPassClearState red;
+	red.clear_color_r = red.clear_color_a = 1;
+	red.clear_color_g = red.clear_color_b = 0;
+	renderer->begin_frame();
+	renderer->begin_pass(target, red);
+	renderer->end_pass();
+	renderer->submit_frame();
+	BOOST_REQUIRE(presenter.present(target->color_texture(), 64, 48));
+	BOOST_CHECK_EQUAL(renderer->gpu_wait_ms(), before);
+	for (Bgra const &p : pixels_of(presenter.picture()))      // (read back, it is the frame submitted just before)
+		BOOST_REQUIRE(near(p, {0, 0, 255, 255}));
 }
 
 BOOST_AUTO_TEST_CASE(what_goes_wrong_drawing_over_the_frame_is_the_caller_s_and_the_renderer_is_left_out_of_a_frame)
