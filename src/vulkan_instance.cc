@@ -18,6 +18,7 @@
 #include "log.h"
 #include "vulkan_device.h"
 #include "vulkan_error.h"
+#include "vulkan_enumerate.h"
 
 namespace edge
 {
@@ -45,11 +46,9 @@ std::atomic<uint64_t> instances_made{0};
 
 bool loader_has(char const *name)
 {
-	uint32_t count = 0;
-	check_vk_result(vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr), "vkEnumerateInstanceExtensionProperties(count)");
-	std::vector<VkExtensionProperties> available(count);
-	if (count > 0)
-		check_vk_result(vkEnumerateInstanceExtensionProperties(nullptr, &count, available.data()), "vkEnumerateInstanceExtensionProperties(list)");
+	std::vector<VkExtensionProperties> const available = vk_enumerate<VkExtensionProperties>(
+		[](uint32_t *count, VkExtensionProperties *data) { return vkEnumerateInstanceExtensionProperties(nullptr, count, data); },
+		"vkEnumerateInstanceExtensionProperties");
 	return std::any_of(available.begin(), available.end(), [&](VkExtensionProperties const &e) { return std::strcmp(e.extensionName, name) == 0; });
 }
 

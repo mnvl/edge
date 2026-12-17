@@ -13,6 +13,7 @@
 #include "vulkan_device.h"
 #include "vulkan_instance.h"
 #include "vulkan_renderer.h"
+#include "vulkan_enumerate.h"
 
 namespace edge
 {
@@ -33,14 +34,12 @@ std::string sdl_vulkan_device_for_window(SDL_Window *window)
 	if (!window)
 		throw std::invalid_argument("sdl_vulkan_device_for_window: no window");
 	std::shared_ptr<VulkanInstance> const instance = VulkanInstance::acquire(sdl_vulkan_instance_extensions());
+	std::vector<VkPhysicalDevice> const devices = vk_enumerate<VkPhysicalDevice>(      // (before the surface: a throw here leaks nothing)
+		[&](uint32_t *count, VkPhysicalDevice *data) { return vkEnumeratePhysicalDevices(instance->get(), count, data); }, "vkEnumeratePhysicalDevices");
 	VkSurfaceKHR surface = VK_NULL_HANDLE;
 	if (!SDL_Vulkan_CreateSurface(window, instance->get(), nullptr, &surface))
 		throw std::runtime_error(std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError());
 	std::string found;
-	uint32_t device_count = 0;
-	vkEnumeratePhysicalDevices(instance->get(), &device_count, nullptr);
-	std::vector<VkPhysicalDevice> devices(device_count);
-	vkEnumeratePhysicalDevices(instance->get(), &device_count, devices.data());
 	for (VkPhysicalDevice const device : devices)
 	{
 		uint32_t family_count = 0;

@@ -8,6 +8,7 @@
 
 #include "vulkan_device_info.h"
 #include "vulkan_instance.h"
+#include "vulkan_enumerate.h"
 
 namespace edge
 {
@@ -100,20 +101,8 @@ std::vector<PhysicalDeviceInfo> enumerate_vulkan_physical_devices()
 
 	std::vector<PhysicalDeviceInfo> result;
 	{
-		uint32_t device_count = 0;
-		if (vkEnumeratePhysicalDevices(instance, &device_count, nullptr) != VK_SUCCESS)
-		{
-			throw std::runtime_error("vkEnumeratePhysicalDevices failed");
-		}
-
-		std::vector<VkPhysicalDevice> devices(device_count);
-		if (device_count > 0)
-		{
-			if (vkEnumeratePhysicalDevices(instance, &device_count, &devices[0]) != VK_SUCCESS)
-			{
-				throw std::runtime_error("vkEnumeratePhysicalDevices failed");
-			}
-		}
+		std::vector<VkPhysicalDevice> const devices = vk_enumerate<VkPhysicalDevice>(
+			[&](uint32_t *count, VkPhysicalDevice *data) { return vkEnumeratePhysicalDevices(instance, count, data); }, "vkEnumeratePhysicalDevices");
 
 		PFN_vkGetPhysicalDeviceProperties2KHR get_properties2 = nullptr;
 		if (has_properties2)

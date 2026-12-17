@@ -14,6 +14,7 @@
 #include "vulkan_error.h"
 #include "vulkan_image_layout.h"
 #include "vulkan_texture.h"
+#include "vulkan_enumerate.h"
 
 namespace edge
 {
@@ -234,27 +235,12 @@ VulkanPresenter::SwapchainSupport VulkanPresenter::query_swapchain_support() con
 	check_vk_result(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device_, surface_, &support.capabilities),
 		"vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
 
-	uint32_t format_count = 0;
-	check_vk_result(vkGetPhysicalDeviceSurfaceFormatsKHR(physical_device_, surface_, &format_count, nullptr),
-		"vkGetPhysicalDeviceSurfaceFormatsKHR(count)");
-	if (format_count > 0)
-	{
-		support.formats.resize(format_count);
-		check_vk_result(vkGetPhysicalDeviceSurfaceFormatsKHR(physical_device_, surface_, &format_count,
-			&support.formats[0]),
-			"vkGetPhysicalDeviceSurfaceFormatsKHR(list)");
-	}
-
-	uint32_t present_mode_count = 0;
-	check_vk_result(vkGetPhysicalDeviceSurfacePresentModesKHR(physical_device_, surface_, &present_mode_count, nullptr),
-		"vkGetPhysicalDeviceSurfacePresentModesKHR(count)");
-	if (present_mode_count > 0)
-	{
-		support.present_modes.resize(present_mode_count);
-		check_vk_result(vkGetPhysicalDeviceSurfacePresentModesKHR(physical_device_, surface_, &present_mode_count,
-			&support.present_modes[0]),
-			"vkGetPhysicalDeviceSurfacePresentModesKHR(list)");
-	}
+	support.formats = vk_enumerate<VkSurfaceFormatKHR>(
+		[&](uint32_t *count, VkSurfaceFormatKHR *data) { return vkGetPhysicalDeviceSurfaceFormatsKHR(physical_device_, surface_, count, data); },
+		"vkGetPhysicalDeviceSurfaceFormatsKHR");
+	support.present_modes = vk_enumerate<VkPresentModeKHR>(
+		[&](uint32_t *count, VkPresentModeKHR *data) { return vkGetPhysicalDeviceSurfacePresentModesKHR(physical_device_, surface_, count, data); },
+		"vkGetPhysicalDeviceSurfacePresentModesKHR");
 
 	return support;
 }
@@ -398,15 +384,13 @@ void VulkanPresenter::make_swapchain(int width, int height, std::string const &w
 	height_ = height;
 	stale_ = false;
 
-	uint32_t count = 0;
-	check_vk_result(vkGetSwapchainImagesKHR(device_, swapchain, &count, nullptr), "vkGetSwapchainImagesKHR(count)");
-	images_.resize(count);
-	check_vk_result(vkGetSwapchainImagesKHR(device_, swapchain, &count, &images_[0]), "vkGetSwapchainImagesKHR(list)");
+	images_ = vk_enumerate<VkImage>([&](uint32_t *count, VkImage *data) { return vkGetSwapchainImagesKHR(device_, swapchain, count, data); },
+		"vkGetSwapchainImagesKHR");
 
 	VkSemaphoreCreateInfo semaphore_info;
 	std::memset(&semaphore_info, 0, sizeof(semaphore_info));
 	semaphore_info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-	for (uint32_t i = 0; i < count; ++i)
+	for (size_t i = 0; i < images_.size(); ++i)
 	{
 		VkSemaphore semaphore = VK_NULL_HANDLE;
 		check_vk_result(vkCreateSemaphore(device_, &semaphore_info, nullptr, &semaphore), "vkCreateSemaphore");
