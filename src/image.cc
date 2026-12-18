@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -65,25 +66,17 @@ void throw_off_image(int x, int y, int width, int height)
 namespace
 {
 
-// stb_image decodes R, G, B, A; blue_first swaps the first and third of
-// each pixel on the way.
+// stb_image's pixels, R, G, B, A, as an Image of P; blue_first swaps the first and third of each pixel on the way.  `what` names
+// them in the messages.
 template <class P>
-Image<P> decode(std::filesystem::path const &path, bool blue_first)
+Image<P> decoded(stbi_uc *pixels, int w, int h, std::string const &what, bool blue_first)
 {
-	int const channels = static_cast<int>(sizeof(P));
-	if (!std::filesystem::is_regular_file(path))
-	{
-		throw std::runtime_error("failed to load image: " + path.string() + " (no such file)");
-	}
-
-	int w = 0, h = 0, file_channels = 0;
-	std::unique_ptr<stbi_uc, void (*)(void *)> const data(
-		stbi_load(path.string().c_str(), &w, &h, &file_channels, channels), stbi_image_free);
+	std::unique_ptr<stbi_uc, void (*)(void *)> const data(pixels, stbi_image_free);
 	if (!data)
 	{
-		throw std::runtime_error("failed to load image: " + path.string() + " (" + stbi_failure_reason() + ")");
+		throw std::runtime_error("failed to load image: " + what + " (" + stbi_failure_reason() + ")");
 	}
-
+	int const channels = static_cast<int>(sizeof(P));
 	Image<P> image(w, h);
 	std::memcpy(static_cast<void *>(image.pixels()), data.get(), image.count() * sizeof(P));
 	if (blue_first)
@@ -95,6 +88,31 @@ Image<P> decode(std::filesystem::path const &path, bool blue_first)
 		}
 	}
 	return image;
+}
+
+template <class P>
+Image<P> decode(std::filesystem::path const &path, bool blue_first)
+{
+	if (!std::filesystem::is_regular_file(path))
+	{
+		throw std::runtime_error("failed to load image: " + path.string() + " (no such file)");
+	}
+	int w = 0, h = 0, file_channels = 0;
+	stbi_uc *const pixels = stbi_load(path.string().c_str(), &w, &h, &file_channels, static_cast<int>(sizeof(P)));
+	return decoded<P>(pixels, w, h, path.string(), blue_first);
+}
+
+template <class P>
+Image<P> decode_bytes(std::string_view bytes, std::string const &name, bool blue_first)
+{
+	if (bytes.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
+	{
+		throw std::runtime_error("failed to load image: " + name + " (" + std::to_string(bytes.size()) + " bytes, more than stb_image reads)");
+	}
+	int w = 0, h = 0, file_channels = 0;
+	stbi_uc *const pixels = stbi_load_from_memory(reinterpret_cast<stbi_uc const *>(bytes.data()), static_cast<int>(bytes.size()),
+		&w, &h, &file_channels, static_cast<int>(sizeof(P)));
+	return decoded<P>(pixels, w, h, name, blue_first);
 }
 
 }
@@ -122,6 +140,31 @@ template <> Image<rove::rgba<uint8_t>> load_image<rove::rgba<uint8_t>>(std::file
 template <> Image<rove::bgra<uint8_t>> load_image<rove::bgra<uint8_t>>(std::filesystem::path const &path)
 {
 	return decode<rove::bgra<uint8_t>>(path, true);
+}
+
+template <> Image<uint8_t> load_image_from_bytes<uint8_t>(std::string_view bytes, std::string const &name)
+{
+	return decode_bytes<uint8_t>(bytes, name, false);
+}
+
+template <> Image<rove::rgb<uint8_t>> load_image_from_bytes<rove::rgb<uint8_t>>(std::string_view bytes, std::string const &name)
+{
+	return decode_bytes<rove::rgb<uint8_t>>(bytes, name, false);
+}
+
+template <> Image<rove::bgr<uint8_t>> load_image_from_bytes<rove::bgr<uint8_t>>(std::string_view bytes, std::string const &name)
+{
+	return decode_bytes<rove::bgr<uint8_t>>(bytes, name, true);
+}
+
+template <> Image<rove::rgba<uint8_t>> load_image_from_bytes<rove::rgba<uint8_t>>(std::string_view bytes, std::string const &name)
+{
+	return decode_bytes<rove::rgba<uint8_t>>(bytes, name, false);
+}
+
+template <> Image<rove::bgra<uint8_t>> load_image_from_bytes<rove::bgra<uint8_t>>(std::string_view bytes, std::string const &name)
+{
+	return decode_bytes<rove::bgra<uint8_t>>(bytes, name, true);
 }
 
 namespace

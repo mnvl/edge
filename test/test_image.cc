@@ -8,6 +8,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -417,6 +419,100 @@ BOOST_FIXTURE_TEST_CASE(what_is_not_an_image_is_refused, Scratch)
 	catch (std::runtime_error const &error)
 	{
 		BOOST_TEST(std::string(error.what()).find("no_such.png") != std::string::npos);
+	}
+}
+
+// --- bytes -------------------------------------------------------------------
+
+namespace
+{
+
+std::string bytes_of(std::filesystem::path const &path)
+{
+	std::ifstream in(path, std::ios::binary);
+	BOOST_REQUIRE(in);
+	return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+template <class P>
+void same_pixels(edge::Image<P> const &a, edge::Image<P> const &b)
+{
+	BOOST_REQUIRE_EQUAL(a.width(), b.width());
+	BOOST_REQUIRE_EQUAL(a.height(), b.height());
+	BOOST_TEST(std::memcmp(a.pixels(), b.pixels(), a.count() * sizeof(P)) == 0);
+}
+
+template <class E>
+std::string what_of(std::function<void()> const &call)
+{
+	try
+	{
+		call();
+	}
+	catch (E const &error)
+	{
+		return error.what();
+	}
+	BOOST_FAIL("nothing thrown");
+	return {};
+}
+
+}
+
+BOOST_FIXTURE_TEST_CASE(an_images_bytes_are_read_as_its_file_is, Scratch)
+{
+	// (a program keeps them wherever it does: an archive, a download)
+	std::filesystem::path const files[] = {colours(), translucent(), greys()};
+	for (std::filesystem::path const &file : files)
+	{
+		BOOST_TEST_CONTEXT(file.filename())
+		{
+			std::string const bytes = bytes_of(file);
+			same_pixels(edge::load_image_from_bytes<uint8_t>(bytes, "a"), edge::load_image<uint8_t>(file));
+			same_pixels(edge::load_image_from_bytes<rgb8>(bytes, "a"), edge::load_image<rgb8>(file));
+			same_pixels(edge::load_image_from_bytes<bgr8>(bytes, "a"), edge::load_image<bgr8>(file));
+			same_pixels(edge::load_image_from_bytes<rgba8>(bytes, "a"), edge::load_image<rgba8>(file));
+			same_pixels(edge::load_image_from_bytes<bgra8>(bytes, "a"), edge::load_image<bgra8>(file));
+		}
+	}
+	// in the order asked for, as a file's
+	edge::Image<bgr8> const bgr = edge::load_image_from_bytes<bgr8>(bytes_of(colours()), "colours");
+	BOOST_CHECK_EQUAL(bgr(0, 0).i[0], 0x1E);
+	BOOST_CHECK_EQUAL(bgr(0, 0).i[2], 0x0A);
+}
+
+BOOST_FIXTURE_TEST_CASE(a_png_with_every_byte_value_is_read_from_its_bytes, Scratch)
+{
+	// (a PNG's bytes have zeros and line ends in them: nothing of a string's ends or a text file's)
+	edge::Image<rgba8> image(16, 16);
+	for (int y = 0; y < 16; ++y)
+		for (int x = 0; x < 16; ++x)
+			image(x, y) = rgba8(uint8_t(x * 16 + y), uint8_t(255 - x), uint8_t(y * 16), uint8_t(x ^ y));
+	std::filesystem::path const file = directory / "every.png";
+	edge::save_image<rgba8>(file, edge::ImageView<rgba8 const>(image));
+	std::string const bytes = bytes_of(file);
+	BOOST_REQUIRE(bytes.find('\0') != std::string::npos);
+	same_pixels(edge::load_image_from_bytes<rgba8>(bytes, "every.png"), image);
+}
+
+BOOST_FIXTURE_TEST_CASE(bytes_that_are_not_an_image_are_refused_naming_them, Scratch)
+{
+	std::string const colour = bytes_of(colours());
+	std::string const cases[] = {
+		"",
+		"not an image at all",
+		"P6\n3 2\n255\n\x01\x02\x03",          // a header that promises pixels the bytes have not
+		colour.substr(0, 8),
+	};
+	for (std::string const &bytes : cases)
+	{
+		BOOST_TEST_CONTEXT("bytes: " << bytes.size())
+		{
+			std::string const what = what_of<std::runtime_error>([&] { edge::load_image_from_bytes<rgb8>(bytes, "assets/icons/the.png"); });
+			BOOST_TEST(what.find("assets/icons/the.png") != std::string::npos, what);
+			BOOST_CHECK_THROW(edge::load_image_from_bytes<uint8_t>(bytes, "x"), std::runtime_error);
+			BOOST_CHECK_THROW(edge::load_image_from_bytes<bgra8>(bytes, "x"), std::runtime_error);
+		}
 	}
 }
 
