@@ -18,6 +18,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- An image of a file's bytes, kept wherever a program keeps them (an archive, a download): `load_image_from_bytes<P>(bytes, name)`,
+  the pixels `load_image<P>` reads of the file, its errors naming `name`; as `Texture::load_from_memory` and `Font::from_bytes` are.
 - Compact meshes: `.edge` version 13. `compact_vertices(mesh)` (`SerializedMesh::compact`;
   `ConvertOptions::compact_vertices`, `edge_convert --compact-vertices`) puts every float of a vertex but its joint weights in 16 bits
   over its range in the mesh (within half a step of it, the ends of each range as they were), its joint indices and indices as narrow

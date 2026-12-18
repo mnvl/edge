@@ -16,6 +16,8 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -214,6 +216,16 @@ template <> Image<rove::rgb<uint8_t>> load_image<rove::rgb<uint8_t>>(std::filesy
 template <> Image<rove::bgr<uint8_t>> load_image<rove::bgr<uint8_t>>(std::filesystem::path const &path);
 template <> Image<rove::rgba<uint8_t>> load_image<rove::rgba<uint8_t>>(std::filesystem::path const &path);
 template <> Image<rove::bgra<uint8_t>> load_image<rove::bgra<uint8_t>>(std::filesystem::path const &path);
+
+/// As load_image, of an image file's bytes, kept wherever a program keeps them (an archive, a download): the same pixels as of the
+/// file.  std::runtime_error naming `name` (the file's name, for the messages) for bytes that are not an image or more than stb_image
+/// reads (2 GiB).
+template <class P> Image<P> load_image_from_bytes(std::string_view bytes, std::string const &name) = delete;
+template <> Image<uint8_t> load_image_from_bytes<uint8_t>(std::string_view bytes, std::string const &name);
+template <> Image<rove::rgb<uint8_t>> load_image_from_bytes<rove::rgb<uint8_t>>(std::string_view bytes, std::string const &name);
+template <> Image<rove::bgr<uint8_t>> load_image_from_bytes<rove::bgr<uint8_t>>(std::string_view bytes, std::string const &name);
+template <> Image<rove::rgba<uint8_t>> load_image_from_bytes<rove::rgba<uint8_t>>(std::string_view bytes, std::string const &name);
+template <> Image<rove::bgra<uint8_t>> load_image_from_bytes<rove::bgra<uint8_t>>(std::string_view bytes, std::string const &name);
 
 /// The pixels of @p view as a PNG at @p path, of the pixel types load_image reads (the colour channels in the file's order,
 /// whichever order the view's memory has them in).  std::invalid_argument for a path that does not end in .png or a view of no

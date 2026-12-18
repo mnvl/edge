@@ -96,6 +96,7 @@ edge::Image<rove::bgra<uint8_t>> frame = edge::read_image<rove::bgra<uint8_t>>(*
 uint8_t red = frame.at(x, y).r;                          // byte 2
 texture->pixels<rove::bgra<uint8_t>>();                  // the CPU copy in place: no download, no copy
 edge::load_image<rove::bgr<uint8_t>>("bar.png");         // a file, in the order asked for
+edge::load_image_from_bytes<rove::bgr<uint8_t>>(bytes, "bar.png");   // its bytes, kept anywhere: the same pixels
 ```
 
 The float formats keep red first (`rove::rgba<float>`, `rove::rgba<uint16_t>` for the
