@@ -107,19 +107,19 @@ BOOST_AUTO_TEST_CASE(oversized_uploads_work_across_many_frames)
 }
 
 /// The staging space a load takes (everything written while the renderer is idle waits in it for the next frame) is given
-/// back once a frame has gone by without needing it; the space every frame uses is kept.
+/// back once a frame has gone by without needing it, but for a few MiB; the space every frame uses is kept.
 BOOST_AUTO_TEST_CASE(the_staging_space_a_load_took_is_given_back_once_no_frame_needs_it)
 {
 	VulkanFixture f;
 	BOOST_REQUIRE_MESSAGE(f.renderer, f.error);
 	size_t const size = sizeof(VERTEX_PT) * 100000;              // past the 1 MiB of a block
 	std::vector<std::shared_ptr<VertexBuffer>> loaded;
-	for (int i = 0; i < 4; ++i)
+	for (int i = 0; i < 8; ++i)
 	{
 		loaded.push_back(f.renderer->create_vertex_buffer(VertexTraits::of<VERTEX_PT>(), size));
 		write(loaded.back());
 	}
-	BOOST_CHECK_GE(f.renderer->staging_arena_size(), 4 * size);
+	BOOST_CHECK_GE(f.renderer->staging_arena_size(), 8 * size);
 	std::shared_ptr<VertexBuffer> const every_frame = f.renderer->create_vertex_buffer(VertexTraits::of<VERTEX_PT>(), sizeof(VERTEX_PT) * 4);
 	for (int frame = 0; frame < 3; ++frame)
 	{
@@ -127,7 +127,33 @@ BOOST_AUTO_TEST_CASE(the_staging_space_a_load_took_is_given_back_once_no_frame_n
 		write(every_frame);
 		f.renderer->finish_frame();
 	}
-	BOOST_CHECK_LE(f.renderer->staging_arena_size(), size_t(1) << 20);
+	BOOST_CHECK_LE(f.renderer->staging_arena_size(), size_t(5) << 20);
+}
+
+/// An upload a frame now and then (a piece of a world streamed in) finds the space the one before it took: making a block is the driver's slow
+/// path, milliseconds for any size.
+BOOST_AUTO_TEST_CASE(an_upload_now_and_then_takes_no_new_staging_space)
+{
+	VulkanFixture f;
+	BOOST_REQUIRE_MESSAGE(f.renderer, f.error);
+	std::shared_ptr<VertexBuffer> const vb = f.renderer->create_vertex_buffer(VertexTraits::of<VERTEX_PT>(), sizeof(VERTEX_PT) * 100000);
+	std::shared_ptr<VertexBuffer> const every_frame = f.renderer->create_vertex_buffer(VertexTraits::of<VERTEX_PT>(), sizeof(VERTEX_PT) * 4);
+	size_t held = 0;
+	for (int frame = 0; frame < 40; ++frame)
+	{
+		f.renderer->begin_frame();
+		write(every_frame);
+		if (frame % 10 == 0)
+		{
+			write(vb);
+		}
+		f.renderer->finish_frame();
+		if (frame == 0)
+		{
+			held = f.renderer->staging_arena_size();
+		}
+		BOOST_REQUIRE_EQUAL(f.renderer->staging_arena_size(), held);
+	}
 }
 
 BOOST_AUTO_TEST_CASE(buffers_destroyed_in_every_state_are_released_cleanly)

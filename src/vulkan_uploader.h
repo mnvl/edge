@@ -19,14 +19,18 @@ namespace edge
 /// silently render the newer geometry.  There is an arena for each frame the renderer keeps in flight: the host stages
 /// into the one of the frame it builds (use_arena) while the GPU copies from the others.  An arena is rewound by
 /// rewind_arena(), once its frame is drawn; its blocks are never freed early, since a copy recorded in that frame still
-/// points into one.  Rewinding gives back the blocks nothing used since the arena was last rewound: what a load staged
-/// goes a frame after it was copied, what every frame uses stays.
+/// points into one.  Rewinding gives back the blocks nothing used since the arena was last rewound, but for SPARE bytes of
+/// them: what a load staged goes a frame after it was copied, what every frame uses stays, and an upload now and then finds
+/// room (making a block takes the driver milliseconds).
 ///
 /// Where a copy is recorded depends on the renderer's state, which the renderer knows and this class does not: in the
 /// frame's command buffer with the two barriers (record_upload), or deferred (defer) while the renderer is idle and
 /// flushed into the next frame's command buffer.  Inside a render pass, where copies are illegal, the renderer refuses one.
 class VulkanUploader {
 public:
+	/// The most an arena keeps of blocks nothing used, the largest that fit in it.
+	static constexpr VkDeviceSize SPARE = VkDeviceSize(4) << 20;
+
 	/// arenas: one for each frame in flight (at least one).
 	VulkanUploader(VkDevice device, VkPhysicalDevice physical_device, uint32_t arenas = 1);
 	/// The GPU must be idle.  Pending uploads are dropped.

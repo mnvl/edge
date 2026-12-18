@@ -11,6 +11,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   sampler keeps its keys as two arrays, `SerializedSampler::times` and `values` (`SERIALIZED_KEY_VALUES`, ten numbers a key), each read
   in one copy; `SerializedKeyframe` is gone. A key no longer has a length and an allocation of its own: a game's player model with its
   clips some 7 % smaller. `MODEL_BINARY_OLDEST_VERSION` is gone.
+- `FramePresenter::present` no longer waits for the GPU to finish the frame it shows (`submit_frame()`, not `finish_frame()`): with several
+  frames in flight the host goes on to the next. Read `picture()` as any texture a submitted frame draws into.
+- The staging space of uploads keeps up to 4 MiB of blocks a frame did not use (`VulkanUploader::SPARE`): an upload now and then no longer
+  makes the driver allocate a block, milliseconds each.
 
 ### Added
 
