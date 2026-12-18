@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "files.h"
 #include "renderer.h"
 
 #include "draw_call.h"
@@ -45,7 +46,7 @@ std::shared_ptr<ShaderProgram> Renderer::load_shader_program(std::filesystem::pa
 {
 	std::filesystem::path const vertex = dir / (name + ".vert.spv"), fragment = dir / (name + ".frag.spv");
 	for (std::filesystem::path const &file : {vertex, fragment})
-		if (!std::filesystem::is_regular_file(file))
+		if (!has_file(file))
 			throw std::runtime_error("shader program '" + name + "': " + file.string() + " is not there");
 	return create_shader_program(vertex.string(), fragment.string());
 }

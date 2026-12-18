@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "files.h"
 #include "log.h"
 #include "stb_image_write.h"
 
@@ -147,16 +148,15 @@ void const *Texture::cpu_copy(PixelFormat const *pixel_formats, size_t count) co
 
 std::shared_ptr<Texture> Texture::load_from_file(std::shared_ptr<Renderer> const &renderer, std::string const &filename,
 	bool compress, TextureUsage const &usage) {
-	std::ifstream in(filename, std::ios::binary);
-	if (!in)
+	std::optional<std::string> const bytes = read_file(filename);
+	if (!bytes)
 	{
 		throw std::runtime_error("failed to load image: " + filename + " (no such file)");
 	}
-	std::vector<char> const bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 	std::shared_ptr<Texture> texture;
 	try
 	{
-		texture = load_from_memory(renderer, bytes.data(), bytes.size(), compress, usage);
+		texture = load_from_memory(renderer, bytes->data(), bytes->size(), compress, usage);
 	}
 	catch (std::runtime_error const &e)
 	{

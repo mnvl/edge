@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "files.h"
 #include "texture.h"
 #include "material.h"
 #include "uber_draw_call.h"
@@ -80,10 +81,10 @@ namespace
 
 std::string bytes_of(std::filesystem::path const &path)
 {
-	std::ifstream file(path, std::ios::binary);
-	if (!file)
+	std::optional<std::string> bytes = read_file(path);
+	if (!bytes)
 		throw std::runtime_error(path.string() + ": no such font");
-	return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+	return std::move(*bytes);
 }
 
 }

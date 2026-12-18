@@ -17,6 +17,7 @@
 #include <cereal/archives/binary.hpp>
 
 #include <rove/frustum.h>
+#include "files.h"
 #include "log.h"
 #include <rove/obb.h>
 #include "gltf_loader.h"
@@ -437,13 +438,12 @@ void Model::write_file(SerializedModel const &serialized, std::string const &fil
 
 SerializedModel Model::read_file(std::string const &filename)
 {
-	std::ifstream stream(filename.c_str(), std::ios::binary);
-	if (!stream.is_open())
+	std::optional<std::string> const data = edge::read_file(filename);
+	if (!data)
 	{
 		throw std::runtime_error("failed to open model file for reading: " + filename);
 	}
-	std::vector<char> const data((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-	return read_bytes(std::string_view(data.data(), data.size()), filename);
+	return read_bytes(*data, filename);
 }
 
 SerializedModel Model::read_bytes(std::string_view bytes, std::string const &name)

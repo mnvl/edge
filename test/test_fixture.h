@@ -6,6 +6,8 @@
 #include "unistd.h"
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <vector>
 #include <stdexcept>
 #include <string>
 
@@ -22,6 +24,49 @@ struct TestFixture {
 		return std::string(EDGE_ROOT) + "/";
 	}
 };
+
+/// A font the tests draw text with: $EDGE_TEST_FONT, else one of test/data or of the system's; std::runtime_error when there is none.
+inline std::string resolve_test_font_path()
+{
+	char const *env_font = std::getenv("EDGE_TEST_FONT");
+	if (env_font && env_font[0] != '\0')
+	{
+		return std::string(env_font);
+	}
+
+	std::vector<std::string> candidates;
+
+	std::string const src = edge::TestFixture::graphic_sources_path();
+	candidates.push_back(src + "test/data/arial.ttf");
+	candidates.push_back(src + "test/data/DejaVuSans.ttf");
+	candidates.push_back(src + "test/data/Roboto-Regular.ttf");
+
+#if defined(__APPLE__)
+	candidates.push_back("/System/Library/Fonts/Supplemental/Arial.ttf");
+	candidates.push_back("/Library/Fonts/Arial.ttf");
+	candidates.push_back("/System/Library/Fonts/Supplemental/Helvetica.ttc");
+	candidates.push_back("/System/Library/Fonts/SFNS.ttf");
+#elif defined(_WIN32)
+	candidates.push_back("C:/Windows/Fonts/arial.ttf");
+	candidates.push_back("C:/Windows/Fonts/segoeui.ttf");
+#else
+	candidates.push_back("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+	candidates.push_back("/usr/share/fonts/dejavu/DejaVuSans.ttf");
+	candidates.push_back("/usr/local/share/fonts/DejaVuSans.ttf");
+#endif
+
+	for (auto const &candidate : candidates)
+	{
+		std::ifstream test_file(candidate.c_str(), std::ios::binary);
+		if (test_file.good())
+		{
+			return candidate;
+		}
+	}
+
+	throw std::runtime_error(
+		"No usable font file found for the tests; set EDGE_TEST_FONT to an absolute .ttf/.ttc path");
+}
 
 /// The SPIR-V of a test's own shader, test/shaders/<name> (a .vert or a .frag) built by edge_add_shaders: a path the renderers take
 /// as it is (and GLES finds the translation beside).

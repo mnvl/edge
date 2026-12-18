@@ -26,6 +26,7 @@ SET(EDGE_TEST_SOURCES
   test_edge_file.cc
   test_untrusted_files.cc
   test_fixture.h
+  test_file_source.cc
   test_font.cc
   test_frame_resources.cc
   test_fullscreen_copy.cc

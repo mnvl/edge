@@ -18,6 +18,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A file source (`files.h`: `FileSource`, `set_file_source()`, `read_file()`, `has_file()`): the files edge reads by name, models, images,
+  textures, fonts and every renderer's shaders, come from it instead of the disk, for a game whose files are packed (a phone's, read in
+  its APK where they are, with no copy). Without one, the disk, as before; with one, it is all there is.
+
 - Compact meshes: `.edge` version 13. `compact_vertices(mesh)` (`SerializedMesh::compact`;
   `ConvertOptions::compact_vertices`, `edge_convert --compact-vertices`) puts every float of a vertex but its joint weights in 16 bits
   over its range in the mesh (within half a step of it, the ends of each range as they were), its joint indices and indices as narrow

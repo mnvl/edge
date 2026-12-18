@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "files.h"
 #include "material.h"
 #include "shader_dirs.h"
 #include "shader_interface.h"
@@ -127,31 +128,12 @@ std::string resolve_vulkan_shader_path(std::string const &filename)
 
 std::vector<unsigned char> read_binary_file(std::string const &filename)
 {
-	std::ifstream file(filename.c_str(), std::ios::binary | std::ios::ate);
-	if (!file.is_open())
+	std::optional<std::string> const bytes = read_file(filename);
+	if (!bytes)
 	{
 		throw std::runtime_error("failed to open Vulkan shader file: " + filename);
 	}
-
-	std::ifstream::pos_type const end_pos = file.tellg();
-	if (end_pos < 0)
-	{
-		throw std::runtime_error("failed to read Vulkan shader file size: " + filename);
-	}
-
-	size_t const file_size = static_cast<size_t>(end_pos);
-	std::vector<unsigned char> bytes(file_size);
-	file.seekg(0, std::ios::beg);
-	if (file_size > 0)
-	{
-		file.read(reinterpret_cast<char *>(&bytes[0]), static_cast<std::streamsize>(file_size));
-		if (!file)
-		{
-			throw std::runtime_error("failed to read Vulkan shader file: " + filename);
-		}
-	}
-
-	return bytes;
+	return std::vector<unsigned char>(bytes->begin(), bytes->end());
 }
 
 VkShaderModule create_shader_module(VkDevice device, std::vector<unsigned char> const &code)

@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "files.h"
 #include "gles_buffer.h"
 #include "gles_gpu_timer.h"
 #include "gles_render_target.h"
@@ -27,12 +28,10 @@ namespace
 
 std::string read_file(std::string const &path)
 {
-	std::ifstream in(path, std::ios::binary);
-	if (!in)
+	std::optional<std::string> text = edge::read_file(path);
+	if (!text)
 		throw std::runtime_error("cannot read shader " + path);
-	std::ostringstream text;
-	text << in.rdbuf();
-	return text.str();
+	return std::move(*text);
 }
 
 GLuint compile(GLenum stage, std::string const &source, std::string const &path)

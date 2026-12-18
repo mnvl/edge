@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "files.h"
 #include "stb_image.h"
 #include "stb_image_write.h"
 
@@ -71,14 +72,15 @@ template <class P>
 Image<P> decode(std::filesystem::path const &path, bool blue_first)
 {
 	int const channels = static_cast<int>(sizeof(P));
-	if (!std::filesystem::is_regular_file(path))
+	std::optional<std::string> const bytes = read_file(path);
+	if (!bytes)
 	{
 		throw std::runtime_error("failed to load image: " + path.string() + " (no such file)");
 	}
 
 	int w = 0, h = 0, file_channels = 0;
-	std::unique_ptr<stbi_uc, void (*)(void *)> const data(
-		stbi_load(path.string().c_str(), &w, &h, &file_channels, channels), stbi_image_free);
+	std::unique_ptr<stbi_uc, void (*)(void *)> const data(stbi_load_from_memory(reinterpret_cast<stbi_uc const *>(bytes->data()),
+		static_cast<int>(bytes->size()), &w, &h, &file_channels, channels), stbi_image_free);
 	if (!data)
 	{
 		throw std::runtime_error("failed to load image: " + path.string() + " (" + stbi_failure_reason() + ")");

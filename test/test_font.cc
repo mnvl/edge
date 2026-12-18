@@ -23,54 +23,9 @@
 // make_text_texture and make_text_draw_call are deprecated; these tests keep what they do.
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
+using edge::resolve_test_font_path;
+
 BOOST_AUTO_TEST_SUITE(font)
-
-namespace
-{
-
-std::string resolve_test_font_path()
-{
-	char const *env_font = std::getenv("EDGE_TEST_FONT");
-	if (env_font && env_font[0] != '\0')
-	{
-		return std::string(env_font);
-	}
-
-	std::vector<std::string> candidates;
-
-	std::string const src = edge::TestFixture::graphic_sources_path();
-	candidates.push_back(src + "test/data/arial.ttf");
-	candidates.push_back(src + "test/data/DejaVuSans.ttf");
-	candidates.push_back(src + "test/data/Roboto-Regular.ttf");
-
-#if defined(__APPLE__)
-	candidates.push_back("/System/Library/Fonts/Supplemental/Arial.ttf");
-	candidates.push_back("/Library/Fonts/Arial.ttf");
-	candidates.push_back("/System/Library/Fonts/Supplemental/Helvetica.ttc");
-	candidates.push_back("/System/Library/Fonts/SFNS.ttf");
-#elif defined(_WIN32)
-	candidates.push_back("C:/Windows/Fonts/arial.ttf");
-	candidates.push_back("C:/Windows/Fonts/segoeui.ttf");
-#else
-	candidates.push_back("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
-	candidates.push_back("/usr/share/fonts/dejavu/DejaVuSans.ttf");
-	candidates.push_back("/usr/local/share/fonts/DejaVuSans.ttf");
-#endif
-
-	for (auto const &candidate : candidates)
-	{
-		std::ifstream test_file(candidate.c_str(), std::ios::binary);
-		if (test_file.good())
-		{
-			return candidate;
-		}
-	}
-
-	throw std::runtime_error(
-		"No usable font file found for test_font.cc; set EDGE_TEST_FONT to an absolute .ttf/.ttc path");
-}
-
-}
 
 // --- the font alone: no renderer, no GPU -------------------------------------------------------------------------------------------
 
