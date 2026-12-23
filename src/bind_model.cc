@@ -72,6 +72,8 @@ void bind_render_model(nb::module_ &m, char const *model_name)
         .def_prop_rw("always_visible", &ModelType::always_visible, &ModelType::set_always_visible,
             "Whether the model and its meshes are drawn whatever the camera sees")
         .def("set_always_visible", &ModelType::set_always_visible, "always_visible"_a)
+        .def_prop_rw("priority", &ModelType::priority, &ModelType::set_priority,
+            "The priority its meshes' draw calls are queued at: a scheduler draws the lower first")
         .def("draw", [](ModelType &model, edge::Scheduler &scheduler, std::shared_ptr<edge::Camera> const &camera, rove::matrix<4,4> const &world_matrix,
                 unsigned lod) { model.draw(scheduler, camera, world_matrix, lod); },
             "scheduler"_a, "camera"_a, "world_matrix"_a, "lod"_a = 0u,

@@ -400,6 +400,7 @@ void BasicAnimatedMesh<V>::draw(Scheduler &scheduler, Joint *joint_ptr, std::sha
 	for (auto const &triangles : level)
 	{
 		std::shared_ptr<UberDrawCall> draw_call = Mesh::model()->renderer()->create_uber_draw_call();
+		draw_call->set_priority(Mesh::model()->priority());
 		draw_call->set_obb(bounds);
 		draw_call->set_vertex_buffer(this->vertex_array_->vertex_buffer());
 		draw_call->set_index_buffer(this->index_array_->index_buffer());
@@ -433,6 +434,7 @@ void BasicAnimatedMesh<V>::draw_instances(Scheduler &scheduler, Joint *joint_ptr
 	for (auto const &triangles : level)
 	{
 		std::shared_ptr<UberDrawCall> draw_call = Mesh::model()->renderer()->create_uber_draw_call();
+		draw_call->set_priority(Mesh::model()->priority());
 		draw_call->set_obb(bounds);
 		draw_call->set_vertex_buffer(this->vertex_array_->vertex_buffer());
 		draw_call->set_index_buffer(this->index_array_->index_buffer());

@@ -4,10 +4,12 @@
 // Instanced draws: a draw call given instances is drawn once for each, each placing the draw's world (and its bounds) by its matrix,
 // the instances out of view culled before anything reaches the GPU; a model drawn as instances is the model drawn at each place.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -154,6 +156,7 @@ struct Drawn
 {
 	rove::matrix<4, 4> world_view_projection, world;
 	bool instanced;
+	int priority;
 };
 
 /// The null renderer, keeping what each draw was given
@@ -167,7 +170,7 @@ public:
 protected:
 	void do_draw(DrawCall const &call) override
 	{
-		draws.push_back({call.shader_world_view_projection(), call.shader_world(), call.is_instanced()});
+		draws.push_back({call.shader_world_view_projection(), call.shader_world(), call.is_instanced(), call.priority()});
 		instances.push_back(call.visible_instances());
 	}
 };
@@ -419,6 +422,40 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(a_static_model_drawn_as_instances_is_the_model_dra
 	BOOST_REQUIRE_GT(area, 500);                          // the three cones are there
 	BOOST_CHECK_EQUAL(covered(instanced), area);
 	BOOST_CHECK_LE(differing(one_by_one, instanced), area / 100);       // the same but for roundings along edges
+}
+
+BOOST_AUTO_TEST_CASE(a_model_s_draws_are_of_its_priority_and_drawn_in_its_turn)
+{
+	// Model::set_priority: what is drawn after another, a see-through hull after the sea that would paint over it.
+	auto renderer = std::make_shared<CapturingRenderer>();
+	Scene scene(renderer, 0.1f);
+	auto const cone = std::make_shared<StaticModelPTBNT>(renderer);
+	cone->load_from_gltf(TestFixture::graphic_sources_path() + "test/data/cone.glb");
+	auto const figure = std::make_shared<AnimatedModelPTBNJWT>(renderer);
+	figure->load_from_gltf(TestFixture::graphic_sources_path() + "test/data/test_figure.glb");
+	BOOST_CHECK_EQUAL(cone->priority(), 0);
+	BOOST_CHECK_EQUAL(figure->priority(), 0);
+	cone->set_priority(10);
+	figure->set_priority(-3);
+	std::shared_ptr<Camera> const camera = looking_at_the_origin();
+	cone->draw(*scene.scheduler, camera, scaled(0.5f));                   // added first, drawn last
+	figure->draw(*scene.scheduler, camera, scaled(0.5f));
+	std::shared_ptr<DrawCall> const plain = scene.call(renderer, rove::matrix<4, 4>());
+	plain->set_priority(5);
+	scene.scheduler->add(plain);
+	flush_in_a_pass(scene.scheduler);
+	BOOST_REQUIRE_GE(renderer->draws.size(), 3u);
+	std::vector<int> priorities;
+	for (Drawn const &d : renderer->draws)
+		priorities.push_back(d.priority);
+	BOOST_TEST_INFO("priorities drawn " << [&] { std::string s; for (int p : priorities) s += std::to_string(p) + " "; return s; }());
+	BOOST_CHECK(std::is_sorted(priorities.begin(), priorities.end()));
+	BOOST_CHECK_EQUAL(priorities.front(), -3);
+	BOOST_CHECK_EQUAL(priorities.back(), 10);
+	BOOST_CHECK_EQUAL(std::count(priorities.begin(), priorities.end(), 5), 1);
+	// An instance of a prototype is drawn in the prototype's turn
+	auto const copy = std::make_shared<StaticModelPTBNT>(std::shared_ptr<StaticModelPTBNT const>(cone));
+	BOOST_CHECK_EQUAL(copy->priority(), 10);
 }
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(a_skinned_model_drawn_as_instances_is_the_model_in_its_pose_at_each_place, F, Backends)
