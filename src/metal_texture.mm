@@ -174,8 +174,23 @@ void MetalTexture::do_unlock()
 	if (cpu_.empty())
 		return;
 	MetalFormat const format = metal_format(pixel_format_, usage_.srgb);
+	std::vector<TextureRect> const rects = take_unsent();
+	bool fresh = false;
 	if (context_->busy(impl_->last_use))
+	{
 		make_texture(0);      // a command buffer still to run samples the old one: it keeps it
+		fresh = true;         // (and the new one has nothing yet: sent whole)
+	}
+	if (!rects.empty() && !fresh)
+	{
+		// each rectangle where it lies in the CPU copy, the rest of the texture kept
+		size_t const texel = level_size(1, 1, pixel_format_, 0);
+		for (TextureRect const &r : rects)
+			[impl_->texture replaceRegion:MTLRegionMake2D(NSUInteger(r.x), NSUInteger(r.y), NSUInteger(r.width), NSUInteger(r.height))
+				mipmapLevel:0 withBytes:cpu_.data() + (size_t(r.y) * size_t(width_) + size_t(r.x)) * texel
+				bytesPerRow:row_bytes(format, width_)];
+		return;
+	}
 	int const levels = std::max(1, usage_.provided_mip_levels);
 	size_t offset = 0;
 	for (int level = 0; level < levels; ++level)

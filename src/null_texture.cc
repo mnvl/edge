@@ -51,6 +51,7 @@ void *NullTexture::do_lock(bool)
 }
 void NullTexture::do_unlock()
 {
+	take_unsent();          // (nothing to send it to: the CPU copy is all there is)
 	if (!usage().keep_cpu_copy)
 		std::vector<char>().swap(buffer_);
 }

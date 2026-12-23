@@ -13,6 +13,7 @@
 #include "vulkan_memory.h"
 #include "vulkan_renderer.h"
 #include "vulkan_texture.h"
+#include "vulkan_uploader.h"
 
 namespace edge
 {
@@ -400,8 +401,30 @@ void VulkanTexture::check_streamable() const
 	}
 }
 
-void VulkanTexture::record_stream(VkCommandBuffer command_buffer, VkBuffer source, VkDeviceSize offset)
+void VulkanTexture::record_stream(VkCommandBuffer command_buffer, VulkanUploader &uploader)
 {
+	std::vector<TextureRect> const rects = take_unsent();
+	if (!rects.empty() && takes_rects())
+	{
+		// the rectangles' texels only, packed: a new line of a sheet of text is a few kilobytes of it
+		size_t const texel = Texture::level_size(1, 1, pixel_format_, 0);
+		size_t size = 0;
+		for (TextureRect const &r : rects)
+			size += size_t(r.width) * size_t(r.height) * texel;
+		std::vector<char> packed(size);
+		char *to = packed.data();
+		for (TextureRect const &r : rects)
+			for (int row = r.y; row < r.y + r.height; ++row)
+			{
+				size_t const bytes = size_t(r.width) * texel;
+				std::memcpy(to, &clone_[(size_t(row) * size_t(width_) + size_t(r.x)) * texel], bytes);
+				to += bytes;
+			}
+		VulkanUploader::Staged const staged = uploader.stage(packed.data(), packed.size());
+		record_rect_copies(command_buffer, staged.buffer, staged.offset, rects, false);
+		return;
+	}
+	VulkanUploader::Staged const staged = uploader.stage(copy_data(), copy_size());
 	ImageUse const read = {VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
 		VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT};
 	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
@@ -410,13 +433,52 @@ void VulkanTexture::record_stream(VkCommandBuffer command_buffer, VkBuffer sourc
 		: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, read.access, read.stage}, written, 0, 1, 1);
 	VkBufferImageCopy region;
 	std::memset(&region, 0, sizeof(region));
-	region.bufferOffset = offset;
+	region.bufferOffset = staged.offset;
 	region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	region.imageSubresource.layerCount = 1;
 	region.imageExtent.width = static_cast<uint32_t>(width_);
 	region.imageExtent.height = static_cast<uint32_t>(height_);
 	region.imageExtent.depth = 1;
-	vkCmdCopyBufferToImage(command_buffer, source, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+	vkCmdCopyBufferToImage(command_buffer, staged.buffer, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+	record_image_barrier(command_buffer, image_, written, read, 0, 1, 1);
+	current_layout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+}
+
+void VulkanTexture::record_rect_copies(VkCommandBuffer command_buffer, VkBuffer source, VkDeviceSize offset,
+	std::vector<TextureRect> const &rects, bool as_level)
+{
+	ImageUse const read = {VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
+		VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT};
+	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
+	// what the image holds outside the rectangles is kept: from where shaders read it, not from nothing
+	record_image_barrier(command_buffer, image_, read, written, 0, 1, 1);
+	VkDeviceSize const texel = Texture::level_size(1, 1, pixel_format_, 0);
+	std::vector<VkBufferImageCopy> regions(rects.size());
+	VkDeviceSize packed = 0;
+	for (size_t i = 0; i < rects.size(); ++i)
+	{
+		TextureRect const &r = rects[i];
+		VkBufferImageCopy &region = regions[i];
+		std::memset(&region, 0, sizeof(region));
+		if (as_level)
+		{
+			region.bufferOffset = offset + (VkDeviceSize(r.y) * VkDeviceSize(width_) + VkDeviceSize(r.x)) * texel;
+			region.bufferRowLength = static_cast<uint32_t>(width_);
+		}
+		else
+		{
+			region.bufferOffset = offset + packed;
+			packed += VkDeviceSize(r.width) * VkDeviceSize(r.height) * texel;
+		}
+		region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		region.imageSubresource.layerCount = 1;
+		region.imageOffset.x = r.x;
+		region.imageOffset.y = r.y;
+		region.imageExtent.width = static_cast<uint32_t>(r.width);
+		region.imageExtent.height = static_cast<uint32_t>(r.height);
+		region.imageExtent.depth = 1;
+	}
+	vkCmdCopyBufferToImage(command_buffer, source, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, uint32_t(regions.size()), regions.data());
 	record_image_barrier(command_buffer, image_, written, read, 0, 1, 1);
 	current_layout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
@@ -426,6 +488,14 @@ void VulkanTexture::record_upload(VkCommandBuffer command_buffer)
 	if (staging_buffer_ == VK_NULL_HANDLE)
 	{
 		throw std::logic_error("a texture without its CPU copy (TextureUsage::keep_cpu_copy) cannot be uploaded again");
+	}
+	std::vector<TextureRect> const rects = take_unsent();
+	if (!rects.empty() && takes_rects() && staging_mapped_ != nullptr)
+	{
+		// the rectangles, each where it lies in the staging buffer laid out as the level
+		Texture::copy_level_rects(&clone_[0], staging_mapped_, width_, height_, pixel_format_, rects);
+		record_rect_copies(command_buffer, staging_buffer_, 0, rects, true);
+		return;
 	}
 	if (!clone_.empty() && staging_mapped_ != nullptr)
 	{
