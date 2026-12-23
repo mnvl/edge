@@ -77,8 +77,18 @@ public:
 	Mapping<Texture> write(Contents contents = Contents::KEEP)
 	{
 		void *texels = do_lock(contents == Contents::DISCARD);
+		unsent_whole_ = true;
 		return Mapping<Texture>(*this, {static_cast<std::byte *>(texels), cpu_size()});
 	}
+	/// The CPU copy of the texels to write, of which only @p rects of level 0 are sent: when the mapping ends, or by
+	/// Renderer::batch_upload_textures() or stream_textures() after Mapping::release().  The GPU keeps what it has elsewhere, whatever
+	/// the CPU copy holds there.  Rectangles written and not sent add up, and are sent together; with a whole write() among them, or
+	/// for a texture never sent (the GPU has nothing of it yet), the whole is sent.  A new line of text in a large sheet of them sends
+	/// its few texels, not the sheet.
+	/// std::invalid_argument for no rectangles; std::out_of_range for one not inside level 0 or of no texels; std::logic_error for a
+	/// texture without its CPU copy (TextureUsage::keep_cpu_copy), with levels (mipmaps, provided_mip_levels) or layers (an array, a
+	/// cube), or block-compressed.  Nothing is written or marked when refused.
+	Mapping<Texture> write(std::vector<TextureRect> const &rects);
 
 	/// The CPU's copy of the texels as it stands: what was last written to
 	/// the texture or download()ed from it.  No GPU work and no copy; good
@@ -168,8 +178,13 @@ protected:
 	friend class Mapping<Texture const>;
 	friend class Renderer;              // its batch_upload_textures() sends what was written and not sent (Mapping::release())
 
+	/// What a backend sends of level 0 when it sends the texels (the end of a write's mapping, a batch, a stream), and forgets it:
+	/// none for the whole (a whole write() among those not sent, nothing written since the last send, or a texture never sent), else
+	/// the rectangles write(rects) wrote since.
+	std::vector<TextureRect> take_unsent();
+
 	/// What a backend gives read() and write(): the CPU copy (std::logic_error for none), and the end of the mapping (a write's sends
-	/// the texels).
+	/// the texels: what take_unsent() says).
 	virtual void const *do_lock() const = 0;
 	virtual void do_unlock() const = 0;
 	virtual void *do_lock(bool discard) = 0;
@@ -177,6 +192,9 @@ protected:
 
 private:
 	void const *owner_ = nullptr;
+	bool sent_ = false;                         // sent once, at least: the GPU has the texels the CPU copy had then
+	bool unsent_whole_ = false;                 // a whole write() since the last send
+	std::vector<TextureRect> unsent_rects_;     // write(rects)'s since the last send
 	/// A download riding in a frame (Renderer::download_in_frame): the frame's number and the rectangles (none: the whole), until
 	/// Renderer::finish_downloads() takes it.
 	struct PendingDownload

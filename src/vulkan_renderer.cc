@@ -601,6 +601,11 @@ void VulkanRenderer::do_batch_upload_textures(std::vector<std::shared_ptr<Textur
 	}
 }
 
+uint64_t VulkanRenderer::staging_size() const
+{
+	return uploader_->size();
+}
+
 void VulkanRenderer::do_stream_textures(std::vector<std::shared_ptr<Texture>> const &textures)
 {
 	std::vector<VulkanTexture *> batch;
@@ -630,8 +635,7 @@ void VulkanRenderer::do_stream_textures(std::vector<std::shared_ptr<Texture>> co
 	prepare_current();      // (the staging arena is the frame's: free once its last frame is drawn)
 	for (VulkanTexture *texture : batch)
 	{
-		VulkanUploader::Staged const staged = uploader_->stage(texture->copy_data(), texture->copy_size());
-		texture->record_stream(active_command_buffer_, staged.buffer, staged.offset);
+		texture->record_stream(active_command_buffer_, *uploader_);
 	}
 }
 

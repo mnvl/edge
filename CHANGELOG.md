@@ -18,6 +18,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Rectangles of a texture uploaded: `Texture::write(rects)` maps the CPU copy as `write()` does and sends only those rectangles of
+  level 0, when the mapping ends or by `batch_upload_textures()` and `stream_textures()` after `Mapping::release()`; the GPU keeps
+  what it has elsewhere. Rectangles written and not sent add up; a whole `write()` among them, or a texture's first send, sends the
+  whole. Streamed in a frame (Vulkan), only their texels are staged, packed: a new line of text in a 2048 x 1024 sheet of them is a
+  few kilobytes of the frame's staging, not 8 MiB and a new block of it. A texture with levels, layers or block compression, or
+  without its CPU copy, is refused (`std::logic_error`), and so is a rectangle not inside it (`std::out_of_range`).
+  `VulkanRenderer::staging_size()`: the staging the frames' arenas hold. On Metal, a texture a command buffer still samples is made
+  anew, as before, and sent whole.
 - An image of a file's bytes, kept wherever a program keeps them (an archive, a download): `load_image_from_bytes<P>(bytes, name)`,
   the pixels `load_image<P>` reads of the file, its errors naming `name`; as `Texture::load_from_memory` and `Font::from_bytes` are.
 - Compact meshes: `.edge` version 13. `compact_vertices(mesh)` (`SerializedMesh::compact`;

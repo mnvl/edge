@@ -126,6 +126,38 @@ void Texture::copy_level_rects(void const *from, void *to, int width, int height
 		}
 }
 
+Mapping<Texture> Texture::write(std::vector<TextureRect> const &rects)
+{
+	if (rects.empty())
+		throw std::invalid_argument("write(rects): no rectangles (write() writes the whole)");
+	if (!usage_.keep_cpu_copy)
+		throw std::logic_error("write(rects): a texture without its CPU copy (TextureUsage::keep_cpu_copy)");
+	if (usage_.mipmaps || usage_.provided_mip_levels > 1 || mip_levels_ > 1 || usage_.array_layers > 0 || cube_)
+		throw std::logic_error("write(rects): a texture with levels or layers is sent whole");
+	if (is_block_compressed(pixel_format_))
+		throw std::logic_error("write(rects): a block-compressed texture");
+	for (TextureRect const &r : rects)
+		if (r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 || r.x > width_ - r.width || r.y > height_ - r.height)
+			throw std::out_of_range("write(rects): rectangle " + std::to_string(r.x) + ", " + std::to_string(r.y) + ", " +
+				std::to_string(r.width) + " x " + std::to_string(r.height) + " is not inside a texture of " + std::to_string(width_) +
+				" x " + std::to_string(height_));
+	void *texels = do_lock(false);
+	if (!unsent_whole_)
+		unsent_rects_.insert(unsent_rects_.end(), rects.begin(), rects.end());
+	return Mapping<Texture>(*this, {static_cast<std::byte *>(texels), cpu_size()});
+}
+
+std::vector<TextureRect> Texture::take_unsent()
+{
+	std::vector<TextureRect> rects;
+	if (sent_ && !unsent_whole_)
+		rects.swap(unsent_rects_);
+	unsent_rects_.clear();
+	unsent_whole_ = false;
+	sent_ = true;
+	return rects;
+}
+
 size_t Texture::cpu_size() const
 {
 	return levels_size(width_, height_, pixel_format_, std::max(1, usage_.provided_mip_levels)) * size_t(std::max(1, usage_.array_layers));

@@ -855,4 +855,45 @@ BOOST_AUTO_TEST_CASE(stream_textures_outside_a_frame_are_sent_at_once_and_refuse
 	renderer->finish_frame();
 }
 
+/// Rectangles of a large texture streamed in frames stage their own texels, not the texture's: the staging held stays under a block
+/// a frame in flight (1 MiB each), where streaming the texture whole holds its 8 MiB.  And they are what the GPU has after.
+BOOST_AUTO_TEST_CASE(rectangles_streamed_stage_their_texels_not_the_texture)
+{
+	BOOST_REQUIRE_MESSAGE(renderer, "Vulkan renderer unavailable: " << error);
+	int const w = 2048, h = 1024;
+	std::shared_ptr<Texture> const texture = renderer->create_texture(w, h, PixelFormat::A8R8G8B8, TextureUsage());
+	write_unsent(*texture, 0x10);
+	renderer->batch_upload_textures({texture});                            // (sent whole once: the GPU has something of it)
+	std::shared_ptr<RenderTarget> const target = renderer->create_render_target(TARGET_SIZE, TARGET_SIZE, PixelFormat::X8R8G8B8);
+	auto const frame = [&] {
+		renderer->begin_frame();
+		renderer->stream_textures({texture});
+		renderer->begin_pass(target, make_clear_state());
+		renderer->end_pass();
+		renderer->finish_frame();
+	};
+	VkDeviceSize const before = renderer->staging_size();
+	for (int i = 0; i < 8; ++i)
+	{
+		auto texels = texture->write(std::vector<TextureRect>{{100 * i, 50 * i, 300, 40}});
+		std::memset(texels.data(), 0x20 + i, texels.size());
+		texels.release();
+		frame();
+	}
+	VkDeviceSize const frames = 3;                                         // (what the fixture keeps in flight, at most)
+	BOOST_TEST(renderer->staging_size() - before <= frames << 20);
+	write_unsent(*texture, 0);
+	texture->download();
+	auto const bytes = texture->read().as<std::uint8_t const>();
+	auto const at = [&](int x, int y) { return int(bytes[4 * (std::size_t(y) * w + x)]); };
+	BOOST_TEST(at(2000, 1000) == 0x10);                                    // (none of them there)
+	BOOST_TEST(at(700 + 299, 350 + 39) == 0x27);                           // the last's far corner
+	BOOST_TEST(at(700 + 300, 350) == 0x10);                                // and just past it
+	BOOST_TEST(at(100, 50) == 0x21);                                       // the second's corner
+
+	write_unsent(*texture, 0x30);
+	frame();
+	BOOST_TEST(renderer->staging_size() >= VkDeviceSize(w) * h * 4);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

@@ -233,6 +233,28 @@ void GLESTexture::do_unlock()
 	if (cpu_.empty())
 		return;
 	GlFormat const format = gl_format(pixel_format_, usage_.srgb);
+	std::vector<TextureRect> const rects = take_unsent();
+	if (!rects.empty() && uploaded_)
+	{
+		// each rectangle packed (and swapped, where the format needs it) and sent alone: the rest of the texture is kept
+		size_t const texel = level_size(1, 1, pixel_format_, 0);
+		context_->make_current();
+		bind_texture_to_edit(id_);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		std::vector<unsigned char> packed;
+		for (TextureRect const &r : rects)
+		{
+			size_t const row = size_t(r.width) * texel;
+			packed.resize(row * size_t(r.height));
+			for (int y = 0; y < r.height; ++y)
+				std::memcpy(&packed[size_t(y) * row], &cpu_[(size_t(r.y + y) * size_t(width_) + size_t(r.x)) * texel], row);
+			if (format.swap_red_blue)
+				swap_red_blue(packed.data(), packed.size() / 4);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, r.x, r.y, r.width, r.height, format.format, format.type, packed.data());
+		}
+		check_gl("uploading rectangles of a texture");
+		return;
+	}
 	std::vector<unsigned char> swapped;
 	unsigned char const *texels = cpu_.data();
 	if (format.swap_red_blue)

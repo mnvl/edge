@@ -13,6 +13,8 @@
 namespace edge
 {
 
+class VulkanUploader;
+
 /// VulkanTexture::Layers.
 struct VulkanTextureLayers
 {
@@ -62,9 +64,10 @@ public:
 	/// The CPU copy, as written through write().
 	void const *copy_data() const { return clone_.empty() ? nullptr : &clone_[0]; }
 	size_t copy_size() const { return clone_.size(); }
-	/// Records the commands that copy `size` bytes from source at offset into the image, in a frame's command buffer: the image
-	/// is waited for where shaders read it, and read again from after the copy.
-	void record_stream(VkCommandBuffer command_buffer, VkBuffer source, VkDeviceSize offset);
+	/// Stages what is to be sent (take_unsent(): the whole CPU copy, or the rectangles written, each packed row after row) into the
+	/// frame's arena of @p uploader and records the copies into the image, in a frame's command buffer: the image is waited for where
+	/// shaders read it, and read again from after the copy.  Rectangles go whole where the image has not the texels yet.
+	void record_stream(VkCommandBuffer command_buffer, VulkanUploader &uploader);
 	/// Whether the image has been written (uploaded or drawn into): one never written has nothing on the GPU, and a download leaves
 	/// the CPU copy as it is.
 	bool written() const { return current_layout_ != VK_IMAGE_LAYOUT_UNDEFINED; }
@@ -131,6 +134,13 @@ public:
 	void record_upload(VkCommandBuffer command_buffer);
 	void finish_upload();
 private:
+	/// Whether rectangles alone can be sent: the image has the texels (sent, and where shaders read it).
+	bool takes_rects() const { return current_layout_ == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; }
+	/// The copies of @p rects of level 0 from @p source at @p offset: each where it lies in a buffer laid out as the level
+	/// (@p as_level), or packed one after the other, rows tight; the image kept, waited for where shaders read it, and read again from
+	/// after.
+	void record_rect_copies(VkCommandBuffer command_buffer, VkBuffer source, VkDeviceSize offset, std::vector<TextureRect> const &rects,
+		bool as_level);
 	void upload_mipmapped(VkCommandBuffer command_buffer);
 	void upload_levels(VkCommandBuffer command_buffer);
 };

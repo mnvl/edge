@@ -172,6 +172,8 @@ public:
 	/// Submits since creation: those of end_single_time_commands(), each followed by a vkQueueWaitIdle, and one a frame.
 	/// What a test asserts to prove a call does, or does not, stall on the GPU.
 	uint64_t single_time_submit_count() const { return single_time_submit_count_; }
+	/// The bytes of staging space the frames' arenas hold, used or not (what streams and uploads in frames are staged in).
+	uint64_t staging_size() const;
 	void transition_image_layout(VkImage image, VkImageLayout old_layout, VkImageLayout new_layout);
 
 
