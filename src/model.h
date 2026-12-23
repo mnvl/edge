@@ -173,6 +173,11 @@ public:
 	/// Whether set_always_visible(true) was the last word on the model.
 	bool always_visible() const { return always_visible_; }
 
+	/// The priority its meshes' draw calls are queued at (DrawCall::set_priority(): a scheduler draws the lower first): 0 unless
+	/// set; an instance's is its prototype's; clear() puts it back to 0.
+	int priority() const { return priority_; }
+	void set_priority(int priority) { priority_ = priority; }
+
 	/// Sets the always-visible flag on every mesh in the model and on the model
 	/// itself.  When true, Model::draw() skips the model-level frustum test so
 	/// all per-mesh draw calls are always submitted regardless of camera pose.
@@ -238,6 +243,7 @@ protected:
 	/// submits per-mesh draw calls.  Mirrors the per-mesh always_visible flags.
 	/// Set/cleared by always_visible(); reset to @c false by clear().
 	bool always_visible_;
+	int priority_ = 0;
 
 	/// Called when a model has been put together: what was done to its joints so far was loading (its bind pose), not posing.
 	void forget_posing() { posed_by_hand_ = false; }

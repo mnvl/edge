@@ -57,6 +57,7 @@ Model const &non_null(std::shared_ptr<Model const> const &prototype)
 Model::Model(std::shared_ptr<Model const> const &prototype):
 	renderer_(non_null(prototype).renderer_),
 	always_visible_(prototype->always_visible_),
+	priority_(prototype->priority_),
 	prototype_(prototype)
 {
 	Model const &model = *prototype;
@@ -178,6 +179,7 @@ void Model::clear()
 	animations_.clear();
 	materials_.clear();
 	always_visible_ = false;
+	priority_ = 0;
 	cached_pose_.reset();
 	joints_stale_ = false;
 	prototype_.reset();

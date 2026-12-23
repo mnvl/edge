@@ -157,6 +157,7 @@ void BasicStaticMesh<T>::submit(Scheduler &scheduler, Joint *joint_ptr, std::sha
 	for (auto const &triangles : level)
 	{
 		std::shared_ptr<UberDrawCall> draw_call = Mesh::model()->renderer()->create_uber_draw_call();
+		draw_call->set_priority(Mesh::model()->priority());
 		draw_call->set_obb(bounds);
 
 		draw_call->set_vertex_buffer(vertex_array_->vertex_buffer());
