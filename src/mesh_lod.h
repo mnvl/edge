@@ -24,6 +24,10 @@ struct LodOptions
 	/// (meshoptimizer's pruning): the simplifier cannot shrink a small closed piece with hard corners, so without this such pieces keep a level of a
 	/// model made of hundreds of them near its full count.  How a piece taken away counts in the level's error: add_lods().
 	bool prune = false;
+	/// The same, only at a level that is stuck without it: one that misses its ratio and keeps more than STUCK of the triangles of the level before.  What is taken
+	/// away whole counts more in a level's error than what shrinks, so a level that shrinks well is better left its pieces: it is good to draw from nearer.
+	bool prune_stuck = false;
+	static constexpr float STUCK = 0.75f;
 	/// Empty, or one for each ratio, rising: the most a level may move the surface, in the mesh's own units (the simplifier's estimate, which the
 	/// measured `error` may pass a little).  A level stops short of its ratio where it would move more, and pruning takes away no piece larger.
 	/// Without bounds a level reaches its ratio whatever it costs: a model of many pieces that cannot shrink loses whole hull plates to get there.
@@ -37,8 +41,8 @@ struct LodOptions
 /// vertex range of the group it comes from, in the same order.  Vertices that two groups share are not moved or dropped, so that
 /// no crack opens between the materials of a level.  Level 0, the mesh as it is, is not touched.
 ///
-/// A level that does not have fewer triangles than the one before (nothing more could be taken away), or has none (pruning took every piece away),
-/// is left out, and so are all after it.
+/// A level that does not have fewer triangles than the one before (nothing more could be taken away) is left out, and so are all after it.
+/// No level is of no triangles: where pruning would take every piece, fewer may go, the largest last.
 /// Its `error` is how far the level is from level 0, in the mesh's own units (measured, not what the simplifier says), and no less than the level
 /// before's: of each piece of level 0 (its vertices joined by triangles, those at one position one) that the level keeps any of, the farthest any of
 /// its vertices is from the level's surface; of each piece the level takes away whole, that or half the diagonal of its box, whichever is less.  What

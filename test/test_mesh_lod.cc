@@ -442,6 +442,30 @@ BOOST_AUTO_TEST_CASE(pruning_takes_away_whole_the_small_pieces_the_simplifier_ca
 	BOOST_CHECK_LE(triangles_of(pruned.lods[0].triangles), 0.2 * 2912.0);
 }
 
+/// Pruning kept for the levels that are stuck: those that shrink without it are those of a mesh not pruned, to the index, and the first that does not is pruned.
+BOOST_AUTO_TEST_CASE(pruning_the_stuck_levels_leaves_those_that_shrink_as_they_were)
+{
+	edge::SerializedMesh plain = grid(40, bump);      // 3200 triangles that shrink
+	add_cubes(plain, 60, 0.1f, 2.5f);                 // and 720 that do not
+	edge::SerializedMesh stuck = plain;
+	edge::LodOptions options{{0.5f, 0.25f, 0.19f, 0.05f}, 300};
+	edge::add_lods(plain, options);
+	options.prune_stuck = true;
+	edge::add_lods(stuck, options);
+	BOOST_REQUIRE(plain.lods.size() >= 2u);
+	BOOST_REQUIRE_EQUAL(stuck.lods.size(), 4u);
+	for (std::size_t k = 0; k < 2; ++k)
+	{
+		edge::SerializedTriangles const &a = plain.lods[k].triangles.at(0), &b = stuck.lods[k].triangles.at(0);
+		BOOST_REQUIRE_EQUAL(a.triangles_count, b.triangles_count);
+		BOOST_CHECK(std::equal(plain.indices.begin() + long(a.first_index_offset), plain.indices.begin() + long(a.first_index_offset + a.triangles_count * 3),
+			stuck.indices.begin() + long(b.first_index_offset)));
+		BOOST_CHECK_EQUAL(plain.lods[k].error, stuck.lods[k].error);
+	}
+	BOOST_CHECK_GT(triangles_of(plain.lods.back().triangles), 700u);      // (the cubes stay: stuck)
+	BOOST_CHECK_LT(triangles_of(stuck.lods.back().triangles), 400u);
+}
+
 /// Asked for next to nothing, a level may take most of the pieces, never the last (a thing drawn as nothing).
 BOOST_AUTO_TEST_CASE(pruning_never_takes_away_the_whole_of_a_mesh)
 {
@@ -456,7 +480,7 @@ BOOST_AUTO_TEST_CASE(pruning_never_takes_away_the_whole_of_a_mesh)
 		levels += " " + std::to_string(triangles_of(lod.triangles));
 	}
 	BOOST_TEST_MESSAGE("levels of" << levels << " triangles of " << triangles_of(mesh.triangles));
-	BOOST_REQUIRE(!mesh.lods.empty());
+	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 2u);      // (the second is made all the same, of what can go)
 	for (edge::SerializedLod const &lod : mesh.lods)
 	{
 		BOOST_CHECK_MESSAGE(triangles_of(lod.triangles) > 0, "a level of no triangles, of" << levels);

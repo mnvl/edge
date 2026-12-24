@@ -27,6 +27,7 @@ constexpr float NORMAL_WEIGHT = 0.5f;
 constexpr float TEXCOORD_WEIGHT = 1.0f;
 constexpr float SKIN_WEIGHT = 1.0f;
 constexpr std::size_t ATTRIBUTES = 3 + 2 + 4;
+constexpr int PRUNE_HALVINGS = 6;      // how many times the error allowed is halved for a level pruned to nothing, before nothing is pruned
 
 struct Vec
 {
@@ -381,29 +382,49 @@ void add_lods(SerializedMesh &mesh, LodOptions const &options)
 		float const ratio = options.ratios[level];
 		// without a bound the simplifier may move the surface by the whole of the mesh's extent (1, relative) to reach the ratio
 		bool const bounded = !options.max_errors.empty();
-		float const target_error = bounded ? options.max_errors[level] : 1.0f;
-		unsigned const flags = (options.lock_border ? meshopt_SimplifyLockBorder : 0) | (options.prune ? meshopt_SimplifyPrune : 0) |
-			(bounded ? meshopt_SimplifyErrorAbsolute : 0);
+		unsigned const flags = (options.lock_border ? meshopt_SimplifyLockBorder : 0) | (bounded ? meshopt_SimplifyErrorAbsolute : 0);
 		SerializedLod lod;
 		std::size_t level_triangles = 0;
 		std::vector<unsigned> level_indices;
-		for (SerializedTriangles const &group : mesh.triangles)
+		auto const make = [&](float target_error, bool prune) {
+			lod.triangles.clear();
+			level_triangles = 0;
+			level_indices.clear();
+			for (SerializedTriangles const &group : mesh.triangles)
+			{
+				SerializedTriangles made = group;
+				made.first_index_offset = mesh.indices.size() + level_indices.size();
+				std::size_t const have = group.triangles_count * 3;
+				std::size_t const want = std::max<std::size_t>(3, std::size_t(std::ceil(double(group.triangles_count) * double(ratio))) * 3);
+				std::vector<unsigned> out(have);
+				std::size_t const got = have == 0 ? 0 : meshopt_simplifyWithAttributes(out.data(), source.data() + group.first_index_offset, have,
+					positions.data(), count, sizeof(float) * 3, attributes.data(), sizeof(float) * ATTRIBUTES, weights, ATTRIBUTES, lock.data(),
+					want, target_error, flags | (prune ? meshopt_SimplifyPrune : 0), nullptr);
+				out.resize(got);
+				made.triangles_count = got / 3;
+				level_triangles += made.triangles_count;
+				level_indices.insert(level_indices.end(), out.begin(), out.end());
+				lod.triangles.push_back(made);
+			}
+		};
+		// pieces of about one size go together, the largest too: a level of nothing is made again with less allowed to go, at last with no piece
+		float allowed = bounded ? options.max_errors[level] : 1.0f;
+		make(allowed, options.prune);
+		if (!options.prune && options.prune_stuck && double(level_triangles) > double(LodOptions::STUCK) * double(previous) &&
+			double(level_triangles) > 1.1 * double(ratio) * double(total))
 		{
-			SerializedTriangles made = group;
-			made.first_index_offset = mesh.indices.size() + level_indices.size();
-			std::size_t const have = group.triangles_count * 3;
-			std::size_t const want = std::max<std::size_t>(3, std::size_t(std::ceil(double(group.triangles_count) * double(ratio))) * 3);
-			std::vector<unsigned> out(have);
-			std::size_t const got = have == 0 ? 0 : meshopt_simplifyWithAttributes(out.data(), source.data() + group.first_index_offset, have,
-				positions.data(), count, sizeof(float) * 3, attributes.data(), sizeof(float) * ATTRIBUTES, weights, ATTRIBUTES, lock.data(),
-				want, target_error, flags, nullptr);
-			out.resize(got);
-			made.triangles_count = got / 3;
-			level_triangles += made.triangles_count;
-			level_indices.insert(level_indices.end(), out.begin(), out.end());
-			lod.triangles.push_back(made);
+			make(allowed, true);
 		}
-		if (level_triangles >= previous || level_triangles == 0)      // (pruning may take the last piece too: a thing drawn as nothing)
+		for (int halved = 0; level_triangles == 0 && halved < PRUNE_HALVINGS; ++halved)
+		{
+			allowed /= 2;
+			make(allowed, true);
+		}
+		if (level_triangles == 0)
+		{
+			make(bounded ? options.max_errors[level] : 1.0f, false);
+		}
+		if (level_triangles >= previous)
 		{
 			break;
 		}
