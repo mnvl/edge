@@ -16,6 +16,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 - The staging space of uploads keeps up to 4 MiB of blocks a frame did not use (`VulkanUploader::SPARE`): an upload now and then no longer
   makes the driver allocate a block, milliseconds each.
 
+### Fixed
+
+- A level of detail's `error` counts faces that are gone (`add_lods`): it was measured from level 0's vertices alone, and a face that went while its corners lay on what is
+  left counted as nothing, so that the level was drawn where the hole was seen. It is measured from the middles of the triangles and of their edges too. Convert
+  models again; levels that lose a face are drawn from farther off.
+
 ### Added
 
 - Rectangles of a texture uploaded: `Texture::write(rects)` maps the CPU copy as `write()` does and sends only those rectangles of
