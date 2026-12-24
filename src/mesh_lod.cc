@@ -403,7 +403,7 @@ void add_lods(SerializedMesh &mesh, LodOptions const &options)
 			level_indices.insert(level_indices.end(), out.begin(), out.end());
 			lod.triangles.push_back(made);
 		}
-		if (level_triangles >= previous)
+		if (level_triangles >= previous || level_triangles == 0)      // (pruning may take the last piece too: a thing drawn as nothing)
 		{
 			break;
 		}

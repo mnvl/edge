@@ -442,6 +442,27 @@ BOOST_AUTO_TEST_CASE(pruning_takes_away_whole_the_small_pieces_the_simplifier_ca
 	BOOST_CHECK_LE(triangles_of(pruned.lods[0].triangles), 0.2 * 2912.0);
 }
 
+/// Asked for next to nothing, a level may take most of the pieces, never the last (a thing drawn as nothing).
+BOOST_AUTO_TEST_CASE(pruning_never_takes_away_the_whole_of_a_mesh)
+{
+	edge::SerializedMesh mesh = grid(16);      // 10 m across, and cubes as large that cannot shrink: the simplifier takes pieces of about one size together
+	add_cubes(mesh, 4, 8.0f, 2.5f);
+	edge::LodOptions options{{0.5f, 0.02f}, 1};
+	options.prune = true;
+	edge::add_lods(mesh, options);
+	std::string levels;
+	for (edge::SerializedLod const &lod : mesh.lods)
+	{
+		levels += " " + std::to_string(triangles_of(lod.triangles));
+	}
+	BOOST_TEST_MESSAGE("levels of" << levels << " triangles of " << triangles_of(mesh.triangles));
+	BOOST_REQUIRE(!mesh.lods.empty());
+	for (edge::SerializedLod const &lod : mesh.lods)
+	{
+		BOOST_CHECK_MESSAGE(triangles_of(lod.triangles) > 0, "a level of no triangles, of" << levels);
+	}
+}
+
 BOOST_AUTO_TEST_CASE(a_piece_taken_away_whole_far_from_the_rest_counts_its_own_size_not_its_distance_from_what_is_left)
 {
 	// bolts of 10 cm 40 m over a floor of 10 m, pruned: what the picture loses is a bolt, half its diagonal (8.7 cm) at most from where it was seen,

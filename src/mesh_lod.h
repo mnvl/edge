@@ -37,7 +37,8 @@ struct LodOptions
 /// vertex range of the group it comes from, in the same order.  Vertices that two groups share are not moved or dropped, so that
 /// no crack opens between the materials of a level.  Level 0, the mesh as it is, is not touched.
 ///
-/// A level that does not have fewer triangles than the one before (nothing more could be taken away) is left out, and so are all after it.
+/// A level that does not have fewer triangles than the one before (nothing more could be taken away), or has none (pruning took every piece away),
+/// is left out, and so are all after it.
 /// Its `error` is how far the level is from level 0, in the mesh's own units (measured, not what the simplifier says), and no less than the level
 /// before's: of each piece of level 0 (its vertices joined by triangles, those at one position one) that the level keeps any of, the farthest any of
 /// its vertices is from the level's surface; of each piece the level takes away whole, that or half the diagonal of its box, whichever is less.  What
