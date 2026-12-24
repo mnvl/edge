@@ -167,30 +167,32 @@ void VulkanUploader::rewind_arena(uint32_t arena)
 	{
 		throw std::logic_error("staging arena " + std::to_string(arena) + " of " + std::to_string(arenas_.size()));
 	}
-	// a block no upload since the last rewind used goes back: the space a load staged once it has been copied, while the
-	// space every frame uses stays (allocate() fills the smallest block with room, so a big one is not kept busy by small uploads);
-	// of the unused, the largest up to SPARE stay for the next upload that needs one
+	// (allocate() fills the smallest block with room, so a big one is not kept busy by small uploads)
 	std::vector<Block> blocks;
 	blocks.swap(arenas_[arena]);
-	std::stable_sort(blocks.begin(), blocks.end(), [](Block const &a, Block const &b) { return a.capacity > b.capacity; });
-	std::vector<Block> kept;
-	VkDeviceSize spare = 0;
 	for (Block &block : blocks)
 	{
-		if (block.used > 0)
+		block.idle = block.used > 0 ? 0 : std::min(block.idle + 1, RECENT_REWINDS + 1);
+		block.used = 0;
+	}
+	// of the unused, the last used are kept first, the largest of them before the others
+	std::stable_sort(blocks.begin(), blocks.end(), [](Block const &a, Block const &b) {
+		return a.idle != b.idle ? a.idle < b.idle : a.capacity > b.capacity;
+	});
+	std::vector<Block> kept;
+	VkDeviceSize spare = 0;
+	for (Block const &block : blocks)
+	{
+		if (block.idle > 0)
 		{
-			block.used = 0;
-			kept.push_back(block);
-		}
-		else if (spare + block.capacity <= SPARE)
-		{
+			if (spare + block.capacity > (block.idle <= RECENT_REWINDS ? RECENT : SPARE))
+			{
+				destroy_block(block);
+				continue;
+			}
 			spare += block.capacity;
-			kept.push_back(block);
 		}
-		else
-		{
-			destroy_block(block);
-		}
+		kept.push_back(block);
 	}
 	arenas_[arena].swap(kept);
 }
@@ -234,6 +236,7 @@ char *VulkanUploader::allocate(VkDeviceSize size, VkBuffer &out_buffer, VkDevice
 	Block block;
 	block.capacity = aligned_size > MINIMUM_BLOCK_SIZE ? aligned_size : MINIMUM_BLOCK_SIZE;
 	block.used = 0;
+	block.idle = 0;
 
 	create_buffer(device_, physical_device_, block.capacity,
 		VK_BUFFER_USAGE_TRANSFER_SRC_BIT,

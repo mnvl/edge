@@ -108,6 +108,14 @@ void BasicAnimatedMesh<V>::set_vertices(GenericVertex *vertices, GenericVertex::
 }
 
 template <skinned_vertex_layout V>
+void BasicAnimatedMesh<V>::set_own_vertices(std::span<V const> vertices)
+{
+	BasicStaticMesh<V>::set_own_vertices(vertices);
+	pose_bounds_.reset();      // the box was of the old vertices
+	pose_cache_.reset();
+}
+
+template <skinned_vertex_layout V>
 rove::aabb<3> const &BasicAnimatedMesh<V>::pose_bounds() const
 {
 	if (!pose_bounds_)

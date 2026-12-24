@@ -19,9 +19,10 @@ namespace edge
 /// silently render the newer geometry.  There is an arena for each frame the renderer keeps in flight: the host stages
 /// into the one of the frame it builds (use_arena) while the GPU copies from the others.  An arena is rewound by
 /// rewind_arena(), once its frame is drawn; its blocks are never freed early, since a copy recorded in that frame still
-/// points into one.  Rewinding gives back the blocks nothing used since the arena was last rewound, but for SPARE bytes of
-/// them: what a load staged goes a frame after it was copied, what every frame uses stays, and an upload now and then finds
-/// room (making a block takes the driver milliseconds).
+/// points into one.  Making and freeing a block takes the driver up to milliseconds, so rewinding keeps, of the blocks nothing used
+/// since the arena was last rewound, up to RECENT bytes of those used within RECENT_REWINDS rewinds (frames that upload more
+/// and less by turns settle on what the most of them takes) and SPARE bytes of any (an upload now and then finds room).  The
+/// rest goes back: what a load staged over RECENT a frame after it was copied, the rest of it when that long has gone by.
 ///
 /// Where a copy is recorded depends on the renderer's state, which the renderer knows and this class does not: in the
 /// frame's command buffer with the two barriers (record_upload), or deferred (defer) while the renderer is idle and
@@ -30,6 +31,9 @@ class VulkanUploader {
 public:
 	/// The most an arena keeps of blocks nothing used, the largest that fit in it.
 	static constexpr VkDeviceSize SPARE = VkDeviceSize(4) << 20;
+	/// The most it keeps while some of them were used within RECENT_REWINDS rewinds.
+	static constexpr VkDeviceSize RECENT = VkDeviceSize(32) << 20;
+	static constexpr uint32_t RECENT_REWINDS = 60;
 
 	/// arenas: one for each frame in flight (at least one).
 	VulkanUploader(VkDevice device, VkPhysicalDevice physical_device, uint32_t arenas = 1);
@@ -86,6 +90,7 @@ private:
 		char *mapped;
 		VkDeviceSize capacity;
 		VkDeviceSize used;
+		uint32_t idle;      // rewinds since it was used, counted to RECENT_REWINDS + 1
 	};
 	struct Pending
 	{

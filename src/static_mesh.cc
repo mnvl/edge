@@ -267,6 +267,30 @@ void BasicStaticMesh<V>::set_vertices(GenericVertex *vertices, GenericVertex::fo
 	initialized_vertex_components_ |= format;
 }
 
+template <vertex_layout V>
+void BasicStaticMesh<V>::set_own_vertices(std::span<vertex_type const> vertices)
+{
+	if (vertices.empty())
+	{
+		throw std::invalid_argument("mesh '" + this->name() + "': set_own_vertices with no vertices");
+	}
+	if (vertex_array_ && vertex_array_->count() != vertices.size())
+	{
+		// they are offsets of as many vertices as there were
+		morph_target_deltas_ = std::make_shared<std::vector<std::vector<vertex_type>> const>();
+	}
+	own_vertex_array(vertices.size());
+	auto mapped = vertex_array_->write(Contents::DISCARD);
+	std::ranges::copy(vertices, mapped.template as<vertex_type>().begin());
+	mapped.unmap();
+	bounds_.lo = bounds_.hi = vertices.front().position;
+	for (vertex_type const &vertex : vertices)
+	{
+		bounds_.extend(vertex.position);
+	}
+	initialized_vertex_components_ = vertex_type::FORMAT;
+}
+
 template <vertex_layout T>
 void BasicStaticMesh<T>::set_indices(unsigned *buffer, size_t count)
 {

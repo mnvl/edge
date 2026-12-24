@@ -126,6 +126,50 @@ BOOST_AUTO_TEST_CASE(skinned_vertices_change_positions)
 	BOOST_CHECK(has_motion);
 }
 
+BOOST_AUTO_TEST_CASE(own_vertices_are_what_the_generic_ones_would_have_been_and_a_copy_of_the_mesh_keeps_its_own)
+{
+	auto model = load_model("test_gltf_loder_animation.glb"), other = load_model("test_gltf_loder_animation.glb");
+	auto *mesh = dynamic_cast<edge::AnimatedMeshPTBNJWT *>(model->meshes().at(0).get());
+	auto *generic = dynamic_cast<edge::AnimatedMeshPTBNJWT *>(other->meshes().at(0).get());
+	BOOST_REQUIRE(mesh);
+	BOOST_REQUIRE(generic);
+	std::vector<edge::VERTEX_PTBNJWT> const before(mesh->vertices().begin(), mesh->vertices().end());
+	std::shared_ptr<edge::Mesh> const copy = mesh->shallow_copy();
+	mesh->set_pose_bounds(rove::aabb<3>(rove::vec<3>(0, 0, 0), rove::vec<3>(1, 1, 1)));
+
+	std::vector<edge::VERTEX_PTBNJWT> moved = before;
+	std::vector<edge::GenericVertex> as_generic(moved.size());
+	for (std::size_t i = 0; i < moved.size(); ++i)
+	{
+		moved[i].position += rove::vec<3>(float(i % 7), 100, -3);
+		moved[i].texcoords.x += 0.25f;
+		std::swap(moved[i].tangent, moved[i].binormal);
+		edge::VERTEX_PTBNJWT const &v = moved[i];
+		edge::GenericVertex &g = as_generic[i];
+		g.position = v.position, g.normal = v.normal, g.tangent = v.tangent, g.binormal = v.binormal, g.texcoords = v.texcoords;
+		for (std::size_t k = 0; k < 8; ++k)
+			g.joints.i[k] = v.joints.i[k], g.weights.i[k] = v.weights.i[k];
+	}
+	mesh->set_own_vertices(moved);
+	generic->set_vertices(as_generic.data(), edge::VERTEX_PTBNJWT::FORMAT, as_generic.size());
+
+	BOOST_REQUIRE_EQUAL(mesh->vertices().size(), generic->vertices().size());
+	for (std::size_t i = 0; i < moved.size(); ++i)
+	{
+		edge::VERTEX_PTBNJWT const &a = mesh->vertices()[i], &b = generic->vertices()[i];
+		BOOST_REQUIRE(a.position == b.position && a.normal == b.normal && a.tangent == b.tangent && a.binormal == b.binormal && a.texcoords == b.texcoords);
+		for (std::size_t k = 0; k < 8; ++k)
+			BOOST_REQUIRE(a.joints.i[k] == b.joints.i[k] && a.weights.i[k] == b.weights.i[k]);
+		BOOST_REQUIRE(dynamic_cast<edge::AnimatedMeshPTBNJWT const &>(*copy).vertices()[i].position == before[i].position);
+	}
+	BOOST_CHECK_THROW(mesh->pose_bounds(), std::logic_error);      // (it was of the old vertices)
+
+	mesh->set_own_vertices(std::span(moved).first(5));            // (another count)
+	BOOST_CHECK_EQUAL(mesh->vertices().size(), 5u);
+	BOOST_CHECK_THROW(mesh->set_own_vertices({}), std::invalid_argument);
+	BOOST_CHECK_EQUAL(mesh->vertices().size(), 5u);
+}
+
 BOOST_AUTO_TEST_CASE(joint_index_transform_valid_indices)
 {
 	auto model = load_model("test_gltf_loder_animation.glb");

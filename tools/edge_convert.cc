@@ -4,7 +4,7 @@
 // edge_convert: makes .edge model files from glTF files (edge/src/model_convert.h).
 //
 //   edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION]
-//                [--lods RATIO,RATIO,...] [--lod-errors E,E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune] [--tile METRES]
+//                [--lods RATIO,RATIO,...] [--lod-errors E,E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune] [--lod-prune-stuck] [--tile METRES]
 //                [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA]
 //                [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices]
 //                <in.glb> <out.edge>
@@ -15,7 +15,8 @@
 // them as 8-bit texels instead, and --mipmaps, which needs --no-compress, has the GPU make their mips; --pose-margin grows the pose boxes of skinned meshes, see
 // GltfOptions::pose_margin) and LodOptions (--lods gives every mesh a coarser version for each ratio of its triangles, falling, e.g.
 // 0.5,0.2,0.06; a mesh of fewer than --lod-min-triangles, 300 when not given, gets none; --lod-lock-border keeps the vertices on a
-// mesh's open edge at every level; --lod-prune lets a level take away whole a piece not joined to the rest, a model's bolts and rungs;
+// mesh's open edge at every level; --lod-prune lets a level take away whole a piece not joined to the rest, a model's bolts and rungs,
+// and --lod-prune-stuck only a level that hardly shrinks otherwise;
 // --lod-errors, one for each ratio and rising, bounds how far each level may move the surface, in the model's units: a level stops short of
 // its ratio there, and pruning takes no piece larger).  --atlas grid packs the textures of the model's materials into one set, each in a cell of its own, and --atlas
 // xatlas unwraps the meshes anew and draws the textures into the atlas at the density they had (nothing of a texture that tiles repeated),
@@ -149,6 +150,8 @@ int main(int argc, char **argv)
 			lods.lock_border = true;
 		else if (a == "--lod-prune")
 			lods.prune = true;
+		else if (a == "--lod-prune-stuck")
+			lods.prune_stuck = true;
 		else if (a == "--tile")
 		{
 			char *end = nullptr;
@@ -243,7 +246,7 @@ int main(int argc, char **argv)
 	}
 	if (files.size() != 2)
 	{
-		std::fprintf(stderr, "usage: edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-errors E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA] [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices] <in.glb> <out.edge>\n");
+		std::fprintf(stderr, "usage: edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-errors E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune] [--lod-prune-stuck] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA] [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices] <in.glb> <out.edge>\n");
 		return 1;
 	}
 	try
