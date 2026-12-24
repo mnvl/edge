@@ -44,6 +44,9 @@ public:
 		unsigned lod = 0) override;
 
 	void set_vertices(GenericVertex *vertices, GenericVertex::format_type format, size_t count) override;
+	/// The mesh's vertices, every component of them, in its own layout: set_vertices() without the way through GenericVertex, for vertices
+	/// worked out on the CPU every frame.  Not a part of vertices(), which this ends.  Throws std::invalid_argument for none.
+	void set_own_vertices(std::span<vertex_type const> vertices);
 	void set_indices(unsigned *indices, size_t count) override;
 	void set_always_visible(bool flag) override;
 	std::size_t morph_targets_count() const override;

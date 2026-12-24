@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -38,6 +39,8 @@ public:
 	void draw_instances(Scheduler &scheduler, Joint *joint_ptr, std::shared_ptr<Camera> const &camera, std::vector<rove::matrix<4,4>> const &world_matrices,
 		unsigned lod = 0) override;
 	void set_vertices(GenericVertex *vertices, GenericVertex::format_type format, size_t count) override;
+	/// BasicStaticMesh's; the pose box and the cached poses, which were of the old vertices, go, as set_vertices() drops them.
+	void set_own_vertices(std::span<V const> vertices);
 
 	/// Every vertex skinned on the CPU as vertex_skin.glsl skins it, under
 	/// world_matrix; the owner joint does not move a skinned mesh.
