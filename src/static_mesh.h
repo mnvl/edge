@@ -11,6 +11,7 @@
 #include "vertex_array.h"
 #include "index.h"
 #include "index_array.h"
+#include "draw_call.h"
 #include "mesh.h"
 
 namespace edge
@@ -99,6 +100,14 @@ protected:
 	/// draw() and draw_instances(): the triangle groups' draw calls at @p world_matrix, drawn once for each of @p instances if any
 	void submit(Scheduler &scheduler, Joint *joint_ptr, std::shared_ptr<Camera> const &camera, rove::matrix<4,4> const &world_matrix, unsigned lod,
 		std::vector<rove::matrix<4,4>> const *instances);
+	/// A draw call for each triangle group of level @p lod, given to @p scheduler: every draw of a mesh, static or skinned, is made
+	/// here.  @p instances: none for one not instanced; @p joint_matrices: none for one not skinned; @p always_visible: the scheduler does
+	/// not ask whether the camera sees it (the mesh is always drawn, or was asked about already).
+	void add_draw_calls(Scheduler &scheduler, std::shared_ptr<Camera> const &camera, rove::matrix<4,4> const &world_matrix, rove::obb<3> const &bounds,
+		unsigned lod, SharedMatrices const &instances, SharedMatrices const &joint_matrices, bool always_visible);
+	/// The mesh has other vertices than it had (set_vertices(), set_own_vertices(), load_geometry()): whatever was worked out of the old
+	/// ones, or given for them, is forgotten.
+	virtual void vertices_changed() {}
 	using vertex_array_type = VertexArray<V>;
 	using index_array_type = IndexArray32;
 

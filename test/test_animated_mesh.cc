@@ -5,6 +5,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include "animated_mesh.h"
+#include "serialized_model.h"
 #include "animated_model.h"
 #include "mesh.h"
 #include "null_renderer.h"
@@ -169,6 +170,55 @@ BOOST_AUTO_TEST_CASE(a_box_given_is_what_holds_a_mesh_posed_by_hand)
 	// and the box of the clips is not one given: a pose made by hand is not held to it
 	model->compute_pose_bounds();
 	BOOST_CHECK_SMALL((box().lo - worked_out.lo).length() + (box().hi - worked_out.hi).length(), 1e-3f);
+}
+
+/// The box for poses made by hand is for those alone: before any, the mesh is culled by its clips' box, and that is the one saved.
+BOOST_AUTO_TEST_CASE(a_box_for_poses_made_by_hand_leaves_the_clips_box_as_it_is)
+{
+	auto model = load_model("test_gltf_loder_animation.glb");
+	auto *mesh = dynamic_cast<edge::AnimatedMeshPTBNJWT *>(model->meshes().at(0).get());
+	BOOST_REQUIRE(mesh);
+	auto const box = [&] { return mesh->conservative_bounds(model->joints(), *model->joints().front(), rove::matrix<4,4>()).bounds(); };
+	auto const same = [](rove::aabb<3> const &a, rove::aabb<3> const &b) { return (a.lo - b.lo).length() + (a.hi - b.hi).length() < 1e-3f; };
+	rove::aabb<3> const clips = mesh->pose_bounds();
+	rove::aabb<3> const given(rove::vec<3>(-7, -8, -9), rove::vec<3>(20, 30, 40));
+	BOOST_REQUIRE(!model->posed_by_hand());
+	mesh->set_hand_pose_bounds(given);
+	BOOST_CHECK(same(box(), clips));
+	model->pose(0.5f);
+	BOOST_CHECK(same(box(), given));
+	BOOST_CHECK(same(mesh->pose_bounds(), clips));
+	edge::SerializedMesh saved;
+	mesh->save_geometry(saved);
+	BOOST_REQUIRE(saved.pose_bounds);
+	BOOST_CHECK(same(*saved.pose_bounds, clips));
+	// the clips' box worked out again leaves the one given
+	model->compute_pose_bounds();
+	BOOST_CHECK(same(box(), given));
+	// and geometry loaded over it is of other vertices
+	mesh->load_geometry(saved, true);
+	BOOST_CHECK(!same(box(), given));
+	BOOST_CHECK(same(mesh->pose_bounds(), clips));
+}
+
+/// Whatever the mesh is held as, and in the pose it stands in already: the boxes are of the vertices it has now.
+BOOST_AUTO_TEST_CASE(vertices_set_through_the_static_mesh_forget_the_boxes_of_the_old_ones)
+{
+	auto model = load_model("test_gltf_loder_animation.glb");
+	auto *mesh = dynamic_cast<edge::AnimatedMeshPTBNJWT *>(model->meshes().at(0).get());
+	BOOST_REQUIRE(mesh);
+	auto const box = [&] { return mesh->conservative_bounds(model->joints(), *model->joints().front(), rove::matrix<4,4>()).bounds(); };
+	model->pose(0.5f);
+	rove::aabb<3> const before = box();
+	std::vector<edge::VERTEX_PTBNJWT> larger(mesh->vertices().begin(), mesh->vertices().end());
+	for (edge::VERTEX_PTBNJWT &v : larger)
+		v.position = v.position * 10.0f;
+	static_cast<edge::StaticMeshPTBNJWT &>(*mesh).set_own_vertices(larger);
+	BOOST_CHECK_THROW(mesh->pose_bounds(), std::logic_error);
+	BOOST_CHECK_GT((box().hi - box().lo).length(), 2 * (before.hi - before.lo).length());
+	for (edge::VERTEX_PTBNJWT const &v : mesh->skinned_vertices(model->joints()))
+		for (std::size_t k = 0; k < 3; ++k)
+			BOOST_REQUIRE(v.position.i[k] >= box().lo.i[k] - 1e-2f && v.position.i[k] <= box().hi.i[k] + 1e-2f);
 }
 
 BOOST_AUTO_TEST_CASE(own_vertices_are_what_the_generic_ones_would_have_been_and_a_copy_of_the_mesh_keeps_its_own)

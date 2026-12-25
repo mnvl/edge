@@ -38,25 +38,24 @@ public:
 	/// shared by the instances of one prototype is).
 	void draw_instances(Scheduler &scheduler, Joint *joint_ptr, std::shared_ptr<Camera> const &camera, std::vector<rove::matrix<4,4>> const &world_matrices,
 		unsigned lod = 0) override;
-	void set_vertices(GenericVertex *vertices, GenericVertex::format_type format, size_t count) override;
-	/// BasicStaticMesh's; the pose box and the cached poses, which were of the old vertices, go, as set_vertices() drops them.
-	void set_own_vertices(std::span<V const> vertices);
 
 	/// Every vertex skinned on the CPU as vertex_skin.glsl skins it, under
 	/// world_matrix; the owner joint does not move a skinned mesh.
 	rove::aabb<3> exact_bounds(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &owner,
 		rove::matrix<4,4> const &world_matrix) const override;
 
-	/// The box that holds the mesh in the pose its model was set to with Model::set_cached_pose() (posed_bounds()); the box given with
-	/// set_pose_bounds(), if one was; in the pose its model was posed in by hand (joints set and rebuilt, a clip's time set: Model::posed_by_hand()), AnimatedMeshCache::bounds_in its
-	/// palette (skin_matrices()), worked out once per pose; and otherwise in the bind pose and in every pose of its model's clips (see
+	/// The box that holds the mesh in the pose its model was set to with Model::set_cached_pose() (posed_bounds());
+	/// in the pose its model was posed in by hand (joints set and rebuilt, a clip's time set: Model::posed_by_hand()), the box given for
+	/// such poses (set_hand_pose_bounds()), if one was, or else AnimatedMeshCache::bounds_in its palette (skin_matrices()), worked out once
+	/// per pose; and otherwise in the bind pose and in every pose of its model's clips (see
 	/// pose_bounds()); through @p world_matrix.  For culling.
 	rove::obb<3> conservative_bounds(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &owner,
 		rove::matrix<4,4> const &world_matrix) const override;
 
 	/// The model-space box that holds the mesh in the bind pose and in every pose of its model's clips (any time from 0 to the last key):
 	/// the union of its vertices over them, grown by half the farthest any vertex moves between two successive samples of a clip (so that
-	/// the motion between samples is inside) and by the pose margin.  Worked out by BasicAnimatedModel::compute_pose_bounds().  Throws std::logic_error before it was.
+	/// the motion between samples is inside) and by the pose margin.  Worked out by BasicAnimatedModel::compute_pose_bounds(), read from the file
+	/// or set with set_pose_bounds(), and what save_geometry() saves.  Throws std::logic_error before it was.
 	rove::aabb<3> const &pose_bounds() const;
 
 	/// The box that holds the mesh in the pose Model::set_cached_pose() set (model space), from the cache of the mesh's poses: worked out
@@ -65,13 +64,17 @@ public:
 
 	/// The poses of this mesh and of every copy of it (shallow_copy(), so every instance of a ModelCache's model): shared by them, made
 	/// when first asked or first copied.  A mesh that is not a copy of another has its own.  Throws std::runtime_error for vertices
-	/// weighted to a joint the skin does not have.  vertices() and load_geometry() drop it.
+	/// weighted to a joint the skin does not have.  New vertices drop it.
 	std::shared_ptr<AnimatedMeshCache> const &pose_cache() const;
 
-	/// Sets the box, for a model whose joints are posed by something other than its clips, which hold the box of the poses it makes
-	/// instead (BasicAnimatedModel::compute_pose_bounds() has no way to know them).  It is what culls the mesh in every pose its model is
-	/// posed in by hand, until it is set again: nothing is worked out of the vertices for it.  New vertices forget it.
-	void set_pose_bounds(rove::aabb<3> const &bounds) { pose_bounds_ = bounds; bounds_given_ = true; }
+	/// The box that holds the mesh in the poses made by hand (Model::posed_by_hand()), from a caller that knows it: it culls the mesh in
+	/// every such pose until it is set again, and nothing is worked out of the vertices for it.  pose_bounds(), the clips' box, stays as it
+	/// is.  New vertices forget it.
+	void set_hand_pose_bounds(rove::aabb<3> const &bounds);
+	/// The box that holds the mesh in every pose, its clips' and those made by hand: pose_bounds() and set_hand_pose_bounds() both, for a
+	/// model posed by something other than its clips.  BasicAnimatedModel::compute_pose_bounds() after it sets pose_bounds() alone.
+	/// New vertices forget it.
+	void set_pose_bounds(rove::aabb<3> const &bounds);
 
 	void save_geometry(SerializedMesh &serialized) const override;
 	void load_geometry(SerializedMesh const &serialized, bool pose_box_given) override;
@@ -100,12 +103,13 @@ private:
 
 	mutable std::vector<rove::matrix<4,4>> palette_;
 	mutable std::uint64_t palette_pose_ = 0;      // the pose palette_ is of; 0, no pose has that number: none yet
-	mutable rove::aabb<3> hand_bounds_;           // the box of the pose the model was posed in by hand (model space) ...
-	mutable std::uint64_t hand_bounds_pose_ = 0;  // ... that pose's number
+	mutable rove::aabb<3> worked_out_bounds_;     // the box of the pose the model was posed in by hand (model space), where none was given ...
+	mutable std::uint64_t worked_out_pose_ = 0;   // ... that pose's number; 0: none yet
 
-	/// Set by set_pose_bounds() and load_geometry(); empty until then, and after vertices().
-	std::optional<rove::aabb<3>> pose_bounds_;
-	bool bounds_given_ = false;                   // pose_bounds_ is set_pose_bounds()'s: it holds the poses made by hand too
+	std::optional<rove::aabb<3>> clip_bounds_;    // pose_bounds(): of the bind pose and the clips' poses
+	std::optional<rove::aabb<3>> hand_bounds_;    // the caller's, of the poses made by hand (set_hand_pose_bounds())
+
+	void vertices_changed() override;
 
 	mutable std::shared_ptr<AnimatedMeshCache> pose_cache_;
 
