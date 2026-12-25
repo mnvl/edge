@@ -4,6 +4,7 @@
 #include "vulkan_uploader.h"
 
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <stdexcept>
 #include <string>
@@ -16,9 +17,33 @@
 namespace edge
 {
 
-VulkanUploader::VulkanUploader(VkDevice device, VkPhysicalDevice physical_device, uint32_t arenas):
+namespace
+{
+
+constexpr VkDeviceSize MINIMUM_BLOCK_SIZE = VkDeviceSize(1) << 20;
+
+/// The capacity of a block made for @p size bytes: rounded up to a quarter of its power of two (a quarter more at most), so that uploads
+/// of about one size find each other's blocks.
+VkDeviceSize block_capacity(VkDeviceSize size)
+{
+	if (size <= MINIMUM_BLOCK_SIZE)
+	{
+		return MINIMUM_BLOCK_SIZE;
+	}
+	VkDeviceSize const step = std::bit_floor(size) / 4;
+	return (size + step - 1) / step * step;
+}
+
+/// How many times the capacity it would be made with a pooled block may have: one far larger is left to grow old, or a small upload
+/// every frame would keep a load's largest block for ever.
+constexpr VkDeviceSize POOLED_EXCESS = 2;
+
+}
+
+VulkanUploader::VulkanUploader(VkDevice device, VkPhysicalDevice physical_device, uint32_t arenas, Retention const &retention):
 	device_(device),
 	physical_device_(physical_device),
+	retention_(retention),
 	arenas_(arenas)
 {
 	if (arenas == 0)
@@ -35,6 +60,10 @@ VulkanUploader::~VulkanUploader()
 		{
 			destroy_block(block);
 		}
+	}
+	for (Block const &block : pool_)
+	{
+		destroy_block(block);
 	}
 	for (Retired const &retired : retired_)
 	{
@@ -58,6 +87,10 @@ VkDeviceSize VulkanUploader::size() const
 		{
 			total += block.capacity;
 		}
+	}
+	for (Block const &block : pool_)
+	{
+		total += block.capacity;
 	}
 	return total;
 }
@@ -167,25 +200,29 @@ void VulkanUploader::rewind_arena(uint32_t arena)
 	{
 		throw std::logic_error("staging arena " + std::to_string(arena) + " of " + std::to_string(arenas_.size()));
 	}
-	// (allocate() fills the smallest block with room, so a big one is not kept busy by small uploads)
-	std::vector<Block> blocks;
-	blocks.swap(arenas_[arena]);
-	for (Block &block : blocks)
+	++rewinds_;
+	for (Block &block : arenas_[arena])
 	{
-		block.idle = block.used > 0 ? 0 : std::min(block.idle + 1, RECENT_REWINDS + 1);
 		block.used = 0;
+		block.last_used = rewinds_;
+		pool_.push_back(block);
 	}
-	// of the unused, the last used are kept first, the largest of them before the others
-	std::stable_sort(blocks.begin(), blocks.end(), [](Block const &a, Block const &b) {
-		return a.idle != b.idle ? a.idle < b.idle : a.capacity > b.capacity;
-	});
+	arenas_[arena].clear();
+	trim_pool();
+}
+
+void VulkanUploader::trim_pool()
+{
+	std::stable_sort(pool_.begin(), pool_.end(), [](Block const &a, Block const &b) { return a.last_used > b.last_used; });
 	std::vector<Block> kept;
 	VkDeviceSize spare = 0;
-	for (Block const &block : blocks)
+	for (Block const &block : pool_)
 	{
-		if (block.idle > 0)
+		uint64_t const unused_for = rewinds_ - block.last_used;
+		// (one of the last frames used it, as the next will)
+		if (unused_for >= arenas_.size())
 		{
-			if (spare + block.capacity > (block.idle <= RECENT_REWINDS ? RECENT : SPARE))
+			if (unused_for > retention_.frames || spare + block.capacity > retention_.bytes)
 			{
 				destroy_block(block);
 				continue;
@@ -194,7 +231,28 @@ void VulkanUploader::rewind_arena(uint32_t arena)
 		}
 		kept.push_back(block);
 	}
-	arenas_[arena].swap(kept);
+	pool_.swap(kept);
+}
+
+bool VulkanUploader::take_pooled(VkDeviceSize size, Block &block)
+{
+	VkDeviceSize const most = block_capacity(size) * POOLED_EXCESS;
+	auto best = pool_.end();
+	for (auto it = pool_.begin(); it != pool_.end(); ++it)
+	{
+		if (it->capacity >= size && it->capacity <= most && (best == pool_.end() || it->capacity < best->capacity
+			|| (it->capacity == best->capacity && it->last_used > best->last_used)))
+		{
+			best = it;
+		}
+	}
+	if (best == pool_.end())
+	{
+		return false;
+	}
+	block = *best;
+	pool_.erase(best);
+	return true;
 }
 
 void VulkanUploader::destroy(Retired const &retired)
@@ -232,25 +290,24 @@ char *VulkanUploader::allocate(VkDeviceSize size, VkBuffer &out_buffer, VkDevice
 		return mapped;
 	}
 
-	VkDeviceSize const MINIMUM_BLOCK_SIZE = 1u << 20;
 	Block block;
-	block.capacity = aligned_size > MINIMUM_BLOCK_SIZE ? aligned_size : MINIMUM_BLOCK_SIZE;
-	block.used = 0;
-	block.idle = 0;
+	if (!take_pooled(aligned_size, block))
+	{
+		block.capacity = block_capacity(aligned_size);
+		block.last_used = rewinds_;
+		create_buffer(device_, physical_device_, block.capacity,
+			VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0,
+			block.buffer, block.memory);
 
-	create_buffer(device_, physical_device_, block.capacity,
-		VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0,
-		block.buffer, block.memory);
-
-	void *mapped = nullptr;
-	check_vk_result(vkMapMemory(device_, block.memory, 0, block.capacity, 0, &mapped),
-		"vkMapMemory(staging_arena)");
-	block.mapped = static_cast<char *>(mapped);
-
+		void *mapped = nullptr;
+		check_vk_result(vkMapMemory(device_, block.memory, 0, block.capacity, 0, &mapped),
+			"vkMapMemory(staging_arena)");
+		block.mapped = static_cast<char *>(mapped);
+		EDGE_LOG_DEBUG("Vulkan staging block of {} KB made for arena {} ({} KB held before it)", block.capacity >> 10, current_, this->size() >> 10);
+	}
 	block.used = aligned_size;
 	blocks.push_back(block);
-	EDGE_LOG_DEBUG("Vulkan staging block {} of arena {}: {} KB ({} KB in all)", blocks.size(), current_, block.capacity >> 10, this->size() >> 10);
 
 	out_buffer = block.buffer;
 	out_offset = 0;

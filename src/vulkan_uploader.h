@@ -18,25 +18,29 @@ namespace edge
 /// overwrite bytes belonging to a copy that is recorded but not yet executed, and earlier draws in the frame would
 /// silently render the newer geometry.  There is an arena for each frame the renderer keeps in flight: the host stages
 /// into the one of the frame it builds (use_arena) while the GPU copies from the others.  An arena is rewound by
-/// rewind_arena(), once its frame is drawn; its blocks are never freed early, since a copy recorded in that frame still
-/// points into one.  Making and freeing a block takes the driver up to milliseconds, so rewinding keeps, of the blocks nothing used
-/// since the arena was last rewound, up to RECENT bytes of those used within RECENT_REWINDS rewinds (frames that upload more
-/// and less by turns settle on what the most of them takes) and SPARE bytes of any (an upload now and then finds room).  The
-/// rest goes back: what a load staged over RECENT a frame after it was copied, the rest of it when that long has gone by.
+/// rewind_arena(), once its frame is drawn; its blocks are never given up early, since a copy recorded in that frame still
+/// points into one.
+///
+/// Making and freeing a block takes the driver up to milliseconds, so a rewound arena's blocks go to a pool that every arena takes
+/// from before it makes one: frames that upload more and less by turns, or a lot now and then, settle on the blocks the most of them
+/// takes, held once and not once for each frame in flight.  A block goes back to the driver when no frame has needed it for
+/// Retention::frames frames, and sooner when those kept for later are more than Retention::bytes, the longest unused first (what a load
+/// staged).  What every frame uses is never given back, however much it is.
 ///
 /// Where a copy is recorded depends on the renderer's state, which the renderer knows and this class does not: in the
 /// frame's command buffer with the two barriers (record_upload), or deferred (defer) while the renderer is idle and
 /// flushed into the next frame's command buffer.  Inside a render pass, where copies are illegal, the renderer refuses one.
 class VulkanUploader {
 public:
-	/// The most an arena keeps of blocks nothing used, the largest that fit in it.
-	static constexpr VkDeviceSize SPARE = VkDeviceSize(4) << 20;
-	/// The most it keeps while some of them were used within RECENT_REWINDS rewinds.
-	static constexpr VkDeviceSize RECENT = VkDeviceSize(32) << 20;
-	static constexpr uint32_t RECENT_REWINDS = 60;
+	/// How long, and how much, staging space is kept that no frame uses.
+	struct Retention
+	{
+		uint32_t frames;         // a block goes back when as many frames as this went by without it
+		VkDeviceSize bytes;      // the most kept, of all blocks the last frames (one for each arena) did without
+	};
 
 	/// arenas: one for each frame in flight (at least one).
-	VulkanUploader(VkDevice device, VkPhysicalDevice physical_device, uint32_t arenas = 1);
+	VulkanUploader(VkDevice device, VkPhysicalDevice physical_device, uint32_t arenas, Retention const &retention);
 	/// The GPU must be idle.  Pending uploads are dropped.
 	~VulkanUploader();
 	VulkanUploader(VulkanUploader const &) = delete;
@@ -72,7 +76,7 @@ public:
 	/// Destroys what was retired for frames up to `completed`, the last the GPU is known to have finished.
 	void collect(uint64_t completed);
 
-	/// Once the frame that staged into `arena` is drawn: its space can be used again.
+	/// Once the frame that staged into `arena` is drawn: its space can be used again, by any arena.
 	void rewind_arena(uint32_t arena);
 	/// Uploads deferred and not yet flushed into a frame.
 	bool has_pending() const { return !pending_.empty(); }
@@ -90,7 +94,7 @@ private:
 		char *mapped;
 		VkDeviceSize capacity;
 		VkDeviceSize used;
-		uint32_t idle;      // rewinds since it was used, counted to RECENT_REWINDS + 1
+		uint64_t last_used;      // rewinds_ when the frame that used it last was drawn
 	};
 	struct Pending
 	{
@@ -104,8 +108,14 @@ private:
 		uint64_t frame;
 	};
 
-	/// In the smallest block with room, or a new one: host-visible and coherent, as the host only ever writes it.
+	/// In the smallest block of the current arena with room, else in one of the pool or a new one: host-visible and coherent, as the host
+	/// only ever writes it.
 	char *allocate(VkDeviceSize size, VkBuffer &out_buffer, VkDeviceSize &out_offset);
+	/// Out of the pool: the smallest block that holds @p size without being much larger, of those the last used (so that the others grow
+	/// old); false for none.
+	bool take_pooled(VkDeviceSize size, Block &block);
+	/// Gives the driver back what the retention does not keep of the pool.
+	void trim_pool();
 	void destroy_block(Block const &block);
 	void destroy(Retired const &retired);
 	static void record_pre_upload_barrier(VkCommandBuffer command_buffer);
@@ -113,7 +123,10 @@ private:
 
 	VkDevice device_;
 	VkPhysicalDevice physical_device_;
+	Retention retention_;
 	std::vector<std::vector<Block>> arenas_;
+	std::vector<Block> pool_;          // blocks no frame is using, for any arena
+	uint64_t rewinds_ = 0;             // arenas rewound: frames drawn
 	uint32_t current_ = 0;
 	std::vector<Pending> pending_;
 	std::vector<Retired> retired_;

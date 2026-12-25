@@ -3,6 +3,7 @@
 
 #include "vulkan_memory.h"
 
+#include <algorithm>
 #include <cstring>
 #include <stdexcept>
 
@@ -42,6 +43,26 @@ uint32_t find_memory_type(VkPhysicalDevice physical_device, uint32_t type_filter
 	}
 
 	throw std::runtime_error("failed to find suitable Vulkan memory type");
+}
+
+VkDeviceSize host_heap_size(VkPhysicalDevice physical_device)
+{
+	VkPhysicalDeviceMemoryProperties properties;
+	vkGetPhysicalDeviceMemoryProperties(physical_device, &properties);
+	VkMemoryPropertyFlags const wanted = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+	VkDeviceSize largest = 0;
+	for (uint32_t i = 0; i < properties.memoryTypeCount; ++i)
+	{
+		if ((properties.memoryTypes[i].propertyFlags & wanted) == wanted)
+		{
+			largest = std::max(largest, properties.memoryHeaps[properties.memoryTypes[i].heapIndex].size);
+		}
+	}
+	if (largest == 0)
+	{
+		throw std::runtime_error("the Vulkan device has no memory the host can write to");      // (the specification promises some)
+	}
+	return largest;
 }
 
 VkMemoryPropertyFlags create_buffer(VkDevice device, VkPhysicalDevice physical_device, VkDeviceSize size,
