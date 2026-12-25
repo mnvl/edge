@@ -57,6 +57,10 @@ public:
 	bool surface_lost() const { return lost_; }
 	/// Waits for the last copy present() made, if any is still running.
 	void wait();
+	/// Milliseconds the host has waited for the copies here (the GPU's work), and for the window's images to copy into (the display's:
+	/// with vsync, its refresh).
+	double gpu_wait_ms() const { return gpu_wait_ms_; }
+	double display_wait_ms() const { return display_wait_ms_; }
 
 private:
 	struct SwapchainSupport
@@ -91,6 +95,7 @@ private:
 	std::vector<VkSemaphore> blitted_;      // one per image: signalled by the copy, waited for by the presentation
 	VkSemaphore acquired_ = VK_NULL_HANDLE;
 	VkFence done_ = VK_NULL_HANDLE;
+	double gpu_wait_ms_ = 0, display_wait_ms_ = 0;
 	VkCommandBuffer copying_ = VK_NULL_HANDLE;     // the last copy, done_ not waited for yet
 	bool vsync_ = true;
 	bool suboptimal_matters() const;        // VK_SUBOPTIMAL_KHR was answered: whether the surface asks for another geometry than the swapchain has
