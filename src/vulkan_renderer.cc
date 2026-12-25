@@ -199,7 +199,12 @@ VulkanRenderer::~VulkanRenderer()
 
 double VulkanRenderer::gpu_wait_ms() const
 {
-	return frames_->gpu_wait_ms();
+	return frames_->gpu_wait_ms() + presenter_->gpu_wait_ms();
+}
+
+double VulkanRenderer::display_wait_ms() const
+{
+	return presenter_->display_wait_ms();
 }
 
 VkPipelineLayout VulkanRenderer::pipeline_layout() const

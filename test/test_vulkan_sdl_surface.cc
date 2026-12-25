@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -245,6 +246,35 @@ BOOST_AUTO_TEST_CASE(showing_a_frame_does_not_wait_for_the_gpu_to_draw_it)
 	BOOST_CHECK_EQUAL(renderer->gpu_wait_ms(), before);
 	for (Bgra const &p : pixels_of(presenter.picture()))      // (read back, it is the frame submitted just before)
 		BOOST_REQUIRE(near(p, {0, 0, 255, 255}));
+}
+
+BOOST_AUTO_TEST_CASE(the_waits_counted_for_the_gpu_and_the_display_are_within_the_time_presenting_took)
+{
+	// (how long each is hangs on the driver: lavapipe, which the offscreen window has, draws the copy within the presentation itself)
+	std::shared_ptr<VulkanRenderer> const renderer = attached(false, 3);
+	FramePresenter presenter(renderer);
+	std::shared_ptr<RenderTarget> const target = renderer->create_render_target(1024, 1024, PixelFormat::A8R8G8B8);
+	BOOST_CHECK_EQUAL(renderer->display_wait_ms(), 0.0);
+	renderer->begin_frame();
+	renderer->begin_pass(target);
+	renderer->end_pass();
+	renderer->submit_frame();
+	double gpu = renderer->gpu_wait_ms(), display = renderer->display_wait_ms();
+	for (int i = 0; i < 20; ++i)
+	{
+		auto const started = std::chrono::steady_clock::now();
+		BOOST_REQUIRE(presenter.present(target->color_texture(), 64, 48));
+		double const took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+		double const gpu_now = renderer->gpu_wait_ms(), display_now = renderer->display_wait_ms();
+		BOOST_CHECK_GE(gpu_now, gpu);
+		BOOST_CHECK_GT(display_now, display);         // (every present takes an image of the window's)
+		BOOST_CHECK_LE(gpu_now - gpu + display_now - display, took);         // (nothing counted twice)
+		if (i > 0)
+			BOOST_CHECK_GT(gpu_now, gpu);         // (and asks after the last one's copy)
+		gpu = gpu_now, display = display_now;
+	}
+	renderer->wait_frames();
+	BOOST_CHECK_EQUAL(renderer->display_wait_ms(), display);
 }
 
 BOOST_AUTO_TEST_CASE(what_goes_wrong_drawing_over_the_frame_is_the_caller_s_and_the_renderer_is_left_out_of_a_frame)

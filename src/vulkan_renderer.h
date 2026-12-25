@@ -115,8 +115,11 @@ public:
 	/// As wait_frames(), inside a frame too (the open one is not waited for): for a resource about to be destroyed.
 	void wait_submitted();
 	uint64_t frame_serial() const override { return frame_serial_; }
-	/// Milliseconds the host has spent waiting for frames the GPU had not drawn yet, since the renderer was made.
+	/// Milliseconds the host has spent waiting for the GPU since the renderer was made: for frames it had not drawn yet, and for a
+	/// present's copy.
 	double gpu_wait_ms() const;
+	/// Milliseconds it has spent waiting for an image of the window's to copy a frame into: with vsync, for the display's refresh.
+	double display_wait_ms() const;
 
 	std::shared_ptr<VertexBuffer> create_vertex_buffer(VertexTraits const *vertex_traits, size_t size,
 		BufferUsage usage = BufferUsage::STATIC) override;

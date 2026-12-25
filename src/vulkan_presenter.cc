@@ -186,7 +186,9 @@ void VulkanPresenter::wait()
 	{
 		return;
 	}
+	auto const started = std::chrono::steady_clock::now();
 	check_vk_result(vkWaitForFences(device_, 1, &done_, VK_TRUE, UINT64_MAX), "vkWaitForFences(present)");
+	gpu_wait_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
 	check_vk_result(vkResetFences(device_, 1, &done_), "vkResetFences(present)");
 	vkFreeCommandBuffers(device_, command_pool_, 1, &copying_);
 	copying_ = VK_NULL_HANDLE;
@@ -475,14 +477,19 @@ bool VulkanPresenter::present(Texture &frame, int width, int height)
 	}
 
 	uint32_t index = 0;
-	PresentAnswer answer = present_answer(vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &index),
-		"vkAcquireNextImageKHR");
+	auto const acquire = [&]
+	{
+		auto const started = std::chrono::steady_clock::now();
+		VkResult const acquired = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &index);
+		display_wait_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+		return present_answer(acquired, "vkAcquireNextImageKHR");
+	};
+	PresentAnswer answer = acquire();
 	if (answer == PresentAnswer::OutOfDate)
 	{
 		if (!made("acquiring an image answered VK_ERROR_OUT_OF_DATE_KHR"))
 			return false;
-		answer = present_answer(vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &index),
-			"vkAcquireNextImageKHR");
+		answer = acquire();
 		if (answer == PresentAnswer::OutOfDate)          // (out of date again, on a swapchain just made)
 			check_vk_result(VK_ERROR_OUT_OF_DATE_KHR, "vkAcquireNextImageKHR");
 	}

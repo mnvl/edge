@@ -24,6 +24,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `VulkanRenderer::display_wait_ms()`: the time spent waiting for the window to give an image to draw into, all in all. `gpu_wait_ms()` counts the
+  wait for the last copy into the window too, which nothing told of.
 - Rectangles of a texture uploaded: `Texture::write(rects)` maps the CPU copy as `write()` does and sends only those rectangles of
   level 0, when the mapping ends or by `batch_upload_textures()` and `stream_textures()` after `Mapping::release()`; the GPU keeps
   what it has elsewhere. Rectangles written and not sent add up; a whole `write()` among them, or a texture's first send, sends the
