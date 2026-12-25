@@ -63,6 +63,11 @@ uploads come seldomer or larger, or whose memory is short, says otherwise in the
 | `EDGE_VK_STAGING_KEEP_FRAMES` | How many frames a block nobody needs is kept; 0: it goes back as soon as the frames in flight have gone by |
 | `EDGE_VK_STAGING_KEEP_MB` | The most kept so, in MiB; 0: none.  What every frame uses is kept whatever this says |
 
+Buffers and images lie in blocks of the device's memory of up to 32 MB (`VulkanMemory`, by the Vulkan Memory Allocator), not each in
+memory of its own, which costs a driver milliseconds each once its device memory is nearly full.  What is larger than half a block has
+its own, and so has what the driver asks it for.  When the device's memory is full the host's is taken (a warning says so, once);
+`memory_usage()` says how much is held and how much of it is used.
+
 A renderer draws offscreen into render targets.  To show frames in a window it takes over a surface (`attach_surface(surface,
 vsync)`, from `instance()`, or `attach_sdl_window()` in `edge_sdl`) and `present(texture, width, height)` copies a frame to it,
 waiting for a copy before it only when as many as the frames in flight are still to be made;

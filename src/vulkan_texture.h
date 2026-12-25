@@ -78,7 +78,7 @@ public:
 	void record_download(VkCommandBuffer command_buffer, std::vector<TextureRect> const &rects = {});
 	void finish_download(std::vector<TextureRect> const &rects = {});
 
-	VkImage image() const { return image_; }
+	VkImage image() const { return image_.image; }
 	VkImageView image_view() const { return image_view_; }
 	VkFormat vk_format() const { return vk_format_; }
 	/// The device the image is on: its renderer's.
@@ -90,7 +90,7 @@ public:
 
 	/// Property flags of the host-visible buffer download() reads back through.
 	/// Cached memory is what keeps readback off a ~80 MB/s uncached path.
-	VkMemoryPropertyFlags staging_memory_properties() const { return staging_memory_properties_; }
+	VkMemoryPropertyFlags staging_memory_properties() const { return staging_.properties; }
 
 protected:
 	const void *do_lock() const override;
@@ -102,13 +102,9 @@ private:
 	// Keeps the device alive for as long as this texture holds images and
 	// allocations made from it, whichever is released last.
 	std::shared_ptr<VulkanDeviceContext> context_;
-	VkImage image_;
-	VkDeviceMemory image_memory_;
+	VulkanImage image_;
 	VkImageView image_view_;
-	VkBuffer staging_buffer_;
-	VkDeviceMemory staging_memory_;
-	VkMemoryPropertyFlags staging_memory_properties_;
-	void *staging_mapped_;
+	VulkanBuffer staging_;
 	bool staged_ = false;        // record_download() copied into the staging buffer, for finish_download() to take
 	std::vector<char> clone_;
 	VkFormat vk_format_;

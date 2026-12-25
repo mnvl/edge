@@ -91,6 +91,7 @@ SET(EDGE_TEST_SOURCES
   test_vulkan_gpu_timer.cc
   test_vulkan_instance.cc
   test_vulkan_pipeline_cache.cc
+  test_vulkan_memory.cc
   test_vulkan_ownership.cc
   test_vulkan_present.cc
   test_vulkan_render_pass_cache.cc
@@ -118,6 +119,7 @@ IF(NOT EDGE_USE_VULKAN)
     test_shader_includes.cc
     test_vulkan_renderer.cc
     test_vulkan_present.cc
+    test_vulkan_memory.cc
     test_vulkan_ownership.cc
     test_threads.cc
     test_vulkan_gpu_timer.cc

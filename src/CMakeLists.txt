@@ -193,6 +193,8 @@ SET(EDGE_VULKAN_SOURCES
   vulkan_index_buffer.h
   vulkan_memory.cc
   vulkan_memory.h
+  vulkan_memory_impl.cc
+  vulkan_memory_vma.h
   vulkan_pipeline_builder.cc
   vulkan_pipeline_builder.h
   vulkan_presenter.cc
@@ -449,7 +451,7 @@ TARGET_COMPILE_DEFINITIONS(edge PUBLIC
 TARGET_LINK_LIBRARIES(edge PUBLIC rove::rove)
 # (not generator expressions: the package names these targets as it exports them, edge::gles_api)
 IF(EDGE_USE_VULKAN)
-  TARGET_LINK_LIBRARIES(edge PUBLIC Vulkan::Vulkan)
+  TARGET_LINK_LIBRARIES(edge PUBLIC Vulkan::Vulkan PRIVATE $<BUILD_INTERFACE:edge_vma>)
 ENDIF()
 IF(EDGE_USE_GLES)
   TARGET_LINK_LIBRARIES(edge PUBLIC edge_gles_api)

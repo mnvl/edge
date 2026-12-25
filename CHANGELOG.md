@@ -28,6 +28,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   instances ran out of blocks (`EDGE_VK_INSTANCE_BLOCKS`) and threw. The buffer is as large as it was.
 - A `.edge` file, an image and a font are read in large pieces, not a byte at a time: on a Steam Deck a quarter to nearly a half of the time a level's models took to load. A folder given for a model or an image is
   refused as one that cannot be read, by its name, not as a damaged one.
+- Vulkan: buffers and images share blocks of the device's memory, 32 MB at most (`VulkanMemory`, by the Vulkan Memory Allocator, a new private dependency: fetched, Conan's or
+  vcpkg's), where each had an allocation of its own: a driver whose device memory is nearly full takes milliseconds for each. When the device's own memory is full the host's is
+  taken, with a warning; when there is none left the error names what was asked for, its size and what is held. `VulkanRenderer::memory_usage()` says how much is held and used.
 
 ### Fixed
 

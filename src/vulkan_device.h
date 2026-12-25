@@ -40,10 +40,11 @@ struct VulkanLogicalDevice
 	uint32_t graphics_queue_family = 0;
 	bool swapchain = false;        // VK_KHR_swapchain: present() can show frames
 	bool anisotropy = false;       // samplerAnisotropy
+	bool dedicated = false;        // VK_KHR_dedicated_allocation: the driver says which images want memory of their own
 };
 
 /// The device of @p physical_device: its graphics queue; VK_KHR_maintenance1 (edge's upright viewport; std::runtime_error without),
-/// VK_KHR_swapchain where @p surface_extension and the device has it, portability subset where there; BC and ASTC sampling and
+/// VK_KHR_swapchain where @p surface_extension and the device has it, portability subset and dedicated allocation where there; BC and ASTC sampling and
 /// anisotropy where the device has them.  Logs what it has and what it lacks.
 VulkanLogicalDevice create_vulkan_device(VkPhysicalDevice physical_device, bool surface_extension);
 

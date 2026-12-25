@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include "renderer.h"
+#include "vulkan_memory.h"
 
 namespace edge
 {
@@ -161,11 +162,11 @@ public:
 	/// Drop any deferred upload targeting `destination`; call before destroying
 	/// a buffer so no pending copy references a dead handle.
 	void cancel_buffer_uploads(VkBuffer destination);
-	/// Destroy a buffer and its memory, waiting until the current frame has
-	/// been submitted and completed if one is open.  An upload recorded into
-	/// the frame's command buffer still names the handle, so releasing it
-	/// straight away would leave the submit reading freed objects.
-	void destroy_buffer(VkBuffer buffer, VkDeviceMemory memory);
+	/// Destroys @p buffer and leaves it null: at once where every frame is drawn, else once the frames that may name it (the open one,
+	/// those the GPU has not drawn) are, for an upload recorded into a frame's command buffer still names the handle.
+	void destroy_buffer(VulkanBuffer &buffer);
+	/// What the device's memory holds of this renderer's buffers and images, and how much of it is in use.
+	VulkanMemory::Usage memory_usage() const;
 	/// The bytes of staging space the uploads hold: what the frames in flight and the one to come use, and what is kept for later ones
 	/// (VulkanUploader::Retention: $EDGE_VK_STAGING_KEEP_FRAMES, $EDGE_VK_STAGING_KEEP_MB).
 	VkDeviceSize staging_arena_size() const;
