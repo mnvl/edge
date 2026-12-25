@@ -4,6 +4,7 @@
 #pragma once
 
 #include <vulkan/vulkan.h>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -12,7 +13,6 @@
 #include <memory>
 #include <string>
 #include "renderer.h"
-#include "vulkan_memory.h"
 
 namespace edge
 {
@@ -30,6 +30,7 @@ class VulkanPresenter;
 class VulkanRenderPassCache;
 class VulkanTexture;
 class VulkanUploader;
+struct VulkanBuffer;
 
 // Always-offscreen Vulkan renderer. No window or display surface is created,
 // enabling multiple independent Renderer instances per process: each has its own device, made from the process's one Vulkan
@@ -165,8 +166,15 @@ public:
 	/// Destroys @p buffer and leaves it null: at once where every frame is drawn, else once the frames that may name it (the open one,
 	/// those the GPU has not drawn) are, for an upload recorded into a frame's command buffer still names the handle.
 	void destroy_buffer(VulkanBuffer &buffer);
-	/// What the device's memory holds of this renderer's buffers and images, and how much of it is in use.
-	VulkanMemory::Usage memory_usage() const;
+	/// How much memory the driver has given this renderer for its buffers and images, and how much of it is in use.
+	struct MemoryUsage
+	{
+		VkDeviceSize held = 0;            // bytes of the driver's allocations
+		VkDeviceSize used = 0;            // bytes of buffers and images in them
+		std::size_t blocks = 0;           // allocations of the driver's
+		std::size_t allocations = 0;      // buffers and images
+	};
+	MemoryUsage memory_usage() const;
 	/// The bytes of staging space the uploads hold: what the frames in flight and the one to come use, and what is kept for later ones
 	/// (VulkanUploader::Retention: $EDGE_VK_STAGING_KEEP_FRAMES, $EDGE_VK_STAGING_KEEP_MB).
 	VkDeviceSize staging_arena_size() const;

@@ -487,9 +487,10 @@ void VulkanRenderer::destroy_buffer(VulkanBuffer &buffer)
 	buffer = VulkanBuffer();
 }
 
-VulkanMemory::Usage VulkanRenderer::memory_usage() const
+VulkanRenderer::MemoryUsage VulkanRenderer::memory_usage() const
 {
-	return device_context_->memory().usage();
+	VulkanMemory::Usage const usage = device_context_->memory().usage();
+	return {usage.held, usage.used, usage.blocks, usage.allocations};
 }
 
 VkCommandBuffer VulkanRenderer::begin_single_time_commands() const

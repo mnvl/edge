@@ -280,7 +280,7 @@ BOOST_FIXTURE_TEST_CASE(threads_make_and_give_back_at_once, Fixture)
 // The renderer's own: its buffers and textures share blocks, and let go of their share (once no frame can read it).
 BOOST_FIXTURE_TEST_CASE(a_renderers_textures_and_buffers_share_blocks, Fixture)
 {
-	VulkanMemory::Usage const before = renderer->memory_usage();
+	VulkanRenderer::MemoryUsage const before = renderer->memory_usage();
 	{
 		std::vector<std::shared_ptr<Texture>> textures;
 		std::vector<std::shared_ptr<VertexBuffer>> buffers;
@@ -289,7 +289,9 @@ BOOST_FIXTURE_TEST_CASE(a_renderers_textures_and_buffers_share_blocks, Fixture)
 			textures.push_back(renderer->create_texture(64, 64, PixelFormat::A8R8G8B8, TextureUsage()));
 			buffers.push_back(renderer->create_vertex_buffer(VertexTraits::of<VERTEX_PT>(), 5000));
 		}
-		VulkanMemory::Usage const full = renderer->memory_usage();
+		VulkanRenderer::MemoryUsage const full = renderer->memory_usage();
+		BOOST_CHECK_GE(full.used, before.used + 200u * 64 * 64 * 4);
+		BOOST_CHECK_GE(full.held, full.used);
 		BOOST_CHECK_GE(full.allocations, before.allocations + 400);
 		BOOST_CHECK_LE(full.blocks, before.blocks + 4);
 	}
