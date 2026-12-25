@@ -8,6 +8,7 @@ EDGE_SHOT_GUI ("1" when edge was built with edge_sdl, which has --gui; "0" when 
 """
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -26,8 +27,8 @@ FIGURE = DATA / "test_figure.glb"       # skinned, animations Dance, Idle, Walk 
 VERTEX_COLORS = DATA / "test_vertex_colors.glb"
 
 
-def shot(*args, check=True, timeout=120):
-    result = subprocess.run([SHOT, *map(str, args)], capture_output=True, text=True, timeout=timeout)
+def shot(*args, check=True, timeout=120, env=None):
+    result = subprocess.run([SHOT, *map(str, args)], capture_output=True, text=True, timeout=timeout, env=env)
     if check:
         assert result.returncode == 0, f"edge_shot {args}: {result.stderr}"
     return result
@@ -313,7 +314,12 @@ def test_each_renderer_the_build_has_draws_the_same_picture_and_one_it_has_not_i
 
 def test_a_window_opens_draws_some_frames_and_closes_where_edge_has_one():
     # (--frames N: draw N frames, then close, for this test and for a script)
-    result = shot("--gui", "--frames", "3", FIGURE, check=False, timeout=60)
+    # A window of SDL's offscreen driver, made and presented to as any other, so that nothing opens on the desktop of whoever runs the tests;
+    # Metal has a layer only in a real one.  SDL_VIDEO_DRIVER, set, picks another driver.
+    env = dict(os.environ)
+    if sys.platform != "darwin":
+        env.setdefault("SDL_VIDEO_DRIVER", "offscreen")
+    result = shot("--gui", "--frames", "3", FIGURE, check=False, timeout=60, env=env)
     if HAS_GUI:
         assert result.returncode == 0, result.stderr
     else:
