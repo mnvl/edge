@@ -123,7 +123,7 @@ public:
 		next_offset_ = region_offset();
 	}
 
-	uint32_t write(void const *data, size_t data_size, std::string const &overflow_message)
+	uint32_t write(void const *data, size_t data_size, char const *overflow_message)
 	{
 		if (mapped_ == nullptr || stride_ == 0 || region_size_ < stride_)
 		{
@@ -145,7 +145,7 @@ public:
 			VkDeviceSize const used_blocks = (offset - region_offset()) / stride_;
 			VkDeviceSize const total_blocks = region_size_ / stride_;
 			throw std::runtime_error(
-				overflow_message + " (" +
+				std::string(overflow_message) + " (" +
 				std::to_string(static_cast<unsigned long long>(used_blocks)) + "/" +
 				std::to_string(static_cast<unsigned long long>(total_blocks)) +
 				" blocks used this frame)");
@@ -159,7 +159,7 @@ public:
 
 	/// data_size bytes (at least one, at most a block) where the last write ended; std::runtime_error naming overflow_message when the
 	/// region's bytes cannot hold them.
-	uint32_t write_packed(void const *data, size_t data_size, std::string const &overflow_message)
+	uint32_t write_packed(void const *data, size_t data_size, char const *overflow_message)
 	{
 		if (mapped_ == nullptr || !packed_)
 		{
@@ -173,7 +173,7 @@ public:
 		VkDeviceSize const used = offset - region_offset();
 		if (used + data_size > capacity_)
 		{
-			throw std::runtime_error(overflow_message + " (" + std::to_string(static_cast<unsigned long long>(used)) + " of "
+			throw std::runtime_error(std::string(overflow_message) + " (" + std::to_string(static_cast<unsigned long long>(used)) + " of "
 				+ std::to_string(static_cast<unsigned long long>(capacity_)) + " bytes used this frame, "
 				+ std::to_string(data_size) + " more asked for)");
 		}

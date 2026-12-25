@@ -30,6 +30,7 @@ void Camera::set_perspective_projection(rove::scalar fov, rove::scalar aspect, r
 
 	if (!projection_matrix_.inverse(inverted_projection_matrix_))
 		throw std::runtime_error("can't invert projection matrix");
+	combine();
 }
 
 void Camera::set_orthographic_projection(rove::scalar width, rove::scalar height, rove::scalar z_near, rove::scalar z_far)
@@ -43,6 +44,7 @@ void Camera::set_orthographic_projection(rove::scalar width, rove::scalar height
 
 	if (!projection_matrix_.inverse(inverted_projection_matrix_))
 		throw std::runtime_error("can't invert projection matrix");
+	combine();
 }
 
 void Camera::set_view_matrix(rove::matrix<4,4> const &tf)
@@ -69,6 +71,13 @@ void Camera::set_view_matrix(rove::matrix<4,4> const &tf)
 	assert (rove::abs(cross_dir_.length_sq() - 1.0f) < UNIT_TOLERANCE);
 	assert (rove::abs(up_dir_.length_sq() - 1.0f) < UNIT_TOLERANCE);
 	assert (rove::abs(view_dir_.length_sq() - 1.0f) < UNIT_TOLERANCE);
+	combine();
+}
+
+void Camera::combine()
+{
+	view_projection_matrix_ = projection_matrix_ * view_matrix_;
+	frustum_.load(view_projection_matrix_);
 }
 
 void Camera::look_at(rove::vec<3> const &eye_pt, rove::vec<3> const &lookat_pt, rove::vec<3> const &up_dir)

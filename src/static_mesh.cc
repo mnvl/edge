@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "camera.h"
 #include "serialized_model.h"
 #include "uber_draw_call.h"
 #include "static_model.h"
@@ -150,10 +151,49 @@ void BasicStaticMesh<T>::submit(Scheduler &scheduler, Joint *joint_ptr, std::sha
 	rove::matrix<4,4> const transform = world_matrix * joint_ptr->matrix;
 	rove::obb<3> const bounds = conservative_bounds(Mesh::model()->joints(), *joint_ptr, world_matrix);
 
-	// one list of instances for the calls (shared, not copied for each)
-	SharedMatrices const shared_instances = instances ? std::make_shared<std::vector<rove::matrix<4,4>> const>(*instances) : nullptr;
-
 	triangles_list_type const &level = triangles_of_lod(lod);
+
+	// one list of instances for the calls (shared, not copied for each)
+	SharedMatrices shared_instances;
+	bool const asked = scheduler.drop_unseen() && !always_visible_ && camera;      // whether it is in view is asked here, once for all the calls
+	if (asked)
+	{
+		rove::frustum<> const &frustum = camera->frustum();
+		size_t dropped = instances ? 0 : !frustum.test_intersection(bounds), left = 1;
+		if (instances)
+		{
+			std::vector<rove::matrix<4,4>> seen;
+			seen.reserve(instances->size());
+			for (rove::matrix<4,4> const &instance : *instances)
+			{
+				rove::obb<3> placed = bounds;
+				placed.transform(instance);
+				if (frustum.test_intersection(placed))
+					seen.push_back(instance);
+			}
+			left = seen.size();
+			dropped = instances->size() - left;
+			shared_instances = std::make_shared<std::vector<rove::matrix<4,4>> const>(std::move(seen));
+		}
+		else
+		{
+			left -= dropped;
+		}
+		if (dropped)
+		{
+			uint64_t triangles_dropped = 0;
+			for (auto const &triangles : level)
+				triangles_dropped += triangles.triangles_count * dropped;
+			scheduler.count_dropped(left ? 0 : level.size(), triangles_dropped);
+		}
+		if (!left)
+			return;
+	}
+	else if (instances)
+	{
+		shared_instances = std::make_shared<std::vector<rove::matrix<4,4>> const>(*instances);
+	}
+
 	for (auto const &triangles : level)
 	{
 		std::shared_ptr<UberDrawCall> draw_call = Mesh::model()->renderer()->create_uber_draw_call();
@@ -170,7 +210,7 @@ void BasicStaticMesh<T>::submit(Scheduler &scheduler, Joint *joint_ptr, std::sha
 		if (instances)
 			draw_call->set_instances(shared_instances);
 		draw_call->set_camera(camera);
-		draw_call->set_always_visible(always_visible_);
+		draw_call->set_always_visible(always_visible_ || asked);
 		draw_call->commit();
 
 		scheduler.add(draw_call);

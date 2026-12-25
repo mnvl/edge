@@ -101,4 +101,32 @@ BOOST_AUTO_TEST_CASE(eye_lookat_up_2)
 	BOOST_REQUIRE ((rove::vec<3>(-1, 0, 0) - c.cross_dir()).length_sq() < TOLERANCE);
 }
 
+/// What the camera keeps of the two is of them as they stand, whichever was set last.
+BOOST_AUTO_TEST_CASE(the_view_projection_and_the_frustum_follow_the_view_and_the_projection)
+{
+	edge::Camera c;
+	auto const right = [&c] {
+		rove::matrix<4, 4> const want = c.projection_matrix() * c.view_matrix();
+		rove::frustum<> const planes(want);
+		bool same = rove::equal(c.view_projection_matrix(), want, 0.0f);
+		for (size_t i = 0; i < rove::frustum<>::planes_count; ++i)
+			same = same && c.frustum().planes[i].A == planes.planes[i].A && c.frustum().planes[i].B == planes.planes[i].B && c.frustum().planes[i].C == planes.planes[i].C
+				&& c.frustum().planes[i].D == planes.planes[i].D;
+		return same;
+	};
+	BOOST_CHECK(right());
+	c.look_at(rove::vec<3>(1, 2, 3), rove::vec<3>(4, 5, -6), rove::vec<3>(0, 1, 0));
+	BOOST_CHECK(right());
+	c.set_perspective_projection(0.7f, 1.3f, 0.2f, 90);
+	BOOST_CHECK(right());
+	c.set_orthographic_projection(10, 20, 0.5f, 70);
+	BOOST_CHECK(right());
+	c.set_view_matrix(moved_and_turned(rove::vec<3>(3, 1, 4), rove::vec<3>(0.1f, 0.5f, 0.9f)));
+	BOOST_CHECK(right());
+	c.set_cube_face(rove::vec<3>(9, 2, 6), 3, 0.1f, 50);
+	BOOST_CHECK(right());
+	edge::Camera const copy(c);
+	BOOST_CHECK(rove::equal(copy.view_projection_matrix(), c.view_projection_matrix(), 0.0f));
+}
+
 BOOST_AUTO_TEST_SUITE_END()

@@ -2,6 +2,7 @@
 // Copyright (c) 2004-2026 Manvel Avetisian
 
 #include <algorithm>
+#include <stdexcept>
 #include "camera.h"
 #include "draw_call.h"
 #include "material.h"
@@ -26,6 +27,10 @@ void Scheduler::add(std::shared_ptr<DrawCall> const &draw_call)
 
 void Scheduler::change_draw_calls_camera(std::shared_ptr<Camera> const &camera)
 {
+	if (drop_unseen_)
+	{
+		throw std::logic_error("Scheduler::change_draw_calls_camera: this scheduler drops what its first camera does not see (set_drop_unseen)");
+	}
 	for (auto &dc : draw_calls_)
 	{
 		dc->set_camera(camera);
@@ -45,7 +50,10 @@ void Scheduler::flush(DrawList &list, bool clear)
 
 void Scheduler::flush_into(DrawList *list, bool clear)
 {
-	visible_calls_count_ = invisible_calls_count_ = 0;
+	visible_calls_count_ = 0;
+	invisible_calls_count_ = dropped_calls_;
+	offered_calls_ += dropped_calls_;
+	offered_triangles_ += dropped_triangles_;
 
 	// By priority, and within one priority in the order the calls were
 	// added.  Never by anything address-like: the order two coplanar
@@ -91,13 +99,21 @@ void Scheduler::flush_into(DrawList *list, bool clear)
 
 	if (clear)
 	{
-		draw_calls_.clear();
+		this->clear();
 	}
+}
+
+void Scheduler::count_dropped(size_t calls, uint64_t triangles)
+{
+	dropped_calls_ += calls;
+	dropped_triangles_ += triangles;
 }
 
 void Scheduler::clear()
 {
 	draw_calls_.clear();
+	dropped_calls_ = 0;
+	dropped_triangles_ = 0;
 }
 
 }

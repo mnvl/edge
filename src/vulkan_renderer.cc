@@ -1090,20 +1090,6 @@ void VulkanRenderer::record_draw(VulkanDrawList &list, DrawCall const &call)
 	{
 		throw std::invalid_argument("a Vulkan draw of a vertex buffer of another renderer");
 	}
-	// (a buffer or an image of another device is that device's handle: on this one a wrong picture, or the driver crashes)
-	auto const check_texture = [&](std::shared_ptr<Texture> const &texture) {
-		if (!texture) return;
-		VulkanTexture const *const vulkan_texture = dynamic_cast<VulkanTexture const *>(texture.get());
-		if (!vulkan_texture || vulkan_texture->device() != device_)
-			throw std::invalid_argument("a Vulkan draw of texture '" + texture->filename() + "' of another renderer");
-	};
-	Material const &checked_material = *call.material();
-	for (size_t i = 0; i < checked_material.diffuse_textures_count(); ++i)
-		check_texture(checked_material.diffuse_texture(i));
-	check_texture(checked_material.texture_blending_weights_texture());
-	check_texture(checked_material.normal_map_texture());
-	check_texture(checked_material.metallic_roughness_texture());
-	check_texture(checked_material.emissive_texture());
 	VulkanIndexBuffer *const checked_index_buffer = call.index_buffer() ? dynamic_cast<VulkanIndexBuffer *>(call.index_buffer().get()) : nullptr;
 	if (call.index_buffer() && (!checked_index_buffer || checked_index_buffer->device() != device_))
 	{
@@ -1116,6 +1102,21 @@ void VulkanRenderer::record_draw(VulkanDrawList &list, DrawCall const &call)
 	VulkanDrawList::Bound &bound = list.bound[VulkanDrawList::BoundKey{call.material().get(), traits}];
 	if (bound.pipeline == VK_NULL_HANDLE || bound.revision != revision)
 	{
+		// (once for what the list remembers of the material: another texture is another revision)
+		// (a buffer or an image of another device is that device's handle: on this one a wrong picture, or the driver crashes)
+		auto const check_texture = [&](std::shared_ptr<Texture> const &texture) {
+			if (!texture) return;
+			VulkanTexture const *const vulkan_texture = dynamic_cast<VulkanTexture const *>(texture.get());
+			if (!vulkan_texture || vulkan_texture->device() != device_)
+				throw std::invalid_argument("a Vulkan draw of texture '" + texture->filename() + "' of another renderer");
+		};
+		Material const &checked_material = *call.material();
+		for (size_t i = 0; i < checked_material.diffuse_textures_count(); ++i)
+			check_texture(checked_material.diffuse_texture(i));
+		check_texture(checked_material.texture_blending_weights_texture());
+		check_texture(checked_material.normal_map_texture());
+		check_texture(checked_material.metallic_roughness_texture());
+		check_texture(checked_material.emissive_texture());
 		VkPipeline found_pipeline = VK_NULL_HANDLE;
 		VkDescriptorSet found_set = VK_NULL_HANDLE;
 		{
