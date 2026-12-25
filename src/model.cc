@@ -569,8 +569,9 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 	textures.reserve(serialized.textures.size());
 	for (SerializedTexture const &texture : serialized.textures)
 	{
-		textures.push_back(import_texture(texture, renderer_, keep_cpu_copy));
+		textures.push_back(import_texture(texture, renderer_, keep_cpu_copy, false));
 	}
+	renderer_->batch_upload_textures(textures);      // (one wait for the GPU, not one for each)
 
 	materials_.reserve(serialized.materials.size());
 	for (SerializedMaterial const &material : serialized.materials)

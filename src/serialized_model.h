@@ -217,8 +217,10 @@ private:
 
 SerializedTexture export_texture(Texture &texture);
 /// A texture on @p renderer_ptr as @p serialized describes it; its CPU copy is kept when @p keep_cpu_copy.  Throws
-/// std::runtime_error when the texels are not as many as the size, format and levels need.
-std::shared_ptr<Texture> import_texture(SerializedTexture const &serialized, std::shared_ptr<Renderer> const &renderer_ptr, bool keep_cpu_copy);
+/// std::runtime_error when the texels are not as many as the size, format and levels need.  Not @p send: written and not sent, for
+/// Renderer::batch_upload_textures() to send with others.
+std::shared_ptr<Texture> import_texture(SerializedTexture const &serialized, std::shared_ptr<Renderer> const &renderer_ptr, bool keep_cpu_copy,
+	bool send = true);
 SerializedMaterial export_material(Material const &material, TextureTable &textures);
 std::shared_ptr<Material> import_material(SerializedMaterial const &serialized, std::vector<std::shared_ptr<Texture>> const &textures, std::shared_ptr<Renderer> const &renderer_ptr);
 

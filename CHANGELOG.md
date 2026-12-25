@@ -31,6 +31,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 - Vulkan: buffers and images share blocks of the device's memory, 32 MB at most (`VulkanMemory`, by the Vulkan Memory Allocator, a new private dependency: fetched, Conan's or
   vcpkg's), where each had an allocation of its own: a driver whose device memory is nearly full takes milliseconds for each. When the device's own memory is full the host's is
   taken, with a warning; when there is none left the error names what was asked for, its size and what is held. `VulkanRenderer::memory_usage()` says how much is held and used.
+- A model's textures are sent to the GPU together (`batch_upload_textures`), with one wait for the model and not one for each texture.
 
 ### Fixed
 
