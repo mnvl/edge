@@ -9,6 +9,7 @@
 #include <rove/obb.h>
 #include "tolerance.h"
 #include "log.h"
+#include "camera.h"
 #include "uber_draw_call.h"
 #include "animated_model.h"
 #include "renderer.h"
@@ -404,13 +405,21 @@ template <skinned_vertex_layout V>
 void BasicAnimatedMesh<V>::draw(Scheduler &scheduler, Joint *joint_ptr, std::shared_ptr<Camera> const &camera,
 	rove::matrix<4,4> const &world_matrix, unsigned lod)
 {
-	// one palette for the calls (shared, not copied for each)
-	SharedMatrices const joint_matrix_array = std::make_shared<std::vector<rove::matrix<4,4>> const>(skin_matrices());
-
 	// Cull against the box that holds the mesh in every pose, not the bind pose: a walking foot swings well outside it.
 	rove::obb<3> const bounds = placed_pose_bounds(world_matrix);
 
 	typename Mesh::triangles_list_type const &level = this->triangles_of_lod(lod);
+	if (scheduler.drop_unseen() && !this->always_visible_ && camera && !camera->frustum().test_intersection(bounds))
+	{
+		uint64_t triangles_dropped = 0;
+		for (auto const &triangles : level)
+			triangles_dropped += triangles.triangles_count;
+		scheduler.count_dropped(level.size(), triangles_dropped);
+		return;
+	}
+	// one palette for the calls (shared, not copied for each)
+	SharedMatrices const joint_matrix_array = std::make_shared<std::vector<rove::matrix<4,4>> const>(skin_matrices());
+
 	for (auto const &triangles : level)
 	{
 		std::shared_ptr<UberDrawCall> draw_call = Mesh::model()->renderer()->create_uber_draw_call();

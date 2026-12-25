@@ -110,7 +110,8 @@ void DrawCall::commit()
 	if (!material_) throw std::logic_error("material not set");
 	if (!camera_) throw std::logic_error("camera not set");
 
-	rove::matrix<4,4> const view_projection = camera_->projection_matrix() * camera_->view_matrix();
+	rove::matrix<4,4> const &view_projection = camera_->view_projection_matrix();
+	rove::frustum<> const &frustum = camera_->frustum();
 	if (!instances_)
 	{
 		shader_world_view_projection_ = view_projection * world_matrix_;
@@ -122,7 +123,7 @@ void DrawCall::commit()
 		shader_world_.identity();
 	}
 
-	frustum_.load(view_projection);
+	visible_ = always_visible_ || instances_ || frustum.test_intersection(bounds_);
 	visible_instances_.clear();
 	rove::vec<3> centres(0, 0, 0);
 	for (size_t i = 0; instances_ && i < instances_->size(); ++i)
@@ -130,7 +131,7 @@ void DrawCall::commit()
 		rove::matrix<4,4> const &instance = (*instances_)[i];
 		rove::obb<3> bounds = bounds_;
 		bounds.transform(instance);
-		if (always_visible_ || frustum_.test_intersection(bounds))
+		if (always_visible_ || frustum.test_intersection(bounds))
 		{
 			visible_instances_.push_back(instance * world_matrix_);
 			centres += bounds.centre();
@@ -148,7 +149,7 @@ bool DrawCall::is_visible() const
 	{
 		return !visible_instances_.empty();
 	}
-	return always_visible_ || frustum_.test_intersection(bounds_);
+	return visible_;
 }
 
 size_t DrawCall::instance_count() const

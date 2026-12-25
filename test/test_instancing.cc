@@ -527,4 +527,84 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(skinned_draws_of_one_frame_keep_their_own_joint_ma
 	BOOST_CHECK_EQUAL(wrong, 0);
 }
 
+/// A scheduler that drops what its camera does not see draws what one that does not draws, in the same order, and counts the same: a model still and animated,
+/// alone and as instances, in view, out of it and across its edge.
+BOOST_AUTO_TEST_CASE(a_scheduler_that_drops_what_is_unseen_draws_and_counts_what_another_does)
+{
+	int dropped = 0, drawn_some = 0;
+	for (std::string const file : {"test_gltf_loder_materials.glb", "test_gltf_loder_animation.glb"})
+	for (int k = 0; k < 60; ++k)
+	{
+		auto renderer = std::make_shared<CapturingRenderer>();
+		std::shared_ptr<Model> model;
+		if (file == "test_gltf_loder_materials.glb")
+			model = std::make_shared<StaticModelPTBNT>(renderer);
+		else
+			model = std::make_shared<AnimatedModelPTBNJWT>(renderer);
+		model->load_from_gltf(std::string(EDGE_ROOT "/test/data/") + file);
+		auto camera = std::make_shared<Camera>();
+		camera->set_perspective_projection(0.8f, 1.5f, 0.1f, 40);
+		camera->look_at(rove::vec<3>(0, 1, -6), rove::vec<3>(0, 0, 0), rove::vec<3>(0, 1, 0));
+		std::vector<rove::matrix<4, 4>> places;
+		for (int n = 0; n < 1 + k % 5; ++n)
+			places.push_back(moved(float((k * 7 + n * 13) % 40) - 20, float((k * 3 + n * 5) % 9) - 4, float((k + n * 11) % 50) - 10));
+		std::vector<Drawn> draws[2];
+		std::vector<std::vector<rove::matrix<4, 4>>> instances[2];
+		std::vector<uint64_t> counts[2];
+		for (bool drop : {false, true})
+		{
+			auto scheduler = std::make_shared<Scheduler>(renderer);
+			BOOST_CHECK(!scheduler->drop_unseen());
+			scheduler->set_drop_unseen(drop);
+			renderer->draws.clear(), renderer->instances.clear();
+			for (int flush = 0; flush < 2; ++flush)          // (what was dropped before the first is not counted in the second)
+			{
+				if (k % 2 == flush)
+					model->draw(*scheduler, camera, places.front(), 0u);
+				else
+					model->draw_instances(*scheduler, camera, places, 0u);
+				flush_in_a_pass(scheduler);
+				for (uint64_t const c : {uint64_t(scheduler->visible_calls_count()), uint64_t(scheduler->invisible_calls_count()), scheduler->executed_calls_count(),
+					scheduler->executed_triangles_count(), scheduler->offered_calls_count(), scheduler->offered_triangles_count()})
+					counts[drop].push_back(c);
+			}
+			draws[drop] = renderer->draws, instances[drop] = renderer->instances;
+		}
+		BOOST_CHECK_EQUAL_COLLECTIONS(counts[0].begin(), counts[0].end(), counts[1].begin(), counts[1].end());
+		BOOST_REQUIRE_EQUAL(draws[0].size(), draws[1].size());
+		for (size_t i = 0; i < draws[0].size(); ++i)
+		{
+			BOOST_CHECK(rove::equal(draws[0][i].world_view_projection, draws[1][i].world_view_projection, 0.0f) && rove::equal(draws[0][i].world, draws[1][i].world, 0.0f));
+			BOOST_REQUIRE_EQUAL(instances[0][i].size(), instances[1][i].size());
+			for (size_t n = 0; n < instances[0][i].size(); ++n)
+				BOOST_CHECK(rove::equal(instances[0][i][n], instances[1][i][n], 0.0f));
+		}
+		dropped += counts[1][1] > 0, drawn_some += !draws[1].empty();
+	}
+	BOOST_TEST(dropped > 20);
+	BOOST_TEST(drawn_some > 20);
+}
+
+BOOST_AUTO_TEST_CASE(a_scheduler_that_drops_refuses_another_camera_and_keeps_what_is_always_visible)
+{
+	auto renderer = std::make_shared<CapturingRenderer>();
+	auto model = std::make_shared<StaticModelPTBNT>(renderer);
+	model->load_from_gltf(EDGE_ROOT "/test/data/test_gltf_loder_materials.glb");
+	auto camera = std::make_shared<Camera>();
+	auto scheduler = std::make_shared<Scheduler>(renderer);
+	scheduler->set_drop_unseen(true);
+	model->set_always_visible(true);
+	model->draw(*scheduler, camera, moved(0, 0, -500), 0u);
+	BOOST_CHECK_THROW(scheduler->change_draw_calls_camera(camera), std::logic_error);
+	flush_in_a_pass(scheduler);
+	size_t const all = renderer->draws.size();
+	BOOST_CHECK_GT(all, 0u);
+	model->set_always_visible(false);
+	model->draw(*scheduler, camera, moved(0, 0, -500), 0u);
+	scheduler->clear();                   // (what was dropped goes with it)
+	flush_in_a_pass(scheduler);
+	BOOST_CHECK_EQUAL(scheduler->invisible_calls_count(), 0u);
+	BOOST_CHECK_EQUAL(scheduler->offered_calls_count(), all);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

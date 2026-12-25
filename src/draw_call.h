@@ -72,6 +72,7 @@ public:
 	/// The skin's joint matrices, read as the call is drawn (those set after commit() too); none (nullptr): not skinned.
 	virtual std::vector<rove::matrix<4,4>> const *joint_matrices() const { return nullptr; }
 
+	/// Whether commit() found any of it in view.
 	bool is_visible() const;
 	/// The instances commit() found in view (all of them for a call that is always visible); 1 for a call that is not instanced.
 	size_t instance_count() const;
@@ -100,7 +101,7 @@ protected:
 	rove::matrix<4,4> world_matrix_;
 	std::shared_ptr<Camera> camera_;
 	rove::matrix<4,4> shader_world_view_projection_, shader_world_;      // commit()
-	rove::frustum<> frustum_;
+	bool visible_ = true;                                  // commit(): a call that is not instanced, whether it is in view
 	bool committed_ = false;
 	SharedMatrices instances_;                             // set_instances(); none: not instanced (shared, never copied again)
 	std::vector<rove::matrix<4,4>> visible_instances_;    // commit(): each in view, as its world

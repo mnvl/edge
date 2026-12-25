@@ -45,6 +45,14 @@ public:
 	void set_sort_blended(bool sort) { sort_blended_ = sort; }
 	bool sort_blended() const { return sort_blended_; }
 
+	/// With @p drop, a mesh drawn into this scheduler makes no draw call for what its camera does not see now (an instance too): it is only
+	/// counted, as the calls a flush culls are.  For a scheduler whose calls are flushed with the camera they were made for;
+	/// change_draw_calls_camera() is std::logic_error, it cannot bring back what was dropped.  Off by default.
+	void set_drop_unseen(bool drop) { drop_unseen_ = drop; }
+	bool drop_unseen() const { return drop_unseen_; }
+	/// What a mesh dropped: @p calls calls out of view and @p triangles triangles (each instance's), for the counts of the next flush.
+	void count_dropped(size_t calls, uint64_t triangles);
+
 	/// Remove all queued draw calls without executing them.
 	void clear();
 
@@ -72,6 +80,9 @@ private:
 	/// flush(): sorted, culled, each visible call drawn into @p list, or into the renderer's (DrawCall::execute()) for none.
 	void flush_into(DrawList *list, bool clear);
 	bool sort_blended_ = false;
+	bool drop_unseen_ = false;
+	size_t dropped_calls_ = 0;                  // since the queue was last cleared
+	uint64_t dropped_triangles_ = 0;
 };
 
 }

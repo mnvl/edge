@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A `Camera` keeps its view-projection matrix and its frustum (`view_projection_matrix()`, `frustum()`) until one of its matrices changes, and a `DrawCall` whether its camera sees it from its
+  `commit()`: neither is worked out for each draw. A material's textures are checked when it is first bound in a draw list, not at each draw.
 - A box given with `BasicAnimatedMesh::set_pose_bounds()` holds the mesh in the poses made by hand too, until its vertices change: nothing is worked out of the vertices to
   cull it. (The box `compute_pose_bounds()` finds is the clips', and does not.) Skinning on the CPU sums the bones' matrices once a vertex, as the shader does, not once for the
   position and each direction.
@@ -27,6 +29,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `Scheduler::set_drop_unseen(true)`: a mesh drawn into such a scheduler makes no draw call for what its camera does not see; it is counted as an invisible call all the same. The camera of its calls
+  cannot be changed after (`change_draw_calls_camera` throws `std::logic_error`).
 - `BasicAnimatedMesh::skinned_vertex(vertex, skin_matrices)`: one vertex skinned by a palette the caller kept (`skin_matrices()` of some pose), as `skinned_vertices()` does all of them.
 - `VulkanRenderer::display_wait_ms()`: the time spent waiting for the window to give an image to draw into, all in all. `gpu_wait_ms()` counts the
   wait for the last copy into the window too, which nothing told of.

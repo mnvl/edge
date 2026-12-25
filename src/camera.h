@@ -7,6 +7,7 @@
 #include <memory>
 #include <rove/vec.h>
 #include <rove/matrix.h>
+#include <rove/frustum.h>
 #include "forward.h"
 
 namespace edge
@@ -63,6 +64,10 @@ public:
 	/// @}
 	/// @name Projection matrix accessors
 	/// @{
+
+	/// projection_matrix() * view_matrix() (world → clip space), and the planes of what it shows: kept, for what asks once a draw call.
+	rove::matrix<4,4> const &view_projection_matrix() const { return view_projection_matrix_; }
+	rove::frustum<> const &frustum() const { return frustum_; }
 
 	/// Projection matrix (view → clip space).
 	rove::matrix<4,4> const &projection_matrix() const {
@@ -153,6 +158,10 @@ private:
 	rove::scalar far_plane_;
 	rove::matrix<4,4> projection_matrix_;
 	rove::matrix<4,4> inverted_projection_matrix_;
+	rove::matrix<4,4> view_projection_matrix_;
+	rove::frustum<> frustum_;
+	/// These two of the view and the projection as they are now: what changes either ends with it.
+	void combine();
 };
 
 }
