@@ -104,6 +104,7 @@ void BasicAnimatedMesh<V>::set_vertices(GenericVertex *vertices, GenericVertex::
 {
 	BasicStaticMesh<V>::set_vertices(vertices, format, count);
 	pose_bounds_.reset();      // the box was of the old vertices
+	bounds_given_ = false;
 	pose_cache_.reset();
 }
 
@@ -112,6 +113,7 @@ void BasicAnimatedMesh<V>::set_own_vertices(std::span<V const> vertices)
 {
 	BasicStaticMesh<V>::set_own_vertices(vertices);
 	pose_bounds_.reset();      // the box was of the old vertices
+	bounds_given_ = false;
 	pose_cache_.reset();
 }
 
@@ -145,6 +147,7 @@ void BasicAnimatedMesh<V>::load_geometry(SerializedMesh const &serialized, bool 
 	}
 	this->load_vertices(serialized);
 	pose_bounds_ = serialized.pose_bounds;
+	bounds_given_ = false;
 	pose_cache_.reset();
 }
 
@@ -158,7 +161,7 @@ rove::obb<3> BasicAnimatedMesh<V>::placed_pose_bounds(rove::matrix<4,4> const &w
 		bounds.transform(world_matrix);
 		return bounds;
 	}
-	if (model && model->posed_by_hand())          // (poses no clip makes, perhaps: the box of this one, worked out once per pose)
+	if (model && model->posed_by_hand() && !bounds_given_)          // (poses no clip makes, perhaps: the box of this one, worked out once per pose)
 	{
 		if (hand_bounds_pose_ != model->pose_serial())
 		{
@@ -321,6 +324,38 @@ std::vector<typename BasicAnimatedMesh<V>::SkinnedVertex> BasicAnimatedMesh<V>::
 }
 
 template <skinned_vertex_layout V>
+V BasicAnimatedMesh<V>::skinned_vertex(V const &vertex, std::span<rove::matrix<4,4> const> skin_matrices) const
+{
+	// the bones' matrices are summed once, as edge_skin.glsl does, for the point and the directions
+	rove::scalar sum[4][4] = {};
+	for_each_influence(vertex, skin_matrices.size(), this->name(), [&](std::size_t joint, rove::scalar weight) {
+		rove::matrix<4,4> const &m = skin_matrices[joint];
+		for (int c = 0; c < 4; ++c)
+			for (int r = 0; r < 4; ++r)
+				sum[c][r] += m.ij[c][r] * weight;
+	});
+	auto const turned = [&sum](rove::vec<3> const &d) {
+		return rove::vec<3>(sum[0][0] * d.x + sum[1][0] * d.y + sum[2][0] * d.z, sum[0][1] * d.x + sum[1][1] * d.y + sum[2][1] * d.z,
+			sum[0][2] * d.x + sum[1][2] * d.y + sum[2][2] * d.z);
+	};
+	V out = vertex;
+	out.position = turned(vertex.position) + rove::vec<3>(sum[3][0], sum[3][1], sum[3][2]);
+	out.normal = turned(vertex.normal);
+	if constexpr ((V::FORMAT & GenericVertex::FORMAT_TANGENT) != 0)
+	{
+		out.tangent = turned(vertex.tangent);
+		out.binormal = turned(vertex.binormal);
+	}
+	renormalize(out.normal);
+	if constexpr ((V::FORMAT & GenericVertex::FORMAT_TANGENT) != 0)
+	{
+		renormalize(out.tangent);
+		renormalize(out.binormal);
+	}
+	return out;
+}
+
+template <skinned_vertex_layout V>
 std::vector<V> BasicAnimatedMesh<V>::skinned_vertices(std::vector<std::shared_ptr<Joint>> const &joints) const
 {
 	std::vector<rove::matrix<4,4>> const skin_matrices = this->skin_matrices(joints);
@@ -329,36 +364,7 @@ std::vector<V> BasicAnimatedMesh<V>::skinned_vertices(std::vector<std::shared_pt
 	result.reserve(this->vertices().size());
 	for (V const &vertex : this->vertices())
 	{
-		V out = vertex;
-		out.position = rove::vec<3>(0, 0, 0);
-		out.normal = rove::vec<3>(0, 0, 0);
-		if constexpr ((V::FORMAT & GenericVertex::FORMAT_TANGENT) != 0)
-		{
-			out.tangent = rove::vec<3>(0, 0, 0);
-			out.binormal = rove::vec<3>(0, 0, 0);
-		}
-		for_each_influence(vertex, skin_matrices.size(), this->name(), [&](std::size_t joint, rove::scalar weight) {
-			rove::matrix<4,4> const &m = skin_matrices[joint];
-			out.position += rove::transform_point(m, vertex.position) * weight;
-
-			auto turned = [&](rove::vec<3> const &direction) {
-				// a point: the matrix's translation is subtracted
-				return rove::transform_point(m, direction) - rove::transform_point(m, rove::vec<3>(0, 0, 0));
-			};
-			out.normal += turned(vertex.normal) * weight;
-			if constexpr ((V::FORMAT & GenericVertex::FORMAT_TANGENT) != 0)
-			{
-				out.tangent += turned(vertex.tangent) * weight;
-				out.binormal += turned(vertex.binormal) * weight;
-			}
-		});
-		renormalize(out.normal);
-		if constexpr ((V::FORMAT & GenericVertex::FORMAT_TANGENT) != 0)
-		{
-			renormalize(out.tangent);
-			renormalize(out.binormal);
-		}
-		result.push_back(out);
+		result.push_back(skinned_vertex(vertex, skin_matrices));
 	}
 	return result;
 }
