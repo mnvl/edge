@@ -388,6 +388,53 @@ BOOST_AUTO_TEST_CASE(read_file_refuses_a_byte_after_the_model_and_a_file_cut_sho
 	});
 }
 
+// (reading is in large pieces: a file longer than one, of a length that is no whole number of them, comes back byte for byte)
+BOOST_AUTO_TEST_CASE(read_file_reads_a_file_of_many_megabytes_whole)
+{
+	from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
+	edge::SerializedModel large = edge::Model::read_file(file.string());
+	edge::SerializedTexture noise;
+	noise.filename = "noise";
+	noise.width = noise.height = 1601;
+	noise.pixel_format = edge::PixelFormat::A8R8G8B8;
+	noise.srgb = noise.mipmaps = false;
+	noise.provided_mip_levels = 1;
+	noise.pixels.resize(1601 * 1601 * 4);
+	unsigned v = 1;
+	for (auto &b : noise.pixels)
+		b = std::uint8_t((v = v * 1664525u + 1013904223u) >> 24);
+	large.textures.push_back(noise);
+	edge::Model::write_file(large, file.string());
+	BOOST_REQUIRE_GT(std::filesystem::file_size(file), 10'000'000u);
+	edge::SerializedModel const back = edge::Model::read_file(file.string());
+	BOOST_REQUIRE_EQUAL(back.textures.size(), large.textures.size());
+	BOOST_TEST((back.textures.back().pixels == noise.pixels));
+	BOOST_TEST(back.meshes.size() == large.meshes.size());
+}
+
+BOOST_AUTO_TEST_CASE(a_file_that_cannot_be_read_whole_is_refused_by_its_name)
+{
+	auto const refused = [](std::string const &name, char const *why) {
+		BOOST_CHECK_EXCEPTION(edge::Model::read_file(name), std::runtime_error, [&](std::runtime_error const &e) {
+			BOOST_TEST_MESSAGE(e.what());
+			return std::string(e.what()).find(name) != std::string::npos && std::string(e.what()).find(why) != std::string::npos;
+		});
+	};
+	from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
+	std::vector<char> const whole = bytes();
+	for (std::size_t const length : {std::size_t(0), std::size_t(1), std::size_t(7), whole.size() / 2, whole.size() - 1})
+	{
+		write(std::vector<char>(whole.begin(), whole.begin() + std::ptrdiff_t(length)));
+		refused(file.string(), "is damaged");
+	}
+	std::filesystem::remove(file);
+	refused(file.string(), "failed to open");
+	// a folder opens as a file does on some systems, and gives no bytes: not a damaged model, one that cannot be read
+	std::filesystem::create_directory(file);
+	refused(file.string(), "failed to");
+	std::filesystem::remove(file);
+}
+
 BOOST_AUTO_TEST_CASE(a_skinned_model_with_clips_comes_back_the_same)
 {
 	auto original = from_gltf<Animated>("test_figure.glb");

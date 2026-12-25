@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "texture.h"
+#include "file_bytes.h"
 #include "material.h"
 #include "uber_draw_call.h"
 #include "renderer.h"
@@ -83,7 +84,8 @@ std::string bytes_of(std::filesystem::path const &path)
 	std::ifstream file(path, std::ios::binary);
 	if (!file)
 		throw std::runtime_error(path.string() + ": no such font");
-	return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+	std::vector<char> const bytes = read_to_end(file, "font " + path.string());
+	return std::string(bytes.begin(), bytes.end());
 }
 
 }

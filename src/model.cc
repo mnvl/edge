@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -17,6 +16,7 @@
 #include <cereal/archives/binary.hpp>
 
 #include <rove/frustum.h>
+#include "file_bytes.h"
 #include "log.h"
 #include <rove/obb.h>
 #include "gltf_loader.h"
@@ -444,7 +444,7 @@ SerializedModel Model::read_file(std::string const &filename)
 	{
 		throw std::runtime_error("failed to open model file for reading: " + filename);
 	}
-	std::vector<char> const data((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+	std::vector<char> const data = read_to_end(stream, "model file " + filename);
 	return read_bytes(std::string_view(data.data(), data.size()), filename);
 }
 

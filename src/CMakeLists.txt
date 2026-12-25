@@ -18,6 +18,8 @@ SET(EDGE_CORE_SOURCES
   draw_call.h
   draw_list.cc
   draw_list.h
+  file_bytes.cc
+  file_bytes.h
   font.cc
   font.h
   forward.h
