@@ -166,8 +166,8 @@ public:
 	/// the frame's command buffer still names the handle, so releasing it
 	/// straight away would leave the submit reading freed objects.
 	void destroy_buffer(VkBuffer buffer, VkDeviceMemory memory);
-	/// The bytes of staging space the uploads hold: what a frame uses, kept from one frame to the next, and what was
-	/// written since the last frame ended (see VulkanUploader::end_frame()).
+	/// The bytes of staging space the uploads hold: what the frames in flight and the one to come use, and what is kept for later ones
+	/// (VulkanUploader::Retention: $EDGE_VK_STAGING_KEEP_FRAMES, $EDGE_VK_STAGING_KEEP_MB).
 	VkDeviceSize staging_arena_size() const;
 	VkCommandBuffer begin_single_time_commands() const;
 	/// Submits and waits for the queue: every frame submitted is drawn after it.
@@ -175,7 +175,7 @@ public:
 	/// Submits since creation: those of end_single_time_commands(), each followed by a vkQueueWaitIdle, and one a frame.
 	/// What a test asserts to prove a call does, or does not, stall on the GPU.
 	uint64_t single_time_submit_count() const { return single_time_submit_count_; }
-	/// The bytes of staging space the frames' arenas hold, used or not (what streams and uploads in frames are staged in).
+	/// staging_arena_size(), by its later name.
 	uint64_t staging_size() const;
 	void transition_image_layout(VkImage image, VkImageLayout old_layout, VkImageLayout new_layout);
 

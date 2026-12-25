@@ -194,23 +194,31 @@ void BasicStaticMesh<T>::submit(Scheduler &scheduler, Joint *joint_ptr, std::sha
 		shared_instances = std::make_shared<std::vector<rove::matrix<4,4>> const>(*instances);
 	}
 
-	for (auto const &triangles : level)
+	add_draw_calls(scheduler, camera, transform, bounds, lod, shared_instances, nullptr, always_visible_ || asked);
+}
+
+template <vertex_layout T>
+void BasicStaticMesh<T>::add_draw_calls(Scheduler &scheduler, std::shared_ptr<Camera> const &camera, rove::matrix<4,4> const &world_matrix,
+	rove::obb<3> const &bounds, unsigned lod, SharedMatrices const &instances, SharedMatrices const &joint_matrices, bool always_visible)
+{
+	for (auto const &triangles : triangles_of_lod(lod))
 	{
 		std::shared_ptr<UberDrawCall> draw_call = Mesh::model()->renderer()->create_uber_draw_call();
 		draw_call->set_priority(Mesh::model()->priority());
 		draw_call->set_obb(bounds);
-
 		draw_call->set_vertex_buffer(vertex_array_->vertex_buffer());
 		draw_call->set_index_buffer(index_array_->index_buffer());
 		draw_call->set_material(triangles.material_ptr);
 		draw_call->set_minimal_vertex_index(triangles.minimal_vertex_index);
 		draw_call->set_first_index_offset(triangles.first_index_offset);
 		draw_call->set_triangles_count(triangles.triangles_count);
-		draw_call->set_world_matrix(transform);
+		draw_call->set_world_matrix(world_matrix);
 		if (instances)
-			draw_call->set_instances(shared_instances);
+			draw_call->set_instances(instances);
+		if (joint_matrices)
+			draw_call->set_joint_matrix_array(joint_matrices);
 		draw_call->set_camera(camera);
-		draw_call->set_always_visible(always_visible_ || asked);
+		draw_call->set_always_visible(always_visible);
 		draw_call->commit();
 
 		scheduler.add(draw_call);
@@ -305,6 +313,7 @@ void BasicStaticMesh<V>::set_vertices(GenericVertex *vertices, GenericVertex::fo
 	}
 
 	initialized_vertex_components_ |= format;
+	vertices_changed();
 }
 
 template <vertex_layout V>
@@ -329,6 +338,7 @@ void BasicStaticMesh<V>::set_own_vertices(std::span<vertex_type const> vertices)
 		bounds_.extend(vertex.position);
 	}
 	initialized_vertex_components_ = vertex_type::FORMAT;
+	vertices_changed();
 }
 
 template <vertex_layout T>
@@ -416,6 +426,7 @@ void BasicStaticMesh<T>::load_vertices(SerializedMesh const &serialized)
 	morph_target_deltas_ = std::make_shared<std::vector<std::vector<vertex_type>> const>();
 	vertex_array_.reset();
 	index_array_.reset();
+	vertices_changed();          // (to none, where the file has none)
 
 	if (!serialized.vertices.empty())
 	{

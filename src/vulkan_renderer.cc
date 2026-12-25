@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
@@ -57,6 +58,8 @@ namespace
 constexpr VkDeviceSize VULKAN_DEFAULT_DRAW_CONSTANTS_BLOCKS_PER_FRAME = 262144;
 constexpr VkDeviceSize VULKAN_DEFAULT_INSTANCE_BLOCKS_PER_FRAME = 1024;        // batches of instances, 16 KB each: the room a frame's instances share, packed
 constexpr VkDeviceSize VULKAN_DEFAULT_MATERIAL_PARAMETER_BLOCKS_PER_FRAME = 16384;      // draws of materials with parameters, 1 KB each
+constexpr VkDeviceSize VULKAN_DEFAULT_STAGING_KEEP_FRAMES = 600;               // ten seconds at 60 frames a second
+constexpr VkDeviceSize VULKAN_STAGING_SHARE_OF_HEAP = 128;                     // of the host-visible heap: 32 MB of a phone's 4 GB
 
 VkDeviceSize capacity_from_env(char const *name, VkDeviceSize default_value, VkDeviceSize min_value)
 {
@@ -238,12 +241,26 @@ void VulkanRenderer::init()
 	anisotropy_enabled_ = device.anisotropy;
 	uint32_t const slots = frames_in_flight_;
 	gpu_timer_ = std::make_unique<VulkanGpuTimer>(device_, physical_device_, graphics_queue_family_, slots);
-	uploader_ = std::make_unique<VulkanUploader>(device_, physical_device_, slots);
+	// $EDGE_VK_STAGING_KEEP_FRAMES and $EDGE_VK_STAGING_KEEP_MB: how long and how much staging space is kept for uploads to come, where a
+	// game's come seldomer or larger than the defaults allow for (a share of the memory the device has for them), or its memory is short
+	VkDeviceSize const keep_frames = capacity_from_env("EDGE_VK_STAGING_KEEP_FRAMES", VULKAN_DEFAULT_STAGING_KEEP_FRAMES, 0);
+	if (keep_frames > std::numeric_limits<uint32_t>::max())
+	{
+		throw std::invalid_argument("EDGE_VK_STAGING_KEEP_FRAMES=" + std::to_string(keep_frames) + ": more frames than can be counted");
+	}
+	VkDeviceSize const keep_megabytes = capacity_from_env("EDGE_VK_STAGING_KEEP_MB",
+		(host_heap_size(physical_device_) / VULKAN_STAGING_SHARE_OF_HEAP) >> 20, 0);
+	if (keep_megabytes > (std::numeric_limits<VkDeviceSize>::max() >> 20))
+	{
+		throw std::invalid_argument("EDGE_VK_STAGING_KEEP_MB=" + std::to_string(keep_megabytes) + ": more bytes than can be counted");
+	}
+	uploader_ = std::make_unique<VulkanUploader>(device_, physical_device_, slots,
+		VulkanUploader::Retention{static_cast<uint32_t>(keep_frames), keep_megabytes << 20});
 	render_pass_cache_ = std::make_unique<VulkanRenderPassCache>(device_, physical_device_);
 	create_command_pool();
 	lists_ = std::make_unique<VulkanDrawLists>(*this, device_, graphics_queue_family_);
 	presenter_ = std::make_unique<VulkanPresenter>(instance_, physical_device_, device_, graphics_queue_, graphics_queue_family_,
-		command_pool_, swapchain_extension_enabled_);
+		command_pool_, swapchain_extension_enabled_, slots);
 	// a frame known drawn gives its share back: the timer's queries, the staging arena, and what waited for the frame
 	frames_ = std::make_unique<VulkanFrameRing>(device_, command_pool_, slots, [this](uint32_t slot, uint64_t serial) {
 		gpu_timer_->read_back(slot, serial);

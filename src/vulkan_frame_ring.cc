@@ -66,7 +66,7 @@ void VulkanFrameRing::begin(VkCommandBuffer commands)
 	frame.commands = commands;
 }
 
-void VulkanFrameRing::submit(VkQueue queue, uint64_t serial)
+void VulkanFrameRing::submit(VkQueue queue, uint64_t serial, Semaphores const *semaphores)
 {
 	Frame &frame = frames_[current_];
 	check_vk_result(vkEndCommandBuffer(frame.commands), "vkEndCommandBuffer");
@@ -75,6 +75,14 @@ void VulkanFrameRing::submit(VkQueue queue, uint64_t serial)
 	submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 	submit_info.commandBufferCount = 1;
 	submit_info.pCommandBuffers = &frame.commands;
+	if (semaphores)
+	{
+		submit_info.waitSemaphoreCount = 1;
+		submit_info.pWaitSemaphores = &semaphores->wait;
+		submit_info.pWaitDstStageMask = &semaphores->stage;
+		submit_info.signalSemaphoreCount = 1;
+		submit_info.pSignalSemaphores = &semaphores->signal;
+	}
 	check_vk_result(vkQueueSubmit(queue, 1, &submit_info, frame.drawn), "vkQueueSubmit(frame)");
 	frame.serial = serial;
 	submitted_ = serial;

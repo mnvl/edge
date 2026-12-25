@@ -543,7 +543,8 @@ class VulkanScreen: public Screen
 public:
 	VulkanScreen(SDL_Window *window, int width, int height)
 	{
-		vulkan_ = std::make_shared<edge::VulkanRenderer>(width, height, std::string(), edge::sdl_vulkan_instance_extensions(), 2);
+		// (the first device that can show in this window: the default one need not be, as another GPU drives the display)
+		vulkan_ = std::make_shared<edge::VulkanRenderer>(width, height, edge::sdl_vulkan_device_for_window(window), edge::sdl_vulkan_instance_extensions(), 2);
 		renderer = vulkan_;
 		edge::attach_sdl_window(*vulkan_, window, true);
 	}

@@ -145,6 +145,8 @@ SET(EDGE_ASSET_SOURCES
   image_mips.h
   mesh_lod.cc
   mesh_lod.h
+  mesh_lod_error.cc
+  mesh_lod_error.h
   mesh_tiles.cc
   mesh_tiles.h
   model_atlas.cc

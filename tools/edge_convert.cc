@@ -4,7 +4,7 @@
 // edge_convert: makes .edge model files from glTF files (edge/src/model_convert.h).
 //
 //   edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION]
-//                [--lods RATIO,RATIO,...] [--lod-errors E,E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune] [--lod-prune-stuck] [--tile METRES]
+//                [--lods RATIO,RATIO,...] [--lod-errors E,E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune | --lod-prune-stuck] [--tile METRES]
 //                [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA]
 //                [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices]
 //                <in.glb> <out.edge>
@@ -148,10 +148,17 @@ int main(int argc, char **argv)
 		}
 		else if (a == "--lod-lock-border")
 			lods.lock_border = true;
-		else if (a == "--lod-prune")
-			lods.prune = true;
-		else if (a == "--lod-prune-stuck")
-			lods.prune_stuck = true;
+		else if (a == "--lod-prune" || a == "--lod-prune-stuck")
+		{
+			using Prune = edge::LodOptions::Prune;
+			Prune const asked = a == "--lod-prune" ? Prune::All : Prune::Stuck;
+			if (lods.prune != Prune::None && lods.prune != asked)
+			{
+				std::fprintf(stderr, "edge_convert: --lod-prune prunes every level and --lod-prune-stuck only those that are stuck: one or the other\n");
+				return 1;
+			}
+			lods.prune = asked;
+		}
 		else if (a == "--tile")
 		{
 			char *end = nullptr;
@@ -246,7 +253,7 @@ int main(int argc, char **argv)
 	}
 	if (files.size() != 2)
 	{
-		std::fprintf(stderr, "usage: edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-errors E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune] [--lod-prune-stuck] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA] [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices] <in.glb> <out.edge>\n");
+		std::fprintf(stderr, "usage: edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-errors E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune | --lod-prune-stuck] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA] [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices] <in.glb> <out.edge>\n");
 		return 1;
 	}
 	try

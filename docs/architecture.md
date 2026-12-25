@@ -54,8 +54,18 @@ it (what is read after, a download or the GPU's times, is that frame's); `submit
 builds the next frame meanwhile.  `VulkanRenderer(..., frames_in_flight)` says how many frames may be in flight, 1 to 4; what the host
 writes for a frame (draw constants, joint matrices, staged uploads) is kept apart for each.  A download waits for the frames it needs.
 
+Uploads are staged in blocks of host memory that the frames in flight share.  A block no frame needs is kept for uploads to come, as
+making one costs milliseconds: by default for 600 frames, and as many of them as 1/128 of the device's host-visible heap.  A game whose
+uploads come seldomer or larger, or whose memory is short, says otherwise in the environment, before the renderer is made:
+
+| Variable | What it is |
+|----------|------------|
+| `EDGE_VK_STAGING_KEEP_FRAMES` | How many frames a block nobody needs is kept; 0: it goes back as soon as the frames in flight have gone by |
+| `EDGE_VK_STAGING_KEEP_MB` | The most kept so, in MiB; 0: none.  What every frame uses is kept whatever this says |
+
 A renderer draws offscreen into render targets.  To show frames in a window it takes over a surface (`attach_surface(surface,
-vsync)`, from `instance()`, or `attach_sdl_window()` in `edge_sdl`) and `present(texture, width, height)` copies a frame to it;
+vsync)`, from `instance()`, or `attach_sdl_window()` in `edge_sdl`) and `present(texture, width, height)` copies a frame to it,
+waiting for a copy before it only when as many as the frames in flight are still to be made;
 `FramePresenter` draws a UI over the frame in the same pass.  A surface lost to the window system (a phone's app sent to the
 background) makes `present()` return false and `surface_lost()` true, until `detach_surface()` and the window's next surface.
 

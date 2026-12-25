@@ -20,13 +20,20 @@ struct LodOptions
 	/// The vertices on the mesh's open edge (where a triangle has no neighbour) are kept at every level: for meshes that meet others along it, the tiles
 	/// of a ground (mesh_tiles.h), so that no crack opens between a tile at one level and its neighbour at another.
 	bool lock_border = false;
-	/// A piece of the mesh not joined to the rest (a bolt, a rung, a railing of a model built of many) may be taken away whole at a level
-	/// (meshoptimizer's pruning): the simplifier cannot shrink a small closed piece with hard corners, so without this such pieces keep a level of a
-	/// model made of hundreds of them near its full count.  How a piece taken away counts in the level's error: add_lods().
-	bool prune = false;
-	/// The same, only at a level that is stuck without it: one that misses its ratio and keeps more than STUCK of the triangles of the level before.  What is taken
-	/// away whole counts more in a level's error than what shrinks, so a level that shrinks well is better left its pieces: it is good to draw from nearer.
-	bool prune_stuck = false;
+	/// Which levels may take away whole a piece of the mesh not joined to the rest (a bolt, a rung, a railing of a model built of many):
+	/// meshoptimizer's pruning.  The simplifier cannot shrink a small closed piece with hard corners, so without this such pieces keep a
+	/// level of a model made of hundreds of them near its full count.  How a piece taken away counts in the level's error: add_lods().
+	enum class Prune
+	{
+		None,
+		/// A level that is stuck without it: one that misses its ratio (by more than a tenth) and keeps more than STUCK of the triangles of
+		/// the level before.  What is taken away whole counts more in a level's error than what shrinks, so a level that shrinks well is
+		/// better left its pieces: it is good to draw from nearer.
+		Stuck,
+		/// Every level.
+		All,
+	};
+	Prune prune = Prune::None;
 	static constexpr float STUCK = 0.75f;
 	/// Empty, or one for each ratio, rising: the most a level may move the surface, in the mesh's own units (the simplifier's estimate, which the
 	/// measured `error` may pass a little).  A level stops short of its ratio where it would move more, and pruning takes away no piece larger.

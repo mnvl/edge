@@ -101,31 +101,36 @@ std::string BasicAnimatedMesh<V>::class_serialization_type()
 }
 
 template <skinned_vertex_layout V>
-void BasicAnimatedMesh<V>::set_vertices(GenericVertex *vertices, GenericVertex::format_type format, size_t count)
+void BasicAnimatedMesh<V>::vertices_changed()
 {
-	BasicStaticMesh<V>::set_vertices(vertices, format, count);
-	pose_bounds_.reset();      // the box was of the old vertices
-	bounds_given_ = false;
+	BasicStaticMesh<V>::vertices_changed();
+	clip_bounds_.reset();
+	hand_bounds_.reset();
+	worked_out_pose_ = 0;
 	pose_cache_.reset();
 }
 
 template <skinned_vertex_layout V>
-void BasicAnimatedMesh<V>::set_own_vertices(std::span<V const> vertices)
+void BasicAnimatedMesh<V>::set_pose_bounds(rove::aabb<3> const &bounds)
 {
-	BasicStaticMesh<V>::set_own_vertices(vertices);
-	pose_bounds_.reset();      // the box was of the old vertices
-	bounds_given_ = false;
-	pose_cache_.reset();
+	clip_bounds_ = bounds;
+	hand_bounds_ = bounds;
+}
+
+template <skinned_vertex_layout V>
+void BasicAnimatedMesh<V>::set_hand_pose_bounds(rove::aabb<3> const &bounds)
+{
+	hand_bounds_ = bounds;
 }
 
 template <skinned_vertex_layout V>
 rove::aabb<3> const &BasicAnimatedMesh<V>::pose_bounds() const
 {
-	if (!pose_bounds_)
+	if (!clip_bounds_)
 	{
 		throw std::logic_error("mesh '" + this->name() + "' has no pose box: Model::compute_pose_bounds() was not called");
 	}
-	return *pose_bounds_;
+	return *clip_bounds_;
 }
 
 template <skinned_vertex_layout V>
@@ -147,9 +152,7 @@ void BasicAnimatedMesh<V>::load_geometry(SerializedMesh const &serialized, bool 
 		throw std::runtime_error("skinned mesh '" + this->name() + "' comes with a pose box where its box is to be worked out");
 	}
 	this->load_vertices(serialized);
-	pose_bounds_ = serialized.pose_bounds;
-	bounds_given_ = false;
-	pose_cache_.reset();
+	clip_bounds_ = serialized.pose_bounds;
 }
 
 template <skinned_vertex_layout V>
@@ -162,14 +165,14 @@ rove::obb<3> BasicAnimatedMesh<V>::placed_pose_bounds(rove::matrix<4,4> const &w
 		bounds.transform(world_matrix);
 		return bounds;
 	}
-	if (model && model->posed_by_hand() && !bounds_given_)          // (poses no clip makes, perhaps: the box of this one, worked out once per pose)
+	if (model && model->posed_by_hand())          // (a pose no clip makes, perhaps: the box given for such, or that of this one, worked out once per pose)
 	{
-		if (hand_bounds_pose_ != model->pose_serial())
+		if (!hand_bounds_ && worked_out_pose_ != model->pose_serial())
 		{
-			hand_bounds_ = pose_cache()->bounds_in(skin_matrices());
-			hand_bounds_pose_ = model->pose_serial();
+			worked_out_bounds_ = pose_cache()->bounds_in(skin_matrices());
+			worked_out_pose_ = model->pose_serial();
 		}
-		rove::obb<3> bounds(hand_bounds_);
+		rove::obb<3> bounds(hand_bounds_ ? *hand_bounds_ : worked_out_bounds_);
 		bounds.transform(world_matrix);
 		return bounds;
 	}
@@ -408,9 +411,9 @@ void BasicAnimatedMesh<V>::draw(Scheduler &scheduler, Joint *joint_ptr, std::sha
 	// Cull against the box that holds the mesh in every pose, not the bind pose: a walking foot swings well outside it.
 	rove::obb<3> const bounds = placed_pose_bounds(world_matrix);
 
-	typename Mesh::triangles_list_type const &level = this->triangles_of_lod(lod);
 	if (scheduler.drop_unseen() && !this->always_visible_ && camera && !camera->frustum().test_intersection(bounds))
 	{
+		typename Mesh::triangles_list_type const &level = this->triangles_of_lod(lod);
 		uint64_t triangles_dropped = 0;
 		for (auto const &triangles : level)
 			triangles_dropped += triangles.triangles_count;
@@ -419,26 +422,7 @@ void BasicAnimatedMesh<V>::draw(Scheduler &scheduler, Joint *joint_ptr, std::sha
 	}
 	// one palette for the calls (shared, not copied for each)
 	SharedMatrices const joint_matrix_array = std::make_shared<std::vector<rove::matrix<4,4>> const>(skin_matrices());
-
-	for (auto const &triangles : level)
-	{
-		std::shared_ptr<UberDrawCall> draw_call = Mesh::model()->renderer()->create_uber_draw_call();
-		draw_call->set_priority(Mesh::model()->priority());
-		draw_call->set_obb(bounds);
-		draw_call->set_vertex_buffer(this->vertex_array_->vertex_buffer());
-		draw_call->set_index_buffer(this->index_array_->index_buffer());
-		draw_call->set_material(triangles.material_ptr);
-		draw_call->set_minimal_vertex_index(triangles.minimal_vertex_index);
-		draw_call->set_first_index_offset(triangles.first_index_offset);
-		draw_call->set_triangles_count(triangles.triangles_count);
-		draw_call->set_world_matrix(world_matrix);
-		draw_call->set_camera(camera);
-		draw_call->set_joint_matrix_array(joint_matrix_array);
-		draw_call->set_always_visible(this->always_visible_);
-		draw_call->commit();
-
-		scheduler.add(draw_call);
-	}
+	this->add_draw_calls(scheduler, camera, world_matrix, bounds, lod, nullptr, joint_matrix_array, this->always_visible_);
 }
 
 template <skinned_vertex_layout V>
@@ -453,26 +437,7 @@ void BasicAnimatedMesh<V>::draw_instances(Scheduler &scheduler, Joint *joint_ptr
 	// the pose's box in the model's own space, each instance placing it by its world
 	rove::obb<3> const bounds = placed_pose_bounds(rove::matrix<4,4>());
 
-	typename Mesh::triangles_list_type const &level = this->triangles_of_lod(lod);
-	for (auto const &triangles : level)
-	{
-		std::shared_ptr<UberDrawCall> draw_call = Mesh::model()->renderer()->create_uber_draw_call();
-		draw_call->set_priority(Mesh::model()->priority());
-		draw_call->set_obb(bounds);
-		draw_call->set_vertex_buffer(this->vertex_array_->vertex_buffer());
-		draw_call->set_index_buffer(this->index_array_->index_buffer());
-		draw_call->set_material(triangles.material_ptr);
-		draw_call->set_minimal_vertex_index(triangles.minimal_vertex_index);
-		draw_call->set_first_index_offset(triangles.first_index_offset);
-		draw_call->set_triangles_count(triangles.triangles_count);
-		draw_call->set_instances(instances);
-		draw_call->set_camera(camera);
-		draw_call->set_joint_matrix_array(joint_matrix_array);
-		draw_call->set_always_visible(this->always_visible_);
-		draw_call->commit();
-
-		scheduler.add(draw_call);
-	}
+	this->add_draw_calls(scheduler, camera, rove::matrix<4,4>(), bounds, lod, instances, joint_matrix_array, this->always_visible_);
 }
 
 template class BasicAnimatedMesh<VERTEX_PNJWT>;

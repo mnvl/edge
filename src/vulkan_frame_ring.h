@@ -17,6 +17,8 @@ namespace edge
 /// and the serials of the frames submitted and known drawn.  The host writes a frame into the current share, submits it, and moves on
 /// to the next; a share is waited for before it is written again.  When a frame is known drawn its share is retired: the ring frees its
 /// command buffer and calls the renderer's retire(slot, serial), which gives the share's memory back.
+///
+/// The presenter keeps its copies into the window in one of its own.
 class VulkanFrameRing
 {
 public:
@@ -34,9 +36,16 @@ public:
 	uint32_t current() const { return current_; }
 	/// The current share's frame records into @p commands (begun, from the pool).
 	void begin(VkCommandBuffer commands);
+	/// Semaphores of a submission: waited for before its commands reach `stage`, and signalled after them.
+	struct Semaphores
+	{
+		VkSemaphore wait;
+		VkPipelineStageFlags stage;
+		VkSemaphore signal;
+	};
 	/// Ends the current share's command buffer and submits it on @p queue as frame @p serial, signalling its fence; the next share
-	/// becomes current.
-	void submit(VkQueue queue, uint64_t serial);
+	/// becomes current.  @p semaphores: none for a frame that waits for nothing.
+	void submit(VkQueue queue, uint64_t serial, Semaphores const *semaphores = nullptr);
 	/// Waits for the frame in @p slot, if one is in flight there, and retires it.
 	void wait(uint32_t slot);
 	/// Waits for the frame submitted as @p serial, if it is in flight, and retires it (and no other).

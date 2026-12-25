@@ -301,7 +301,7 @@ BOOST_AUTO_TEST_CASE(a_face_that_goes_while_its_corners_lie_on_the_faces_round_i
 	// is 0.9 m from the middle of what went, with all of it gone the floor is 1 m from the middle of a triangle and 1.5 m from the middle of the wall
 	size_t gone = 0;
 	for (bool own_material : {true, false})
-		for (bool prune : {false, true})
+		for (edge::LodOptions::Prune prune : {edge::LodOptions::Prune::None, edge::LodOptions::Prune::All})
 		{
 			edge::SerializedMesh mesh = room_with_a_wall(own_material);
 			BOOST_REQUIRE_CLOSE(upright(mesh, mesh.triangles), 17.4f, 0.1f);
@@ -516,7 +516,7 @@ BOOST_AUTO_TEST_CASE(pruning_takes_away_whole_the_small_pieces_the_simplifier_ca
 	BOOST_REQUIRE_EQUAL(plain.lods.size(), 1u);
 	BOOST_CHECK_GT(triangles_of(plain.lods[0].triangles), 2000u);      // else the test proves nothing: the bolts stay
 	edge::LodOptions options{{0.1f}, 300};
-	options.prune = true;
+	options.prune = edge::LodOptions::Prune::All;
 	edge::add_lods(pruned, options);
 	BOOST_REQUIRE_EQUAL(pruned.lods.size(), 1u);
 	BOOST_CHECK_LE(triangles_of(pruned.lods[0].triangles), 0.2 * 2912.0);
@@ -530,7 +530,7 @@ BOOST_AUTO_TEST_CASE(pruning_the_stuck_levels_leaves_those_that_shrink_as_they_w
 	edge::SerializedMesh stuck = plain;
 	edge::LodOptions options{{0.5f, 0.25f, 0.19f, 0.05f}, 300};
 	edge::add_lods(plain, options);
-	options.prune_stuck = true;
+	options.prune = edge::LodOptions::Prune::Stuck;
 	edge::add_lods(stuck, options);
 	BOOST_REQUIRE(plain.lods.size() >= 2u);
 	BOOST_REQUIRE_EQUAL(stuck.lods.size(), 4u);
@@ -552,7 +552,7 @@ BOOST_AUTO_TEST_CASE(pruning_never_takes_away_the_whole_of_a_mesh)
 	edge::SerializedMesh mesh = grid(16);      // 10 m across, and cubes as large that cannot shrink: the simplifier takes pieces of about one size together
 	add_cubes(mesh, 4, 8.0f, 2.5f);
 	edge::LodOptions options{{0.5f, 0.02f}, 1};
-	options.prune = true;
+	options.prune = edge::LodOptions::Prune::All;
 	edge::add_lods(mesh, options);
 	std::string levels;
 	for (edge::SerializedLod const &lod : mesh.lods)
@@ -575,7 +575,7 @@ BOOST_AUTO_TEST_CASE(a_piece_taken_away_whole_far_from_the_rest_counts_its_own_s
 	edge::SerializedMesh mesh = grid(16);
 	add_cubes(mesh, 64, 0.1f, 40.0f);
 	edge::LodOptions options{{0.2f}, 300};
-	options.prune = true;
+	options.prune = edge::LodOptions::Prune::All;
 	options.lock_border = true;             // (the floor's edge kept: a flat floor with its edge is where it was, its error none)
 	edge::add_lods(mesh, options);
 	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
@@ -595,7 +595,7 @@ BOOST_AUTO_TEST_CASE(a_piece_taken_away_from_against_a_surface_counts_how_far_it
 	edge::SerializedMesh mesh = grid(16);
 	add_boxes(mesh, 64, 0.4f, 0.4f, 0.01f, 0.01f);
 	edge::LodOptions options{{0.2f}, 300};
-	options.prune = true;
+	options.prune = edge::LodOptions::Prune::All;
 	options.lock_border = true;
 	edge::add_lods(mesh, options);
 	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
@@ -613,7 +613,7 @@ BOOST_AUTO_TEST_CASE(a_floor_a_level_shrinks_counts_how_far_its_corners_are_from
 	edge::SerializedMesh mesh = grid(16);
 	add_cubes(mesh, 64, 0.1f, 40.0f);
 	edge::LodOptions options{{0.2f}, 300};
-	options.prune = true;
+	options.prune = edge::LodOptions::Prune::All;
 	edge::add_lods(mesh, options);
 	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
 	std::set<unsigned> used;
@@ -636,7 +636,7 @@ BOOST_AUTO_TEST_CASE(a_piece_partly_kept_counts_the_distance_its_vertices_moved)
 		mesh.vertices[size_t(spike)].position.z = 0.7f;
 		add_cubes(mesh, 1, 0.01f, 0.5f);
 		edge::LodOptions options{{0.5f, 0.02f}, 300};
-		options.prune = true;
+		options.prune = edge::LodOptions::Prune::All;
 		edge::add_lods(mesh, options);
 		BOOST_REQUIRE_EQUAL(mesh.lods.size(), 2u);
 		auto const &g = mesh.lods[1].triangles[0];
@@ -655,7 +655,7 @@ BOOST_AUTO_TEST_CASE(a_piece_counts_whole_however_its_corners_are_split_by_seams
 	edge::SerializedMesh mesh = grid(16);
 	add_cubes(mesh, 64, 0.2f, 30.0f);                // 20 cm bolts high over the floor: a face alone is 0.141 m half across, the bolt 0.173 m
 	edge::LodOptions options{{0.2f}, 300};
-	options.prune = true;
+	options.prune = edge::LodOptions::Prune::All;
 	options.lock_border = true;
 	edge::add_lods(mesh, options);
 	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
@@ -693,7 +693,7 @@ BOOST_AUTO_TEST_CASE(pruning_bounded_in_error_takes_away_only_the_pieces_smaller
 		edge::SerializedMesh mesh = grid(16);
 		add_cubes(mesh, 200, 0.1f, 0.5f);
 		edge::LodOptions options{{0.1f}, 300};
-		options.prune = true;
+		options.prune = edge::LodOptions::Prune::All;
 		options.lock_border = true;
 		options.max_errors = {bound};
 		edge::add_lods(mesh, options);

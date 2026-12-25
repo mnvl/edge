@@ -100,7 +100,7 @@ unmorphed. They were played on the CPU to November 2026; why that was taken out,
 `morph_target_deltas()` in `src/static_mesh.h`.
 
 **`edge_convert`** (`tools/edge_convert.cc`, built with edge) makes the file from a glTF:
-`edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-errors E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA] [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices] in.glb out.edge` (`--inputs`, `--version` for a build; `--lod-prune` lets a level of detail take away whole a piece not joined to the rest, as the bolts and rungs of a model built of many, which the simplifier cannot shrink: `LodOptions::prune`; `--lod-errors`, one a level and rising, bounds how far each level may move the surface in the model's units, where a level stops short of its ratio and pruning takes no larger piece: `LodOptions::max_errors`; without it a level reaches its ratio whatever it costs). A glTF with a skin becomes
+`edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-errors E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune | --lod-prune-stuck] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA] [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices] in.glb out.edge` (`--inputs`, `--version` for a build; `--lod-prune` lets a level of detail take away whole a piece not joined to the rest, as the bolts and rungs of a model built of many, which the simplifier cannot shrink, and `--lod-prune-stuck` only a level that hardly shrinks without it, for a piece gone counts more in a level's error than one shrunk: `LodOptions::prune`; `--lod-errors`, one a level and rising, bounds how far each level may move the surface in the model's units, where a level stops short of its ratio and pruning takes no larger piece: `LodOptions::max_errors`; without it a level reaches its ratio whatever it costs). A glTF with a skin becomes
 an `AnimatedModelPTBNJWT` file, one with vertex colors (`COLOR_0`) a `StaticModelPTBNTC` one, any other a `StaticModelPTBNT` one (a
 skinned one with vertex colors drops them with a warning); the file is written whole or not at all, and the same input gives the
 same bytes. Its textures are made BC7 with the whole mip chain (`src/model_textures.h`): colour (diffuse, emissive) is encoded for the eye and, with
@@ -126,7 +126,9 @@ holds the materials (a power-of-two square or half of one for `grid`, a multiple
 **The pose box.** A skinned mesh is culled against a box in model space: that of the pose it is in. In a cached pose
 (`Model::set_cached_pose(clip, time)`), the pose's own box, shared by every instance in it; posed by hand (joints set and rebuilt, a clip's time
 set: `Model::posed_by_hand()`), `AnimatedMeshCache::bounds_in()` of its palette -- each joint's box of the vertices it pulls, through its
-matrix -- worked out once per pose, which holds any pose however it was made. Before it is posed, the union of its vertices in the bind
+matrix -- worked out once per pose, which holds any pose however it was made; or the box a caller that knows it gave for such poses
+(`BasicAnimatedMesh::set_hand_pose_bounds(box)`), for which no vertex is looked at. Before it is posed, the union of its vertices in the bind
 pose and at 60 samples a second of every clip, grown by half the farthest a vertex moves between two samples and by
-`GltfOptions::pose_margin` of its size on each side (`BasicAnimatedMesh::set_pose_bounds(box)` sets that box).
+`GltfOptions::pose_margin` of its size on each side (`BasicAnimatedMesh::pose_bounds()`, the box the file
+keeps; `set_pose_bounds(box)` sets it and the one for poses made by hand together).
 
