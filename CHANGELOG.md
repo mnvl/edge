@@ -9,6 +9,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - A `Camera` keeps its view-projection matrix and its frustum (`view_projection_matrix()`, `frustum()`) until one of its matrices changes, and a `DrawCall` whether its camera sees it from its
   `commit()`: neither is worked out for each draw. A material's textures are checked when it is first bound in a draw list, not at each draw.
+- `LodOptions::prune` is an enum, `LodOptions::Prune::None`, `Stuck` or `All`, not a bool.
 - A box given with `BasicAnimatedMesh::set_pose_bounds()` holds the mesh in the poses made by hand too, until its vertices change: nothing is worked out of the vertices to
   cull it. (The box `compute_pose_bounds()` finds is the clips', and does not.) Skinning on the CPU sums the bones' matrices once a vertex, as the shader does, not once for the
   position and each direction.
@@ -18,19 +19,33 @@ versions follow [Semantic Versioning](https://semver.org/).
   clips some 7 % smaller. `MODEL_BINARY_OLDEST_VERSION` is gone.
 - `FramePresenter::present` no longer waits for the GPU to finish the frame it shows (`submit_frame()`, not `finish_frame()`): with several
   frames in flight the host goes on to the next. Read `picture()` as any texture a submitted frame draws into.
-- The staging space of uploads keeps up to 4 MiB of blocks a frame did not use (`VulkanUploader::SPARE`): an upload now and then no longer
-  makes the driver allocate a block, milliseconds each.
+- `VulkanRenderer::present` waits for the oldest copy into the window, and only when as many as the frames in flight are still to be made: it
+  waited for the last one each time, and so for the frame before.
+- The staging space of uploads is shared by the frames in flight, and what no frame uses is kept for uploads to come, as making a block costs
+  the driver milliseconds: for 600 frames, up to 1/128 of the device's host-visible heap (`EDGE_VK_STAGING_KEEP_FRAMES`,
+  `EDGE_VK_STAGING_KEEP_MB`; docs/architecture.md). It was given back when one frame did without it.
+- Vulkan: a draw's instances take their own bytes of the frame's instance buffer, not a block of 16 KB each: a frame of many draws of a few
+  instances ran out of blocks (`EDGE_VK_INSTANCE_BLOCKS`) and threw. The buffer is as large as it was.
 
 ### Fixed
 
 - A level of detail's `error` counts faces that are gone (`add_lods`): it was measured from level 0's vertices alone, and a face that went while its corners lay on what is
   left counted as nothing, so that the level was drawn where the hole was seen. It is measured from the middles of the triangles and of their edges too. Convert
   models again; levels that lose a face are drawn from farther off.
+- A level of detail is never of no triangles: where pruning would take every piece of a mesh, fewer may go.
+- New vertices forget what was worked out of the old ones or given for them (a skinned mesh's pose boxes and cached poses) through whatever type
+  they are set, and in the pose the mesh is in: the box of a pose made by hand stayed that of the old vertices until the next pose.
+- Vulkan's lists (surface formats, devices, extensions) that grow while they are read are read again, not an error (`VK_INCOMPLETE`).
 
 ### Added
 
 - `Scheduler::set_drop_unseen(true)`: a mesh drawn into such a scheduler makes no draw call for what its camera does not see; it is counted as an invisible call all the same. The camera of its calls
   cannot be changed after (`change_draw_calls_camera` throws `std::logic_error`).
+- `BasicAnimatedMesh::set_hand_pose_bounds(box)`: the box of the poses made by hand alone; `pose_bounds()`, the clips' box, which culls the mesh
+  before it is posed and is saved to its file, stays as it is.
+- `BasicStaticMesh::set_own_vertices(vertices)`: a mesh's vertices in its own layout, for those worked out on the CPU every frame.
+- Pruning only the levels of detail that are stuck without it: `LodOptions::Prune::Stuck` (`edge_convert --lod-prune-stuck`).
+- A model's draw priority: `Model::set_priority()` (`Model.priority` in Python), what its meshes' draw calls are queued at.
 - `BasicAnimatedMesh::skinned_vertex(vertex, skin_matrices)`: one vertex skinned by a palette the caller kept (`skin_matrices()` of some pose), as `skinned_vertices()` does all of them.
 - `VulkanRenderer::display_wait_ms()`: the time spent waiting for the window to give an image to draw into, all in all. `gpu_wait_ms()` counts the
   wait for the last copy into the window too, which nothing told of.
