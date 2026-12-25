@@ -425,12 +425,10 @@ void VulkanTexture::record_stream(VkCommandBuffer command_buffer, VulkanUploader
 		return;
 	}
 	VulkanUploader::Staged const staged = uploader.stage(copy_data(), copy_size());
-	ImageUse const read = {VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
-		VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT};
 	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
 	// the whole image is written: what it held is not kept
 	record_image_barrier(command_buffer, image_, {current_layout_ == VK_IMAGE_LAYOUT_UNDEFINED ? VK_IMAGE_LAYOUT_UNDEFINED
-		: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, read.access, read.stage}, written, 0, 1, 1);
+		: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, SHADER_READ.access, SHADER_READ.stage}, written, 0, 1, 1);
 	VkBufferImageCopy region;
 	std::memset(&region, 0, sizeof(region));
 	region.bufferOffset = staged.offset;
@@ -440,18 +438,16 @@ void VulkanTexture::record_stream(VkCommandBuffer command_buffer, VulkanUploader
 	region.imageExtent.height = static_cast<uint32_t>(height_);
 	region.imageExtent.depth = 1;
 	vkCmdCopyBufferToImage(command_buffer, staged.buffer, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-	record_image_barrier(command_buffer, image_, written, read, 0, 1, 1);
+	record_image_barrier(command_buffer, image_, written, SHADER_READ, 0, 1, 1);
 	current_layout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 
 void VulkanTexture::record_rect_copies(VkCommandBuffer command_buffer, VkBuffer source, VkDeviceSize offset,
 	std::vector<TextureRect> const &rects, bool as_level)
 {
-	ImageUse const read = {VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
-		VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT};
 	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
 	// what the image holds outside the rectangles is kept: from where shaders read it, not from nothing
-	record_image_barrier(command_buffer, image_, read, written, 0, 1, 1);
+	record_image_barrier(command_buffer, image_, SHADER_READ, written, 0, 1, 1);
 	VkDeviceSize const texel = Texture::level_size(1, 1, pixel_format_, 0);
 	std::vector<VkBufferImageCopy> regions(rects.size());
 	VkDeviceSize packed = 0;
@@ -479,7 +475,7 @@ void VulkanTexture::record_rect_copies(VkCommandBuffer command_buffer, VkBuffer 
 		region.imageExtent.depth = 1;
 	}
 	vkCmdCopyBufferToImage(command_buffer, source, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, uint32_t(regions.size()), regions.data());
-	record_image_barrier(command_buffer, image_, written, read, 0, 1, 1);
+	record_image_barrier(command_buffer, image_, written, SHADER_READ, 0, 1, 1);
 	current_layout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 
@@ -537,7 +533,6 @@ void VulkanTexture::upload_mipmapped(VkCommandBuffer command_buffer)
 	ImageUse const undefined = {VK_IMAGE_LAYOUT_UNDEFINED, 0, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT};
 	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
 	ImageUse const read = {VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
-	ImageUse const sampled = {VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT};
 	auto barrier = [&](uint32_t level, uint32_t count, ImageUse const &from, ImageUse const &to) {
 		record_image_barrier(command_buffer, image_, from, to, level, count, layer_count());
 	};
@@ -571,11 +566,11 @@ void VulkanTexture::upload_mipmapped(VkCommandBuffer command_buffer)
 		blit.dstOffsets[1] = {nw, nh, 1};
 		vkCmdBlitImage(command_buffer, image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 			image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
-		barrier(i - 1, 1, read, sampled);
+		barrier(i - 1, 1, read, SHADER_READ);
 		w = nw;
 		h = nh;
 	}
-	barrier(levels - 1, 1, written, sampled);
+	barrier(levels - 1, 1, written, SHADER_READ);
 }
 
 void VulkanTexture::upload_levels(VkCommandBuffer command_buffer)
@@ -604,7 +599,7 @@ void VulkanTexture::upload_levels(VkCommandBuffer command_buffer)
 	vkCmdCopyBufferToImage(command_buffer, staging_buffer_, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 		uint32_t(regions.size()), regions.data());
 	record_image_barrier(command_buffer, image_, written,
-		{VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT}, 0, levels, layers);
+		SHADER_READ, 0, levels, layers);
 }
 
 void VulkanTexture::check_downloadable() const

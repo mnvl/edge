@@ -29,6 +29,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Vulkan: what a pass draws, colour or depth, and a texture's upload are waited for by the vertex shaders that sample it as by the fragment shaders: the barriers named only the
+  fragment stage, though the descriptor sets show every texture to both.
 - A level of detail's `error` counts faces that are gone (`add_lods`): it was measured from level 0's vertices alone, and a face that went while its corners lay on what is
   left counted as nothing, so that the level was drawn where the hole was seen. It is measured from the middles of the triangles and of their edges too. Convert
   models again; levels that lose a face are drawn from farther off.
