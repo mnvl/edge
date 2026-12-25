@@ -17,6 +17,13 @@ struct ImageUse
 	VkPipelineStageFlags stage;
 };
 
+/// A texture as shaders read it: in the vertex shader as in the fragment shader, the two the descriptor sets show every texture to.
+inline constexpr ImageUse SHADER_READ = {VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
+	VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT};
+
+/// A texture about to be written whole: its texels are not kept, and the shaders of the frames submitted, which may be reading them, are waited for.
+inline constexpr ImageUse REPLACED = {VK_IMAGE_LAYOUT_UNDEFINED, 0, SHADER_READ.stage};
+
 /// Records the barrier taking levels [base_level, base_level + levels) of the first @p layers layers of an image (a colour one unless
 /// @p aspect says otherwise) from @p from to @p to.
 void record_image_barrier(VkCommandBuffer command_buffer, VkImage image, ImageUse const &from, ImageUse const &to,
