@@ -110,6 +110,19 @@ def test_edge_convert_says_the_format_version_and_the_pipeline_its_files_have(tm
 
 
 @needs_convert
+def test_edge_convert_prunes_every_level_or_the_stuck_ones_not_both(tmp_path):
+    model = tmp_path / "plane.edge"
+    convert = [EDGE_CONVERT, "--no-compress", "--lods", "0.5"]
+    files = [DATA / "test_gltf_loder_plane.glb", model]
+    for flags in (["--lod-prune", "--lod-prune-stuck"], ["--lod-prune-stuck", "--lod-prune"]):
+        refused = subprocess.run([*convert, *flags, *files], capture_output=True, text=True)
+        assert refused.returncode == 1 and "--lod-prune-stuck" in refused.stderr
+        assert not model.exists()
+    for flag in ("--lod-prune", "--lod-prune-stuck"):
+        subprocess.run([*convert, flag, *files], check=True, capture_output=True)
+
+
+@needs_convert
 def test_cmake_says_the_format_version_edge_convert_writes(tmp_path):
     model = tmp_path / "plane.edge"
     subprocess.run([EDGE_CONVERT, "--no-compress", DATA / "test_gltf_loder_plane.glb", model], check=True, capture_output=True)
