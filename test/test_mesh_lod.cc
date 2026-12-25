@@ -240,6 +240,86 @@ BOOST_AUTO_TEST_CASE(the_error_is_the_distance_the_surface_really_moved_not_what
 	}
 }
 
+/// A floor and a roof 3 m over it, each a flat grid of 10 m, and between them a wall of two triangles, 5.8 m long, of a material of its own (or the grids'): its corners
+/// are on the floor and the roof, between their vertices.
+edge::SerializedMesh room_with_a_wall(bool own_material)
+{
+	edge::SerializedMesh mesh = grid(12);
+	unsigned const floor = unsigned(mesh.vertices.size());
+	for (unsigned v = 0; v < floor; ++v)
+	{
+		edge::GenericVertex roof = mesh.vertices[v];
+		roof.position.z = 3;
+		mesh.vertices.push_back(roof);
+	}
+	for (size_t i = 0, n = mesh.indices.size(); i < n; ++i)
+		mesh.indices.push_back(mesh.indices[i] + floor);
+	size_t const grids = mesh.indices.size();
+	unsigned const first = unsigned(mesh.vertices.size());
+	for (rove::vec<3> const &p : {rove::vec<3>(2.1f, 3.3f, 0), rove::vec<3>(7.9f, 3.3f, 0), rove::vec<3>(7.9f, 3.3f, 3), rove::vec<3>(2.1f, 3.3f, 3)})
+	{
+		edge::GenericVertex v{};
+		v.position = p;
+		v.normal = rove::vec<3>(0, -1, 0);
+		mesh.vertices.push_back(v);
+	}
+	for (unsigned k : {0, 1, 2, 0, 2, 3})
+		mesh.indices.push_back(first + k);
+	mesh.triangles[0].vertices_count = mesh.vertices.size();
+	mesh.triangles[0].triangles_count = (own_material ? grids : mesh.indices.size()) / 3;
+	if (own_material)
+	{
+		edge::SerializedTriangles wall;
+		wall.material_index = 1;
+		wall.minimal_vertex_index = first;
+		wall.vertices_count = 4;
+		wall.first_index_offset = grids;
+		wall.triangles_count = 2;
+		mesh.triangles.push_back(wall);
+	}
+	return mesh;
+}
+
+/// Square metres of what stands upright in groups of `mesh`.
+float upright(edge::SerializedMesh const &mesh, std::vector<edge::SerializedTriangles> const &groups)
+{
+	float area = 0;
+	for (edge::SerializedTriangles const &g : groups)
+		for (size_t t = 0; t < g.triangles_count; ++t)
+		{
+			auto const p = [&](size_t k) { return mesh.vertices[mesh.indices[g.first_index_offset + 3 * t + k]].position; };
+			rove::vec<3> const n = cross(p(1) - p(0), p(2) - p(0));
+			if (std::fabs(n.z) < 0.1f * length(n))
+				area += length(n) / 2;
+		}
+	return area;
+}
+
+BOOST_AUTO_TEST_CASE(a_face_that_goes_while_its_corners_lie_on_the_faces_round_it_counts_the_hole_it_leaves)
+{
+	// where each of the wall's corners was there is still the floor or the roof, but its middle is 1.5 m from both: with half of it gone the nearest of the other half
+	// is 0.9 m from the middle of what went, with all of it gone the floor is 1 m from the middle of a triangle and 1.5 m from the middle of the wall
+	size_t gone = 0;
+	for (bool own_material : {true, false})
+		for (bool prune : {false, true})
+		{
+			edge::SerializedMesh mesh = room_with_a_wall(own_material);
+			BOOST_REQUIRE_CLOSE(upright(mesh, mesh.triangles), 17.4f, 0.1f);
+			edge::add_lods(mesh, {{0.5f, 0.2f, 0.02f}, 300, false, prune});
+			BOOST_REQUIRE(!mesh.lods.empty());
+			for (edge::SerializedLod const &lod : mesh.lods)
+			{
+				float const left = upright(mesh, lod.triangles);
+				if (left > 17)
+					continue;
+				++gone;
+				BOOST_CHECK_MESSAGE(lod.error > (left > 1 ? 0.85f : 1.4f), 17.4f - left << " of the wall's 17.4 m2 gone, the error " << lod.error);
+				BOOST_CHECK_LT(lod.error, 3.3f);          // (half the wall's diagonal: more than that it cannot count)
+			}
+		}
+	BOOST_CHECK_GE(gone, 2u);      // (else no level took anything of it, and nothing was tried)
+}
+
 BOOST_AUTO_TEST_CASE(a_sheet_a_level_takes_away_whole_counts_its_size_and_never_less)
 {
 	// two flat sheets, the second 3 m above the first, 2.4 m a side: it can shrink to nothing at a low level, and then what the picture lost is a

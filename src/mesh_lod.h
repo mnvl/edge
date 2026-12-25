@@ -45,7 +45,8 @@ struct LodOptions
 /// No level is of no triangles: where pruning would take every piece, fewer may go, the largest last.
 /// Its `error` is how far the level is from level 0, in the mesh's own units (measured, not what the simplifier says), and no less than the level
 /// before's: of each piece of level 0 (its vertices joined by triangles, those at one position one) that the level keeps any of, the farthest any of
-/// its vertices is from the level's surface; of each piece the level takes away whole, that or half the diagonal of its box, whichever is less.  What
+/// its vertices, of the middles of its triangles and of the middles of their edges is from the level's surface (a face may go while its corners lie on what is
+/// left); of each piece the level takes away whole, that or half the diagonal of its box, whichever is less.  What
 /// a level loses on the screen is what moved, or what is gone: a bolt taken away is a bolt missing, however far it stood from the rest, and a sign
 /// taken off a wall moves the surface by its thickness, however wide it was.  Throws std::invalid_argument for
 /// ratios that are not in (0, 1) and falling, std::logic_error for a mesh that has levels already, std::runtime_error for a group that
