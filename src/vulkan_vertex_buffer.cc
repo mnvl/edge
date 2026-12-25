@@ -5,8 +5,6 @@
 #include <stdexcept>
 #include <string>
 
-#include "vulkan_error.h"
-#include "vulkan_memory.h"
 #include "vulkan_renderer.h"
 #include "vulkan_vertex_buffer.h"
 
@@ -20,9 +18,6 @@ namespace
 
 VulkanVertexBuffer::VulkanVertexBuffer(std::shared_ptr<VulkanRenderer> const &renderer, size_t size, VertexTraits const *traits):
 	context_(renderer->device_context()),
-	buffer_(VK_NULL_HANDLE),
-	memory_(VK_NULL_HANDLE),
-	memory_properties_(0),
 	clone_(size),
 	traits_(traits)
 {
@@ -33,10 +28,8 @@ VulkanVertexBuffer::VulkanVertexBuffer(std::shared_ptr<VulkanRenderer> const &re
 	// GPU it dominates the frame and is entirely resolution-independent — so
 	// the buffer the GPU reads lives in device-local memory, written through
 	// the renderer's staging arena by do_unlock() (the end of a write()).
-	memory_properties_ = create_buffer(context_->device(), context_->physical_device(), allocation_size,
-		VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0,
-		buffer_, memory_);
+	buffer_ = context_->memory().create_buffer("a vertex buffer", allocation_size,
+		VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0);
 }
 
 VulkanVertexBuffer::~VulkanVertexBuffer()
@@ -45,17 +38,14 @@ VulkanVertexBuffer::~VulkanVertexBuffer()
 	{
 		// a deferred upload still holds both handles, and a frame the GPU has not drawn may read them: the renderer lets them go
 		VulkanRenderer &renderer = context_->require_renderer();
-		renderer.cancel_buffer_uploads(buffer_);
-		renderer.destroy_buffer(buffer_, memory_);
+		renderer.cancel_buffer_uploads(buffer_.buffer);
+		renderer.destroy_buffer(buffer_);
 	}
 	else
 	{
 		// the renderer is gone, and with it every frame and upload (it waited for the device to be idle): only the device is left
-		vkDestroyBuffer(context_->device(), buffer_, nullptr);
-		vkFreeMemory(context_->device(), memory_, nullptr);
+		context_->memory().destroy(buffer_);
 	}
-	buffer_ = VK_NULL_HANDLE;
-	memory_ = VK_NULL_HANDLE;
 }
 
 const void *VulkanVertexBuffer::do_lock() const
@@ -80,7 +70,7 @@ void VulkanVertexBuffer::do_unlock()
 		return;
 	}
 
-	context_->require_renderer().upload_to_buffer(buffer_, &clone_[0], clone_.size());
+	context_->require_renderer().upload_to_buffer(buffer_.buffer, &clone_[0], clone_.size());
 }
 
 size_t VulkanVertexBuffer::size() const

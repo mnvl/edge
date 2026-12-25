@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "vulkan_memory.h"
+
 namespace edge
 {
 
@@ -40,7 +42,7 @@ public:
 	};
 
 	/// arenas: one for each frame in flight (at least one).
-	VulkanUploader(VkDevice device, VkPhysicalDevice physical_device, uint32_t arenas, Retention const &retention);
+	VulkanUploader(VulkanMemory &memory, uint32_t arenas, Retention const &retention);
 	/// The GPU must be idle.  Pending uploads are dropped.
 	~VulkanUploader();
 	VulkanUploader(VulkanUploader const &) = delete;
@@ -72,7 +74,7 @@ public:
 	void flush(VkCommandBuffer command_buffer);
 
 	/// A buffer that frames up to `frame` may still name; destroyed by collect() once that frame is drawn.
-	void retire(VkBuffer buffer, VkDeviceMemory memory, uint64_t frame);
+	void retire(VulkanBuffer const &buffer, uint64_t frame);
 	/// Destroys what was retired for frames up to `completed`, the last the GPU is known to have finished.
 	void collect(uint64_t completed);
 
@@ -89,9 +91,7 @@ private:
 	static void record_copy(VkCommandBuffer command_buffer, Staged const &staged, VkBuffer destination);
 	struct Block
 	{
-		VkBuffer buffer;
-		VkDeviceMemory memory;
-		char *mapped;
+		VulkanBuffer buffer;
 		VkDeviceSize capacity;
 		VkDeviceSize used;
 		uint64_t last_used;      // rewinds_ when the frame that used it last was drawn
@@ -103,8 +103,7 @@ private:
 	};
 	struct Retired
 	{
-		VkBuffer buffer;
-		VkDeviceMemory memory;
+		VulkanBuffer buffer;
 		uint64_t frame;
 	};
 
@@ -116,13 +115,10 @@ private:
 	bool take_pooled(VkDeviceSize size, Block &block);
 	/// Gives the driver back what the retention does not keep of the pool.
 	void trim_pool();
-	void destroy_block(Block const &block);
-	void destroy(Retired const &retired);
 	static void record_pre_upload_barrier(VkCommandBuffer command_buffer);
 	static void record_post_upload_barrier(VkCommandBuffer command_buffer);
 
-	VkDevice device_;
-	VkPhysicalDevice physical_device_;
+	VulkanMemory &memory_;
 	Retention retention_;
 	std::vector<std::vector<Block>> arenas_;
 	std::vector<Block> pool_;          // blocks no frame is using, for any arena

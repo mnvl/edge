@@ -51,6 +51,7 @@ class EdgeConan(ConanFile):
         if self.settings.os != "Macos":
             self.requires("vulkan-headers/1.3.268.0", transitive_headers=True)
             self.requires("vulkan-loader/1.3.268.0")
+            self.requires("vulkan-memory-allocator/3.3.0")    # (inside edge: no public header includes it)
         if self.options.asset_tools:
             self.requires("meshoptimizer/0.22")
         if self.options.with_imgui:

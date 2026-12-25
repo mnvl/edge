@@ -24,13 +24,13 @@ public:
 	size_t size() const override;
 
 
-	VkBuffer get() const { return buffer_; }
+	VkBuffer get() const { return buffer_.buffer; }
 	VkDevice device() const { return context_->device(); }
 	VertexTraits const *vertex_traits() const override { return traits_; }
 
 	/// Property flags of the memory backing the buffer the GPU reads from.
 	/// Device-local is what keeps geometry off the PCIe bus.
-	VkMemoryPropertyFlags memory_properties() const { return memory_properties_; }
+	VkMemoryPropertyFlags memory_properties() const { return buffer_.properties; }
 
 protected:
 	const void *do_lock() const override;
@@ -40,9 +40,7 @@ protected:
 
 private:
 	std::shared_ptr<VulkanDeviceContext> context_;     // the device, not the renderer: a buffer kept after it can still be let go
-	VkBuffer buffer_;
-	VkDeviceMemory memory_;
-	VkMemoryPropertyFlags memory_properties_;
+	VulkanBuffer buffer_;
 	std::vector<char> clone_;
 	VertexTraits const *traits_;
 

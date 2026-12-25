@@ -22,14 +22,14 @@ public:
 	size_t size() const override;
 
 
-	VkBuffer get() const { return buffer_; }
+	VkBuffer get() const { return buffer_.buffer; }
 	VkDevice device() const { return context_->device(); }
 	VkIndexType index_type() const { return index_type_; }
 	IndexFormat index_format() const { return index_format_; }
 	size_t index_size() const override { return index_format_ == IndexFormat::U16 ? 2 : 4; }
 
 	/// Property flags of the memory backing the buffer the GPU reads from.
-	VkMemoryPropertyFlags memory_properties() const { return memory_properties_; }
+	VkMemoryPropertyFlags memory_properties() const { return buffer_.properties; }
 
 protected:
 	const void *do_lock() const override;
@@ -41,9 +41,7 @@ private:
 	std::shared_ptr<VulkanDeviceContext> context_;     // the device, not the renderer: a buffer kept after it can still be let go
 	IndexFormat index_format_;
 	VkIndexType index_type_;
-	VkBuffer buffer_;
-	VkDeviceMemory memory_;
-	VkMemoryPropertyFlags memory_properties_;
+	VulkanBuffer buffer_;
 	std::vector<char> clone_;
 
 	VulkanIndexBuffer(std::shared_ptr<VulkanRenderer> const &renderer, IndexFormat index_format, size_t size);

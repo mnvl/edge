@@ -36,19 +36,14 @@ VulkanIndexBuffer::VulkanIndexBuffer(std::shared_ptr<VulkanRenderer> const &rend
 	context_(renderer->device_context()),
 	index_format_(index_format),
 	index_type_(resolve_vk_index_type(index_format)),
-	buffer_(VK_NULL_HANDLE),
-	memory_(VK_NULL_HANDLE),
-	memory_properties_(0),
 	clone_(size)
 {
 	VkDeviceSize const allocation_size = size > 0 ? static_cast<VkDeviceSize>(size) : 1;
 
 	// Indices are fetched per vertex just like attributes, so they belong in
 	// device-local memory for the same reason; see VulkanVertexBuffer.
-	memory_properties_ = create_buffer(context_->device(), context_->physical_device(), allocation_size,
-		VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0,
-		buffer_, memory_);
+	buffer_ = context_->memory().create_buffer("an index buffer", allocation_size,
+		VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0);
 }
 
 VulkanIndexBuffer::~VulkanIndexBuffer()
@@ -57,17 +52,14 @@ VulkanIndexBuffer::~VulkanIndexBuffer()
 	{
 		// a deferred upload still holds both handles, and a frame the GPU has not drawn may read them: the renderer lets them go
 		VulkanRenderer &renderer = context_->require_renderer();
-		renderer.cancel_buffer_uploads(buffer_);
-		renderer.destroy_buffer(buffer_, memory_);
+		renderer.cancel_buffer_uploads(buffer_.buffer);
+		renderer.destroy_buffer(buffer_);
 	}
 	else
 	{
 		// the renderer is gone, and with it every frame and upload (it waited for the device to be idle): only the device is left
-		vkDestroyBuffer(context_->device(), buffer_, nullptr);
-		vkFreeMemory(context_->device(), memory_, nullptr);
+		context_->memory().destroy(buffer_);
 	}
-	buffer_ = VK_NULL_HANDLE;
-	memory_ = VK_NULL_HANDLE;
 }
 
 const void *VulkanIndexBuffer::do_lock() const
@@ -92,7 +84,7 @@ void VulkanIndexBuffer::do_unlock()
 		return;
 	}
 
-	context_->require_renderer().upload_to_buffer(buffer_, &clone_[0], clone_.size());
+	context_->require_renderer().upload_to_buffer(buffer_.buffer, &clone_[0], clone_.size());
 }
 
 size_t VulkanIndexBuffer::size() const

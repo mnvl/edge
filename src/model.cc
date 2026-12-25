@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstdint>
 #include <fstream>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -17,6 +16,7 @@
 #include <cereal/archives/binary.hpp>
 
 #include <rove/frustum.h>
+#include "file_bytes.h"
 #include "log.h"
 #include <rove/obb.h>
 #include "gltf_loader.h"
@@ -444,7 +444,7 @@ SerializedModel Model::read_file(std::string const &filename)
 	{
 		throw std::runtime_error("failed to open model file for reading: " + filename);
 	}
-	std::vector<char> const data((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+	std::vector<char> const data = read_to_end(stream, "model file " + filename);
 	return read_bytes(std::string_view(data.data(), data.size()), filename);
 }
 
@@ -569,8 +569,9 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 	textures.reserve(serialized.textures.size());
 	for (SerializedTexture const &texture : serialized.textures)
 	{
-		textures.push_back(import_texture(texture, renderer_, keep_cpu_copy));
+		textures.push_back(import_texture(texture, renderer_, keep_cpu_copy, false));
 	}
+	renderer_->batch_upload_textures(textures);      // (one wait for the GPU, not one for each)
 
 	materials_.reserve(serialized.materials.size());
 	for (SerializedMaterial const &material : serialized.materials)

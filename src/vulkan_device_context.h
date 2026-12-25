@@ -9,6 +9,7 @@
 
 #include "forward.h"
 #include "vulkan_instance.h"
+#include "vulkan_memory.h"
 
 namespace edge
 {
@@ -43,6 +44,7 @@ public:
 
 	~VulkanDeviceContext()
 	{
+		memory_.reset();      // (all that was made of it is gone: each holds this context)
 		if (device_ != VK_NULL_HANDLE)
 		{
 			vkDestroyDevice(device_, nullptr);
@@ -56,9 +58,17 @@ public:
 	VkInstance instance() const { return instance_ ? instance_->get() : VK_NULL_HANDLE; }
 	VkPhysicalDevice physical_device() const { return physical_device_; }
 	VkDevice device() const { return device_; }
+	/// Where the buffers and images of this device lie.
+	VulkanMemory &memory() const { return *memory_; }
 
 	void set_instance(std::shared_ptr<VulkanInstance> const &instance) { instance_ = instance; }
-	void set_device(VkPhysicalDevice physical_device, VkDevice device) { physical_device_ = physical_device; device_ = device; }
+	/// Takes the device over: it is destroyed with this.  @p dedicated: it has VK_KHR_dedicated_allocation on (VulkanMemory).
+	void set_device(VkPhysicalDevice physical_device, VkDevice device, bool dedicated)
+	{
+		physical_device_ = physical_device;
+		device_ = device;
+		memory_ = std::make_unique<VulkanMemory>(instance(), physical_device_, device_, dedicated);
+	}
 
 	/// Called by ~VulkanRenderer: the device stays alive until the last
 	/// resource holding this context is gone, but the renderer does not.
@@ -84,6 +94,7 @@ private:
 	std::shared_ptr<VulkanInstance> instance_;
 	VkPhysicalDevice physical_device_;
 	VkDevice device_;
+	std::unique_ptr<VulkanMemory> memory_;
 };
 
 

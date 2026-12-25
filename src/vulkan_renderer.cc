@@ -234,7 +234,7 @@ void VulkanRenderer::init()
 	physical_device_ = pick_vulkan_physical_device(instance_, std::string(device_uuid_), device_uuid_);
 	VulkanLogicalDevice const device = create_vulkan_device(physical_device_, surface_instance_extension_);
 	device_ = device.device;
-	device_context_->set_device(physical_device_, device_);
+	device_context_->set_device(physical_device_, device_, device.dedicated);
 	graphics_queue_ = device.graphics_queue;
 	graphics_queue_family_ = device.graphics_queue_family;
 	swapchain_extension_enabled_ = device.swapchain;
@@ -254,7 +254,7 @@ void VulkanRenderer::init()
 	{
 		throw std::invalid_argument("EDGE_VK_STAGING_KEEP_MB=" + std::to_string(keep_megabytes) + ": more bytes than can be counted");
 	}
-	uploader_ = std::make_unique<VulkanUploader>(device_, physical_device_, slots,
+	uploader_ = std::make_unique<VulkanUploader>(device_context_->memory(), slots,
 		VulkanUploader::Retention{static_cast<uint32_t>(keep_frames), keep_megabytes << 20});
 	render_pass_cache_ = std::make_unique<VulkanRenderPassCache>(device_, physical_device_);
 	create_command_pool();
@@ -330,7 +330,7 @@ void VulkanRenderer::create_constants_buffers()
 {
 	// a region of each for every frame in flight; the draw constants and joint matrices share their capacity out among them
 	uint32_t const slots = frames_in_flight_;
-	frame_constants_ubo_->create(device_, physical_device_, static_cast<VkDeviceSize>(FRAME_CONSTANTS_SIZE), slots, slots);
+	frame_constants_ubo_->create(device_context_->memory(), physical_device_, static_cast<VkDeviceSize>(FRAME_CONSTANTS_SIZE), slots, slots);
 
 	VkDeviceSize const joint_block_size =
 		static_cast<VkDeviceSize>(MAX_JOINT_MATRICES * sizeof(rove::matrix<4,4>));
@@ -348,18 +348,18 @@ void VulkanRenderer::create_constants_buffers()
 		VULKAN_DEFAULT_INSTANCE_BLOCKS_PER_FRAME,
 		1);
 
-	joint_matrices_ubo_->create_packed(device_, physical_device_, joint_block_size, joint_matrices * sizeof(rove::matrix<4,4>), slots);
+	joint_matrices_ubo_->create_packed(device_context_->memory(), physical_device_, joint_block_size, joint_matrices * sizeof(rove::matrix<4,4>), slots);
 	// packed: a draw's instances take their matrices' bytes (rounded up to the offset alignment), not a batch's whole block, so a frame of
 	// many models each drawn in a few passes, mostly a few instances a draw, fits what a block a draw ran out of
 	VkDeviceSize const instance_block_size = static_cast<VkDeviceSize>(MAX_INSTANCES * sizeof(rove::matrix<4,4>));
-	instances_ubo_->create_packed(device_, physical_device_, instance_block_size, instance_blocks_per_frame * instance_block_size, slots);
+	instances_ubo_->create_packed(device_context_->memory(), physical_device_, instance_block_size, instance_blocks_per_frame * instance_block_size, slots);
 	VkDeviceSize const material_parameter_blocks_per_frame = capacity_from_env(
 		"EDGE_VK_MATERIAL_PARAMETER_BLOCKS",
 		VULKAN_DEFAULT_MATERIAL_PARAMETER_BLOCKS_PER_FRAME,
 		1);
-	material_parameters_ubo_->create(device_, physical_device_, static_cast<VkDeviceSize>(Material::PARAMETERS_SIZE),
+	material_parameters_ubo_->create(device_context_->memory(), physical_device_, static_cast<VkDeviceSize>(Material::PARAMETERS_SIZE),
 		material_parameter_blocks_per_frame, slots);
-	draw_constants_ubo_->create(device_, physical_device_,
+	draw_constants_ubo_->create(device_context_->memory(), physical_device_,
 		static_cast<VkDeviceSize>(sizeof(VulkanDrawConstants)), draw_constants_blocks_per_frame, slots);
 
 	EDGE_LOG_INFO("Vulkan dynamic UBO capacity: joint matrices/frame = {}, draw blocks/frame = {} ({} frame{} in flight share {} and {})",
@@ -370,11 +370,11 @@ void VulkanRenderer::create_constants_buffers()
 void VulkanRenderer::destroy_descriptor_resources()
 {
 	default_texture_.reset();
-	joint_matrices_ubo_->destroy(device_);
-	instances_ubo_->destroy(device_);
-	material_parameters_ubo_->destroy(device_);
-	draw_constants_ubo_->destroy(device_);
-	frame_constants_ubo_->destroy(device_);
+	joint_matrices_ubo_->destroy(device_context_->memory());
+	instances_ubo_->destroy(device_context_->memory());
+	material_parameters_ubo_->destroy(device_context_->memory());
+	draw_constants_ubo_->destroy(device_context_->memory());
+	frame_constants_ubo_->destroy(device_context_->memory());
 	for (std::shared_ptr<Texture> &t : global_textures_)
 	{
 		t.reset();
@@ -468,34 +468,29 @@ void VulkanRenderer::cancel_buffer_uploads(VkBuffer destination)
 	uploader_->cancel(destination);
 }
 
-void VulkanRenderer::destroy_buffer(VkBuffer buffer, VkDeviceMemory memory)
+void VulkanRenderer::destroy_buffer(VulkanBuffer &buffer)
 {
-	if (buffer == VK_NULL_HANDLE && memory == VK_NULL_HANDLE)
-	{
-		return;
-	}
-
 	// the frame open may name it, or a frame the GPU has not drawn yet: it goes once that frame is drawn
 	if (in_frame())
 	{
-		uploader_->retire(buffer, memory, frame_serial_);
-		return;
+		uploader_->retire(buffer, frame_serial_);
 	}
-	if (frames_->submitted() > frames_->completed())
+	else if (frames_->submitted() > frames_->completed())
 	{
-		uploader_->retire(buffer, memory, frames_->submitted());
-		return;
+		uploader_->retire(buffer, frames_->submitted());
 	}
+	else
+	{
+		// every frame submitted is drawn, so nothing in flight can still be reading this buffer
+		device_context_->memory().destroy(buffer);
+	}
+	buffer = VulkanBuffer();
+}
 
-	// Every frame submitted is drawn, so nothing in flight can still be reading this buffer.
-	if (buffer != VK_NULL_HANDLE)
-	{
-		vkDestroyBuffer(device_, buffer, nullptr);
-	}
-	if (memory != VK_NULL_HANDLE)
-	{
-		vkFreeMemory(device_, memory, nullptr);
-	}
+VulkanRenderer::MemoryUsage VulkanRenderer::memory_usage() const
+{
+	VulkanMemory::Usage const usage = device_context_->memory().usage();
+	return {usage.held, usage.used, usage.blocks, usage.allocations};
 }
 
 VkCommandBuffer VulkanRenderer::begin_single_time_commands() const

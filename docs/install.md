@@ -214,7 +214,7 @@ cmake --install edge/build --prefix /opt/edge
 
 edge takes rove from `../rove` and installs it beside itself. Then `find_package(edge CONFIG REQUIRED)` with
 `-DCMAKE_PREFIX_PATH=/opt/edge`. [building.md](building.md) lists what the install holds, and `-DEDGE_SYSTEM_DEPS=ON`, which takes
-cereal, stb, meshoptimizer, ImGui and rove from the system or a package manager instead of fetching them.
+cereal, stb, the Vulkan Memory Allocator, meshoptimizer, ImGui and rove from the system or a package manager instead of fetching them.
 
 ## Shaders at run time
 

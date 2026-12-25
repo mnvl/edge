@@ -108,13 +108,7 @@ VulkanTexture::VulkanTexture(VulkanRenderer *renderer_ptr, int width, int height
 	PixelFormat pixel_format, TextureUsage const &usage):
 	Texture(width, height, pixel_format, usage),
 	context_(require_device_context(renderer_ptr)),
-	image_(VK_NULL_HANDLE),
-	image_memory_(VK_NULL_HANDLE),
 	image_view_(VK_NULL_HANDLE),
-	staging_buffer_(VK_NULL_HANDLE),
-	staging_memory_(VK_NULL_HANDLE),
-	staging_memory_properties_(0),
-	staging_mapped_(nullptr),
 	vk_format_(resolve_vk_format(pixel_format, usage.srgb)),
 	current_layout_(VK_IMAGE_LAYOUT_UNDEFINED),
 	depth_(false)
@@ -163,13 +157,7 @@ VulkanTexture::VulkanTexture(VulkanRenderer *renderer_ptr, int width, int height
 VulkanTexture::VulkanTexture(VulkanRenderer *renderer_ptr, int width, int height, PixelFormat pixel_format, Layers layers):
 	Texture(width, height, pixel_format, depth_usage(layers.count)),
 	context_(require_device_context(renderer_ptr)),
-	image_(VK_NULL_HANDLE),
-	image_memory_(VK_NULL_HANDLE),
 	image_view_(VK_NULL_HANDLE),
-	staging_buffer_(VK_NULL_HANDLE),
-	staging_memory_(VK_NULL_HANDLE),
-	staging_memory_properties_(0),
-	staging_mapped_(nullptr),
 	vk_format_(resolve_vk_format(pixel_format, false)),
 	current_layout_(VK_IMAGE_LAYOUT_UNDEFINED),
 	depth_(false)
@@ -183,13 +171,7 @@ VulkanTexture::VulkanTexture(VulkanRenderer *renderer_ptr, int width, int height
 VulkanTexture::VulkanTexture(VulkanRenderer *renderer_ptr, int width, int height, Depth, Layers layers):
 	Texture(width, height, PixelFormat::R32F, depth_usage(layers.count)),
 	context_(require_device_context(renderer_ptr)),
-	image_(VK_NULL_HANDLE),
-	image_memory_(VK_NULL_HANDLE),
 	image_view_(VK_NULL_HANDLE),
-	staging_buffer_(VK_NULL_HANDLE),
-	staging_memory_(VK_NULL_HANDLE),
-	staging_memory_properties_(0),
-	staging_mapped_(nullptr),
 	vk_format_(renderer().depth_format()),
 	current_layout_(VK_IMAGE_LAYOUT_UNDEFINED),
 	depth_(true)
@@ -206,7 +188,7 @@ VulkanTexture::VulkanTexture(VulkanRenderer *renderer_ptr, int width, int height
 	create_image();
 	// as a render target's colour texture: in the layout the passes that sample it want, before the first pass draws it
 	VkCommandBuffer const command_buffer = renderer().begin_single_time_commands();
-	record_depth_layout_transition(command_buffer, image_, vk_format_, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	record_depth_layout_transition(command_buffer, image_.image, vk_format_, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	renderer().end_single_time_commands(command_buffer);
 	current_layout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
@@ -214,13 +196,8 @@ VulkanTexture::VulkanTexture(VulkanRenderer *renderer_ptr, int width, int height
 VulkanTexture::VulkanTexture(std::shared_ptr<VulkanTexture> const &depth, Stencil):
 	Texture(depth ? depth->width() : 0, depth ? depth->height() : 0, PixelFormat::R8UI, depth_usage()),
 	context_(depth ? depth->context_ : std::shared_ptr<VulkanDeviceContext>()),
-	image_(depth ? depth->image_ : VK_NULL_HANDLE),
-	image_memory_(VK_NULL_HANDLE),
+	image_(depth ? depth->image_ : VulkanImage()),
 	image_view_(VK_NULL_HANDLE),
-	staging_buffer_(VK_NULL_HANDLE),
-	staging_memory_(VK_NULL_HANDLE),
-	staging_memory_properties_(0),
-	staging_mapped_(nullptr),
 	vk_format_(depth ? depth->vk_format_ : VK_FORMAT_UNDEFINED),
 	current_layout_(VK_IMAGE_LAYOUT_UNDEFINED),
 	depth_(false),
@@ -233,7 +210,7 @@ VulkanTexture::VulkanTexture(std::shared_ptr<VulkanTexture> const &depth, Stenci
 	VkImageViewCreateInfo view_info;
 	std::memset(&view_info, 0, sizeof(view_info));
 	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	view_info.image = image_;
+	view_info.image = image_.image;
 	view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
 	view_info.format = vk_format_;
 	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
@@ -262,38 +239,16 @@ void VulkanTexture::release_all()
 		image_view_ = VK_NULL_HANDLE;
 	}
 
-	if (image_ != VK_NULL_HANDLE && !stencil_of_)      // (a stencil view's image is its depth texture's)
+	if (stencil_of_)
 	{
-		vkDestroyImage(device(), image_, nullptr);
-		image_ = VK_NULL_HANDLE;
+		image_ = VulkanImage();      // (its depth texture's, which destroys it)
 	}
-
-	if (image_memory_ != VK_NULL_HANDLE)
-	{
-		vkFreeMemory(device(), image_memory_, nullptr);
-		image_memory_ = VK_NULL_HANDLE;
-	}
+	context_->memory().destroy(image_);
 }
 
 void VulkanTexture::release_staging()
 {
-	if (staging_mapped_ != nullptr)
-	{
-		vkUnmapMemory(device(), staging_memory_);
-		staging_mapped_ = nullptr;
-	}
-
-	if (staging_buffer_ != VK_NULL_HANDLE)
-	{
-		vkDestroyBuffer(device(), staging_buffer_, nullptr);
-		staging_buffer_ = VK_NULL_HANDLE;
-	}
-
-	if (staging_memory_ != VK_NULL_HANDLE)
-	{
-		vkFreeMemory(device(), staging_memory_, nullptr);
-		staging_memory_ = VK_NULL_HANDLE;
-	}
+	context_->memory().destroy(staging_);
 }
 
 void VulkanTexture::create_image()
@@ -325,27 +280,12 @@ void VulkanTexture::create_image()
 	if (cube_)
 		image_info.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
 
-	check_vk_result(vkCreateImage(device(), &image_info, nullptr, &image_), "vkCreateImage");
-
-	VkMemoryRequirements memory_requirements;
-	vkGetImageMemoryRequirements(device(), image_, &memory_requirements);
-
-	VkMemoryAllocateInfo alloc_info;
-	std::memset(&alloc_info, 0, sizeof(alloc_info));
-	alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-	alloc_info.allocationSize = memory_requirements.size;
-	alloc_info.memoryTypeIndex = find_memory_type(context_->physical_device(), memory_requirements.memoryTypeBits,
-		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-
-	check_vk_result(vkAllocateMemory(device(), &alloc_info, nullptr, &image_memory_),
-		"vkAllocateMemory(image)");
-	check_vk_result(vkBindImageMemory(device(), image_, image_memory_, 0),
-		"vkBindImageMemory");
+	image_ = context_->memory().create_image("a texture", image_info);
 
 	VkImageViewCreateInfo view_info;
 	std::memset(&view_info, 0, sizeof(view_info));
 	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-	view_info.image = image_;
+	view_info.image = image_.image;
 	view_info.viewType = cube_ ? VK_IMAGE_VIEW_TYPE_CUBE : usage_.array_layers > 0 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
 	view_info.format = vk_format_;
 	view_info.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
@@ -369,24 +309,15 @@ void VulkanTexture::create_staging_buffer()
 
 	// download() and batch_download_textures() memcpy *out* of this buffer.
 	// Reading uncached write-combined memory runs at a fraction of RAM speed,
-	// so ask for a cached type; drivers list the uncached one first and
-	// find_memory_type would otherwise take it.
-	staging_memory_properties_ = create_buffer(device(), context_->physical_device(), staging_size,
+	// so ask for a cached type; drivers list the uncached one first.
+	staging_ = context_->memory().create_buffer("a texture's staging buffer", staging_size,
 		VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-		VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
-		staging_buffer_, staging_memory_);
-
-	if (!clone_.empty())
-	{
-		check_vk_result(vkMapMemory(device(), staging_memory_, 0, clone_.size(), 0, &staging_mapped_),
-			"vkMapMemory(texture_staging)");
-	}
+		VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
 }
 
 void VulkanTexture::check_uploadable() const
 {
-	if (staging_buffer_ == VK_NULL_HANDLE)
+	if (staging_.buffer == VK_NULL_HANDLE)
 	{
 		throw std::logic_error("a texture without its CPU copy (TextureUsage::keep_cpu_copy) cannot be uploaded again");
 	}
@@ -427,7 +358,7 @@ void VulkanTexture::record_stream(VkCommandBuffer command_buffer, VulkanUploader
 	VulkanUploader::Staged const staged = uploader.stage(copy_data(), copy_size());
 	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
 	// the whole image is written: what it held is not kept
-	record_image_barrier(command_buffer, image_, {current_layout_ == VK_IMAGE_LAYOUT_UNDEFINED ? VK_IMAGE_LAYOUT_UNDEFINED
+	record_image_barrier(command_buffer, image_.image, {current_layout_ == VK_IMAGE_LAYOUT_UNDEFINED ? VK_IMAGE_LAYOUT_UNDEFINED
 		: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, SHADER_READ.access, SHADER_READ.stage}, written, 0, 1, 1);
 	VkBufferImageCopy region;
 	std::memset(&region, 0, sizeof(region));
@@ -437,8 +368,8 @@ void VulkanTexture::record_stream(VkCommandBuffer command_buffer, VulkanUploader
 	region.imageExtent.width = static_cast<uint32_t>(width_);
 	region.imageExtent.height = static_cast<uint32_t>(height_);
 	region.imageExtent.depth = 1;
-	vkCmdCopyBufferToImage(command_buffer, staged.buffer, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-	record_image_barrier(command_buffer, image_, written, SHADER_READ, 0, 1, 1);
+	vkCmdCopyBufferToImage(command_buffer, staged.buffer, image_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+	record_image_barrier(command_buffer, image_.image, written, SHADER_READ, 0, 1, 1);
 	current_layout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 
@@ -447,7 +378,7 @@ void VulkanTexture::record_rect_copies(VkCommandBuffer command_buffer, VkBuffer 
 {
 	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
 	// what the image holds outside the rectangles is kept: from where shaders read it, not from nothing
-	record_image_barrier(command_buffer, image_, SHADER_READ, written, 0, 1, 1);
+	record_image_barrier(command_buffer, image_.image, SHADER_READ, written, 0, 1, 1);
 	VkDeviceSize const texel = Texture::level_size(1, 1, pixel_format_, 0);
 	std::vector<VkBufferImageCopy> regions(rects.size());
 	VkDeviceSize packed = 0;
@@ -474,28 +405,28 @@ void VulkanTexture::record_rect_copies(VkCommandBuffer command_buffer, VkBuffer 
 		region.imageExtent.height = static_cast<uint32_t>(r.height);
 		region.imageExtent.depth = 1;
 	}
-	vkCmdCopyBufferToImage(command_buffer, source, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, uint32_t(regions.size()), regions.data());
-	record_image_barrier(command_buffer, image_, written, SHADER_READ, 0, 1, 1);
+	vkCmdCopyBufferToImage(command_buffer, source, image_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, uint32_t(regions.size()), regions.data());
+	record_image_barrier(command_buffer, image_.image, written, SHADER_READ, 0, 1, 1);
 	current_layout_ = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 
 void VulkanTexture::record_upload(VkCommandBuffer command_buffer)
 {
-	if (staging_buffer_ == VK_NULL_HANDLE)
+	if (staging_.buffer == VK_NULL_HANDLE)
 	{
 		throw std::logic_error("a texture without its CPU copy (TextureUsage::keep_cpu_copy) cannot be uploaded again");
 	}
 	std::vector<TextureRect> const rects = take_unsent();
-	if (!rects.empty() && takes_rects() && staging_mapped_ != nullptr)
+	if (!rects.empty() && takes_rects() && staging_.mapped != nullptr)
 	{
 		// the rectangles, each where it lies in the staging buffer laid out as the level
-		Texture::copy_level_rects(&clone_[0], staging_mapped_, width_, height_, pixel_format_, rects);
-		record_rect_copies(command_buffer, staging_buffer_, 0, rects, true);
+		Texture::copy_level_rects(&clone_[0], staging_.mapped, width_, height_, pixel_format_, rects);
+		record_rect_copies(command_buffer, staging_.buffer, 0, rects, true);
 		return;
 	}
-	if (!clone_.empty() && staging_mapped_ != nullptr)
+	if (!clone_.empty() && staging_.mapped != nullptr)
 	{
-		std::memcpy(staging_mapped_, &clone_[0], clone_.size());
+		std::memcpy(staging_.mapped, &clone_[0], clone_.size());
 	}
 	if (usage_.mipmaps)
 		upload_mipmapped(command_buffer);
@@ -515,7 +446,7 @@ void VulkanTexture::finish_upload()
 
 void VulkanTexture::upload_to_gpu()
 {
-	if (staging_buffer_ == VK_NULL_HANDLE)
+	if (staging_.buffer == VK_NULL_HANDLE)
 	{
 		throw std::logic_error("a texture without its CPU copy (TextureUsage::keep_cpu_copy) cannot be uploaded again");
 	}
@@ -533,7 +464,7 @@ void VulkanTexture::upload_mipmapped(VkCommandBuffer command_buffer)
 	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
 	ImageUse const read = {VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
 	auto barrier = [&](uint32_t level, uint32_t count, ImageUse const &from, ImageUse const &to) {
-		record_image_barrier(command_buffer, image_, from, to, level, count, layer_count());
+		record_image_barrier(command_buffer, image_.image, from, to, level, count, layer_count());
 	};
 	uint32_t const levels = static_cast<uint32_t>(mip_levels_);
 	barrier(0, levels, REPLACED, written);
@@ -546,7 +477,7 @@ void VulkanTexture::upload_mipmapped(VkCommandBuffer command_buffer)
 	region.imageExtent.width = static_cast<uint32_t>(width_);
 	region.imageExtent.height = static_cast<uint32_t>(height_);
 	region.imageExtent.depth = 1;
-	vkCmdCopyBufferToImage(command_buffer, staging_buffer_, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+	vkCmdCopyBufferToImage(command_buffer, staging_.buffer, image_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
 	int32_t w = width_, h = height_;
 	for (uint32_t i = 1; i < levels; ++i)
@@ -563,8 +494,8 @@ void VulkanTexture::upload_mipmapped(VkCommandBuffer command_buffer)
 		blit.dstSubresource.mipLevel = i;
 		blit.dstSubresource.layerCount = layer_count();
 		blit.dstOffsets[1] = {nw, nh, 1};
-		vkCmdBlitImage(command_buffer, image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-			image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+		vkCmdBlitImage(command_buffer, image_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			image_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
 		barrier(i - 1, 1, read, SHADER_READ);
 		w = nw;
 		h = nh;
@@ -577,7 +508,7 @@ void VulkanTexture::upload_levels(VkCommandBuffer command_buffer)
 	// every level of every layer from the staging buffer, one after the other: a layer's levels, largest first, then the next layer
 	uint32_t const levels = static_cast<uint32_t>(mip_levels_), layers = layer_count();
 	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
-	record_image_barrier(command_buffer, image_, REPLACED, written, 0, levels, layers);
+	record_image_barrier(command_buffer, image_.image, REPLACED, written, 0, levels, layers);
 	std::vector<VkBufferImageCopy> regions(size_t(levels) * layers);
 	VkDeviceSize offset = 0;
 	for (uint32_t layer = 0; layer < layers; ++layer)
@@ -595,9 +526,9 @@ void VulkanTexture::upload_levels(VkCommandBuffer command_buffer)
 			r.imageExtent.depth = 1;
 			offset += Texture::level_size(width_, height_, pixel_format_, int(i));
 		}
-	vkCmdCopyBufferToImage(command_buffer, staging_buffer_, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+	vkCmdCopyBufferToImage(command_buffer, staging_.buffer, image_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 		uint32_t(regions.size()), regions.data());
-	record_image_barrier(command_buffer, image_, written,
+	record_image_barrier(command_buffer, image_.image, written,
 		SHADER_READ, 0, levels, layers);
 }
 
@@ -607,7 +538,7 @@ void VulkanTexture::check_downloadable() const
 	{
 		throw std::logic_error("an array texture cannot be downloaded");
 	}
-	if (!usage_.keep_cpu_copy || clone_.empty() || staging_mapped_ == nullptr)
+	if (!usage_.keep_cpu_copy || clone_.empty() || staging_.mapped == nullptr)
 	{
 		throw std::logic_error("a texture without its CPU copy (TextureUsage::keep_cpu_copy) cannot be downloaded");
 	}
@@ -662,13 +593,13 @@ void VulkanTexture::record_download(VkCommandBuffer command_buffer, std::vector<
 	}
 	if (current_layout_ != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
 	{
-		record_image_layout_transition(command_buffer, image_, current_layout_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+		record_image_layout_transition(command_buffer, image_.image, current_layout_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	}
-	vkCmdCopyImageToBuffer(command_buffer, image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, staging_buffer_,
+	vkCmdCopyImageToBuffer(command_buffer, image_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, staging_.buffer,
 		static_cast<uint32_t>(regions.size()), regions.data());
 	if (current_layout_ != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
 	{
-		record_image_layout_transition(command_buffer, image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, current_layout_);
+		record_image_layout_transition(command_buffer, image_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, current_layout_);
 	}
 }
 
@@ -682,10 +613,10 @@ void VulkanTexture::finish_download(std::vector<TextureRect> const &rects)
 	// the staging memory is host-coherent: once the command buffer has run, the host sees what the copy wrote
 	if (rects.empty())
 	{
-		std::memcpy(&clone_[0], staging_mapped_, clone_.size());
+		std::memcpy(&clone_[0], staging_.mapped, clone_.size());
 		return;
 	}
-	Texture::copy_level_rects(staging_mapped_, &clone_[0], width_, height_, pixel_format_, rects);
+	Texture::copy_level_rects(staging_.mapped, &clone_[0], width_, height_, pixel_format_, rects);
 }
 
 void VulkanTexture::transition_layout(VkImageLayout new_layout)
@@ -699,7 +630,7 @@ void VulkanTexture::transition_layout(VkImageLayout new_layout)
 		return;
 	}
 
-	renderer().transition_image_layout(image_, current_layout_, new_layout);
+	renderer().transition_image_layout(image_.image, current_layout_, new_layout);
 	current_layout_ = new_layout;
 }
 
@@ -719,7 +650,7 @@ void VulkanTexture::do_unlock() const
 void *VulkanTexture::do_lock(bool discard)
 {
 	(void)discard;
-	if (staging_buffer_ == VK_NULL_HANDLE)
+	if (staging_.buffer == VK_NULL_HANDLE)
 	{
 		throw std::logic_error("a texture without its CPU copy (TextureUsage::keep_cpu_copy) cannot be written");
 	}

@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "file_bytes.h"
 #include "log.h"
 #include "stb_image_write.h"
 
@@ -184,7 +185,7 @@ std::shared_ptr<Texture> Texture::load_from_file(std::shared_ptr<Renderer> const
 	{
 		throw std::runtime_error("failed to load image: " + filename + " (no such file)");
 	}
-	std::vector<char> const bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+	std::vector<char> const bytes = read_to_end(in, "image: " + filename);
 	std::shared_ptr<Texture> texture;
 	try
 	{

@@ -11,8 +11,6 @@
 #include <vector>
 
 #include "log.h"
-#include "vulkan_error.h"
-#include "vulkan_memory.h"
 
 namespace edge
 {
@@ -40,9 +38,8 @@ constexpr VkDeviceSize POOLED_EXCESS = 2;
 
 }
 
-VulkanUploader::VulkanUploader(VkDevice device, VkPhysicalDevice physical_device, uint32_t arenas, Retention const &retention):
-	device_(device),
-	physical_device_(physical_device),
+VulkanUploader::VulkanUploader(VulkanMemory &memory, uint32_t arenas, Retention const &retention):
+	memory_(memory),
 	retention_(retention),
 	arenas_(arenas)
 {
@@ -58,24 +55,17 @@ VulkanUploader::~VulkanUploader()
 	{
 		for (Block &block : arena)
 		{
-			destroy_block(block);
+			memory_.destroy(block.buffer);
 		}
 	}
-	for (Block const &block : pool_)
+	for (Block &block : pool_)
 	{
-		destroy_block(block);
+		memory_.destroy(block.buffer);
 	}
-	for (Retired const &retired : retired_)
+	for (Retired &retired : retired_)
 	{
-		destroy(retired);
+		memory_.destroy(retired.buffer);
 	}
-}
-
-void VulkanUploader::destroy_block(Block const &block)
-{
-	vkUnmapMemory(device_, block.memory);
-	vkDestroyBuffer(device_, block.buffer, nullptr);
-	vkFreeMemory(device_, block.memory, nullptr);
 }
 
 VkDeviceSize VulkanUploader::size() const
@@ -172,19 +162,19 @@ void VulkanUploader::flush(VkCommandBuffer command_buffer)
 	record_post_upload_barrier(command_buffer);
 }
 
-void VulkanUploader::retire(VkBuffer buffer, VkDeviceMemory memory, uint64_t frame)
+void VulkanUploader::retire(VulkanBuffer const &buffer, uint64_t frame)
 {
-	retired_.push_back({buffer, memory, frame});
+	retired_.push_back({buffer, frame});
 }
 
 void VulkanUploader::collect(uint64_t completed)
 {
 	std::vector<Retired> held;
-	for (Retired const &retired : retired_)
+	for (Retired &retired : retired_)
 	{
 		if (retired.frame <= completed)
 		{
-			destroy(retired);
+			memory_.destroy(retired.buffer);
 		}
 		else
 		{
@@ -216,7 +206,7 @@ void VulkanUploader::trim_pool()
 	std::stable_sort(pool_.begin(), pool_.end(), [](Block const &a, Block const &b) { return a.last_used > b.last_used; });
 	std::vector<Block> kept;
 	VkDeviceSize spare = 0;
-	for (Block const &block : pool_)
+	for (Block &block : pool_)
 	{
 		uint64_t const unused_for = rewinds_ - block.last_used;
 		// (one of the last frames used it, as the next will)
@@ -224,7 +214,7 @@ void VulkanUploader::trim_pool()
 		{
 			if (unused_for > retention_.frames || spare + block.capacity > retention_.bytes)
 			{
-				destroy_block(block);
+				memory_.destroy(block.buffer);
 				continue;
 			}
 			spare += block.capacity;
@@ -255,18 +245,6 @@ bool VulkanUploader::take_pooled(VkDeviceSize size, Block &block)
 	return true;
 }
 
-void VulkanUploader::destroy(Retired const &retired)
-{
-	if (retired.buffer != VK_NULL_HANDLE)
-	{
-		vkDestroyBuffer(device_, retired.buffer, nullptr);
-	}
-	if (retired.memory != VK_NULL_HANDLE)
-	{
-		vkFreeMemory(device_, retired.memory, nullptr);
-	}
-}
-
 char *VulkanUploader::allocate(VkDeviceSize size, VkBuffer &out_buffer, VkDeviceSize &out_offset)
 {
 	VkDeviceSize const ALIGNMENT = 16;
@@ -283,9 +261,9 @@ char *VulkanUploader::allocate(VkDeviceSize size, VkBuffer &out_buffer, VkDevice
 	}
 	if (fit)
 	{
-		out_buffer = fit->buffer;
+		out_buffer = fit->buffer.buffer;
 		out_offset = fit->used;
-		char *mapped = fit->mapped + fit->used;
+		char *mapped = static_cast<char *>(fit->buffer.mapped) + fit->used;
 		fit->used += aligned_size;
 		return mapped;
 	}
@@ -295,23 +273,16 @@ char *VulkanUploader::allocate(VkDeviceSize size, VkBuffer &out_buffer, VkDevice
 	{
 		block.capacity = block_capacity(aligned_size);
 		block.last_used = rewinds_;
-		create_buffer(device_, physical_device_, block.capacity,
-			VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0,
-			block.buffer, block.memory);
-
-		void *mapped = nullptr;
-		check_vk_result(vkMapMemory(device_, block.memory, 0, block.capacity, 0, &mapped),
-			"vkMapMemory(staging_arena)");
-		block.mapped = static_cast<char *>(mapped);
+		block.buffer = memory_.create_buffer("a staging block", block.capacity, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0);
 		EDGE_LOG_DEBUG("Vulkan staging block of {} KB made for arena {} ({} KB held before it)", block.capacity >> 10, current_, this->size() >> 10);
 	}
 	block.used = aligned_size;
 	blocks.push_back(block);
 
-	out_buffer = block.buffer;
+	out_buffer = block.buffer.buffer;
 	out_offset = 0;
-	return block.mapped;
+	return static_cast<char *>(block.buffer.mapped);
 }
 
 void VulkanUploader::record_pre_upload_barrier(VkCommandBuffer command_buffer)

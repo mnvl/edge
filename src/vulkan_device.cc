@@ -340,6 +340,13 @@ VulkanLogicalDevice create_vulkan_device(VkPhysicalDevice physical_device, bool 
 			", which edge's upright viewport needs");
 	}
 	extensions.push_back(VK_KHR_MAINTENANCE1_EXTENSION_NAME);
+	if (contains_extension_name(available_extensions, VK_KHR_GET_MEMORY_REQUIREMENTS_2_EXTENSION_NAME)
+		&& contains_extension_name(available_extensions, VK_KHR_DEDICATED_ALLOCATION_EXTENSION_NAME))
+	{
+		extensions.push_back(VK_KHR_GET_MEMORY_REQUIREMENTS_2_EXTENSION_NAME);
+		extensions.push_back(VK_KHR_DEDICATED_ALLOCATION_EXTENSION_NAME);
+		result.dedicated = true;
+	}
 
 	VkPhysicalDeviceFeatures supported_features;
 	vkGetPhysicalDeviceFeatures(physical_device, &supported_features);

@@ -25,6 +25,8 @@
 #include "material.h"
 #include "pixel.h"
 #include "render_target.h"
+#include "serialized_model.h"
+#include "static_model.h"
 #include "test_vulkan_fixture.h"
 #include "texture.h"
 #include "vertex.h"
@@ -773,6 +775,50 @@ BOOST_AUTO_TEST_CASE(batch_upload_sends_the_written_textures_in_one_submit)
 	// An empty batch costs nothing.
 	renderer->batch_upload_textures({});
 	BOOST_CHECK_EQUAL(renderer->single_time_submit_count(), before + 1 + 3);   // (the three downloads, one each)
+}
+
+/// A model's textures go to the GPU together, one wait for the model and not one for each; each holds its file's texels.
+BOOST_AUTO_TEST_CASE(a_model_s_textures_are_sent_in_one_submit)
+{
+	BOOST_REQUIRE_MESSAGE(renderer, "Vulkan renderer unavailable: " << error);
+	SerializedModel serialized;
+	std::shared_ptr<Material> const plain = std::make_shared<Material>(renderer);
+	for (int i = 0; i < 5; ++i)
+	{
+		SerializedTexture texture;
+		texture.filename = "texture " + std::to_string(i);
+		texture.width = texture.height = 4 << (i % 3);
+		texture.pixel_format = PixelFormat::A8R8G8B8;
+		texture.srgb = i % 2 != 0;
+		texture.mipmaps = i % 3 == 0;
+		texture.pixels.assign(std::size_t(texture.width) * std::size_t(texture.height) * 4, std::uint8_t(40 + 30 * i));
+		serialized.textures.push_back(texture);
+		TextureTable none;
+		SerializedMaterial material = export_material(*plain, none);
+		material.name = "material " + std::to_string(i);
+		material.diffuse_textures = {i};
+		serialized.materials.push_back(material);
+	}
+	std::shared_ptr<StaticModelPTBNT> const model = std::make_shared<StaticModelPTBNT>(renderer);
+	uint64_t const before = renderer->single_time_submit_count();
+	model->load(serialized, true);
+	BOOST_CHECK_EQUAL(renderer->single_time_submit_count(), before + 1);
+	BOOST_REQUIRE_EQUAL(model->materials().size(), 5u);
+	for (int i = 0; i < 5; ++i)
+	{
+		std::shared_ptr<Texture> const texture = model->materials()[std::size_t(i)]->diffuse_texture(0);
+		BOOST_REQUIRE(texture);
+		write_unsent(*texture, 0);                // forget it here: what is read back is the GPU's
+		texture->download();
+		BOOST_CHECK_EQUAL(int(texel_byte(*texture, 0)), 40 + 30 * i);
+		BOOST_CHECK_EQUAL(int(texel_byte(*texture, std::size_t(texture->width()) * std::size_t(texture->height()) * 4 - 1)), 40 + 30 * i);
+	}
+	// a texture whose texels are too few is still refused by its name, and leaves the renderer able to go on
+	serialized.textures[3].pixels.pop_back();
+	BOOST_CHECK_EXCEPTION(model->load(serialized, true), std::runtime_error, [](std::runtime_error const &e) {
+		return std::string(e.what()).find("texture 3") != std::string::npos; });
+	serialized.textures[3].pixels.push_back(0);
+	BOOST_CHECK_NO_THROW(model->load(serialized, true));
 }
 
 /// A batch refuses what a texture's own write() refuses, before it uploads anything: a texture without its CPU copy, a null

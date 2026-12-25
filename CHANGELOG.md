@@ -26,6 +26,12 @@ versions follow [Semantic Versioning](https://semver.org/).
   `EDGE_VK_STAGING_KEEP_MB`; docs/architecture.md). It was given back when one frame did without it.
 - Vulkan: a draw's instances take their own bytes of the frame's instance buffer, not a block of 16 KB each: a frame of many draws of a few
   instances ran out of blocks (`EDGE_VK_INSTANCE_BLOCKS`) and threw. The buffer is as large as it was.
+- A `.edge` file, an image and a font are read in large pieces, not a byte at a time: on a Steam Deck a quarter to nearly a half of the time a level's models took to load. A folder given for a model or an image is
+  refused as one that cannot be read, by its name, not as a damaged one.
+- Vulkan: buffers and images share blocks of the device's memory, 32 MB at most (`VulkanMemory`, by the Vulkan Memory Allocator, a new private dependency: fetched, Conan's or
+  vcpkg's), where each had an allocation of its own: a driver whose device memory is nearly full takes milliseconds for each. When the device's own memory is full the host's is
+  taken, with a warning; when there is none left the error names what was asked for, its size and what is held. `VulkanRenderer::memory_usage()` says how much is held and used.
+- A model's textures are sent to the GPU together (`batch_upload_textures`), with one wait for the model and not one for each texture.
 
 ### Fixed
 

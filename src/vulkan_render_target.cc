@@ -46,14 +46,12 @@ std::shared_ptr<Texture> stencil_view_of(std::shared_ptr<Texture> const &depth_t
 struct VulkanRenderTarget::DepthImage
 {
 	std::shared_ptr<VulkanDeviceContext> context;
-	VkImage image = VK_NULL_HANDLE;
-	VkDeviceMemory memory = VK_NULL_HANDLE;
+	VulkanImage image;
 
-	/// An image of @p format and @p extent in memory of its own.
+	/// An image of @p format and @p extent.
 	DepthImage(std::shared_ptr<VulkanDeviceContext> const &device_context, VkExtent2D extent, VkFormat format):
 		context(device_context)
 	{
-		VkDevice const device = context->device();
 		VkImageCreateInfo image_info;
 		std::memset(&image_info, 0, sizeof(image_info));
 		image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -69,43 +67,13 @@ struct VulkanRenderTarget::DepthImage
 		image_info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
 		image_info.samples = VK_SAMPLE_COUNT_1_BIT;
 		image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-		try
-		{
-			check_vk_result(vkCreateImage(device, &image_info, nullptr, &image), "vkCreateImage(offscreen_depth)");
-
-			VkMemoryRequirements memory_requirements;
-			vkGetImageMemoryRequirements(device, image, &memory_requirements);
-
-			VkMemoryAllocateInfo alloc_info;
-			std::memset(&alloc_info, 0, sizeof(alloc_info));
-			alloc_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-			alloc_info.allocationSize = memory_requirements.size;
-			alloc_info.memoryTypeIndex = find_memory_type(context->physical_device(), memory_requirements.memoryTypeBits,
-				VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-			check_vk_result(vkAllocateMemory(device, &alloc_info, nullptr, &memory), "vkAllocateMemory(offscreen_depth)");
-			check_vk_result(vkBindImageMemory(device, image, memory, 0), "vkBindImageMemory(offscreen_depth)");
-		}
-		catch (...)
-		{
-			release();
-			throw;
-		}
+		image = context->memory().create_image("a render target's depth", image_info);
 	}
 
 	/// The targets that draw into it have waited for the GPU before they let it go.
 	~DepthImage()
 	{
-		release();
-	}
-
-	void release()
-	{
-		if (image != VK_NULL_HANDLE)
-			vkDestroyImage(context->device(), image, nullptr);
-		if (memory != VK_NULL_HANDLE)
-			vkFreeMemory(context->device(), memory, nullptr);
-		image = VK_NULL_HANDLE;
-		memory = VK_NULL_HANDLE;
+		context->memory().destroy(image);
 	}
 };
 
@@ -158,7 +126,7 @@ VulkanRenderTarget::~VulkanRenderTarget()
 VkImage VulkanRenderTarget::depth_image() const
 {
 	VulkanTexture const *const readable = dynamic_cast<VulkanTexture const *>(depth_texture().get());
-	return readable ? readable->image() : depth_image_ ? depth_image_->image : VK_NULL_HANDLE;
+	return readable ? readable->image() : depth_image_ ? depth_image_->image.image : VK_NULL_HANDLE;
 }
 
 void VulkanRenderTarget::create_offscreen_resources()
@@ -211,7 +179,7 @@ void VulkanRenderTarget::create_offscreen_resources()
 	{
 		depth_image_ = std::make_shared<DepthImage>(context_, extent_, depth_format);
 	}
-	VkImage const depth_image = depth_texture ? depth_texture->image() : depth_image_->image;
+	VkImage const depth_image = depth_texture ? depth_texture->image() : depth_image_->image.image;
 
 	VkImageViewCreateInfo depth_view_info;
 	std::memset(&depth_view_info, 0, sizeof(depth_view_info));

@@ -36,7 +36,7 @@ public:
 	VulkanDynamicUniformBuffer &operator=(VulkanDynamicUniformBuffer const &) = delete;
 
 	/// block_count blocks shared out among `regions` regions (std::invalid_argument when that leaves a region none).
-	void create(VkDevice device, VkPhysicalDevice physical_device,
+	void create(VulkanMemory &memory, VkPhysicalDevice physical_device,
 		VkDeviceSize block_size, VkDeviceSize block_count, uint32_t regions = 1)
 	{
 		if (regions == 0 || block_count / regions == 0)
@@ -50,12 +50,12 @@ public:
 		region_size_ = stride_ * (block_count / regions);
 		capacity_ = region_size_;
 		packed_ = false;
-		allocate(device, physical_device, regions);
+		allocate(memory, regions);
 	}
 
 	/// `capacity` bytes shared out among `regions` regions for write_packed(), each write bound as a block of `block_size` bytes
 	/// (std::invalid_argument when that leaves a region none).
-	void create_packed(VkDevice device, VkPhysicalDevice physical_device,
+	void create_packed(VulkanMemory &memory, VkPhysicalDevice physical_device,
 		VkDeviceSize block_size, VkDeviceSize capacity, uint32_t regions = 1)
 	{
 		if (regions == 0 || capacity / regions == 0)
@@ -69,26 +69,12 @@ public:
 		capacity_ = round_up(capacity / regions, alignment);
 		region_size_ = capacity_ + round_up(block_size, alignment);
 		packed_ = true;
-		allocate(device, physical_device, regions);
+		allocate(memory, regions);
 	}
 
-	void destroy(VkDevice device)
+	void destroy(VulkanMemory &memory)
 	{
-		if (mapped_ != nullptr)
-		{
-			vkUnmapMemory(device, memory_);
-			mapped_ = nullptr;
-		}
-		if (buffer_ != VK_NULL_HANDLE)
-		{
-			vkDestroyBuffer(device, buffer_, nullptr);
-			buffer_ = VK_NULL_HANDLE;
-		}
-		if (memory_ != VK_NULL_HANDLE)
-		{
-			vkFreeMemory(device, memory_, nullptr);
-			memory_ = VK_NULL_HANDLE;
-		}
+		memory.destroy(buffer_);
 		stride_ = 0;
 		buffer_size_ = 0;
 		region_size_ = 0;
@@ -113,7 +99,7 @@ public:
 		next_offset_ = region_offset();
 		if (!static_bytes_.empty())
 		{
-			std::memcpy(static_cast<char *>(mapped_) + region_offset(), static_bytes_.data(), static_bytes_.size());
+			std::memcpy(static_cast<char *>(buffer_.mapped) + region_offset(), static_bytes_.data(), static_bytes_.size());
 		}
 	}
 
@@ -125,7 +111,7 @@ public:
 
 	uint32_t write(void const *data, size_t data_size, char const *overflow_message)
 	{
-		if (mapped_ == nullptr || stride_ == 0 || region_size_ < stride_)
+		if (buffer_.mapped == nullptr || stride_ == 0 || region_size_ < stride_)
 		{
 			throw std::logic_error("a write to a uniform buffer that is not there");
 		}
@@ -151,7 +137,7 @@ public:
 				" blocks used this frame)");
 		}
 
-		char *dst = static_cast<char *>(mapped_) + offset;
+		char *dst = static_cast<char *>(buffer_.mapped) + offset;
 		std::memset(dst, 0, static_cast<size_t>(stride_));
 		std::memcpy(dst, data, data_size);
 		return static_cast<uint32_t>(offset);
@@ -161,7 +147,7 @@ public:
 	/// region's bytes cannot hold them.
 	uint32_t write_packed(void const *data, size_t data_size, char const *overflow_message)
 	{
-		if (mapped_ == nullptr || !packed_)
+		if (buffer_.mapped == nullptr || !packed_)
 		{
 			throw std::logic_error("write_packed() to a uniform buffer that is not there or not packed");
 		}
@@ -177,13 +163,13 @@ public:
 				+ std::to_string(static_cast<unsigned long long>(capacity_)) + " bytes used this frame, "
 				+ std::to_string(data_size) + " more asked for)");
 		}
-		std::memcpy(static_cast<char *>(mapped_) + offset, data, data_size);
+		std::memcpy(static_cast<char *>(buffer_.mapped) + offset, data, data_size);
 		return static_cast<uint32_t>(offset);
 	}
 
 	void write_static(void const *data, size_t data_size)
 	{
-		if (mapped_ == nullptr || stride_ == 0)
+		if (buffer_.mapped == nullptr || stride_ == 0)
 		{
 			throw std::logic_error("a write to a uniform buffer that is not there");
 		}
@@ -192,17 +178,17 @@ public:
 			throw std::length_error(std::to_string(data_size) + " bytes for a uniform block of " + std::to_string(stride_));
 		}
 		static_bytes_.assign(static_cast<char const *>(data), static_cast<char const *>(data) + data_size);
-		std::memcpy(static_cast<char *>(mapped_) + region_offset(), data, data_size);
+		std::memcpy(static_cast<char *>(buffer_.mapped) + region_offset(), data, data_size);
 	}
 
-	VkBuffer buffer() const { return buffer_; }
+	VkBuffer buffer() const { return buffer_.buffer; }
 	VkDeviceSize stride() const { return stride_; }
 	VkDeviceSize buffer_size() const { return buffer_size_; }
 	VkDeviceSize block_size() const { return block_size_; }
 	VkDeviceSize next_offset() const { return next_offset_.load(std::memory_order_relaxed); }
 	/// Where the current region begins: the dynamic offset of its first block.
 	uint32_t region_offset() const { return static_cast<uint32_t>(region_size_ * region_); }
-	bool is_valid() const { return mapped_ != nullptr; }
+	bool is_valid() const { return buffer_.mapped != nullptr; }
 
 private:
 	static VkDeviceSize offset_alignment(VkPhysicalDevice physical_device)
@@ -218,7 +204,7 @@ private:
 		return (size + alignment - 1) / alignment * alignment;
 	}
 
-	void allocate(VkDevice device, VkPhysicalDevice physical_device, uint32_t regions)
+	void allocate(VulkanMemory &memory, uint32_t regions)
 	{
 		regions_ = regions;
 		buffer_size_ = region_size_ * regions;
@@ -226,20 +212,12 @@ private:
 		next_offset_ = 0;
 		static_bytes_.clear();
 
-		edge::create_buffer(device, physical_device, buffer_size_, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0, buffer_, memory_);
-
-		VkResult result = vkMapMemory(device, memory_, 0, buffer_size_, 0, &mapped_);
-		if (result != VK_SUCCESS)
-		{
-			throw std::runtime_error("vkMapMemory failed for VulkanDynamicUniformBuffer");
-		}
-		std::memset(mapped_, 0, static_cast<size_t>(buffer_size_));
+		buffer_ = memory.create_buffer("a uniform buffer", buffer_size_, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0);
+		std::memset(buffer_.mapped, 0, static_cast<size_t>(buffer_size_));
 	}
 
-	VkBuffer buffer_ = VK_NULL_HANDLE;
-	VkDeviceMemory memory_ = VK_NULL_HANDLE;
-	void *mapped_ = nullptr;
+	VulkanBuffer buffer_;
 	VkDeviceSize stride_ = 0;
 	VkDeviceSize buffer_size_ = 0;
 	VkDeviceSize region_size_ = 0;

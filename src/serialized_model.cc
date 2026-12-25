@@ -433,7 +433,7 @@ SerializedTexture export_texture(Texture &texture)
 	return result;
 }
 
-std::shared_ptr<Texture> import_texture(SerializedTexture const &serialized, std::shared_ptr<Renderer> const &renderer_ptr, bool keep_cpu_copy)
+std::shared_ptr<Texture> import_texture(SerializedTexture const &serialized, std::shared_ptr<Renderer> const &renderer_ptr, bool keep_cpu_copy, bool send)
 {
 	if (serialized.width <= 0 || serialized.height <= 0)
 	{
@@ -462,7 +462,10 @@ std::shared_ptr<Texture> import_texture(SerializedTexture const &serialized, std
 	std::shared_ptr<Texture> texture = renderer_ptr->create_texture(serialized.width, serialized.height, serialized.pixel_format, usage);
 	auto texels = texture->write(Contents::DISCARD);
 	std::memcpy(texels.data(), serialized.pixels.data(), need);
-	texels.unmap();
+	if (send)
+		texels.unmap();
+	else
+		texels.release();
 	texture->set_filename(serialized.filename);
 	return texture;
 }

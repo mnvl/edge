@@ -271,6 +271,34 @@ ELSE()
   TARGET_INCLUDE_DIRECTORIES(edge_stb SYSTEM INTERFACE ${stb_SOURCE_DIR})
 ENDIF()
 
+# The Vulkan Memory Allocator: buffers and images share blocks of the device's memory (vulkan_memory.h).  Header-only, compiled into edge
+# by vulkan_memory_impl.cc; no public header includes it.  edge links edge_vma privately.
+IF(EDGE_USE_VULKAN)
+  IF(EDGE_SYSTEM_DEPS)
+    FIND_PACKAGE(VulkanMemoryAllocator CONFIG QUIET)
+    IF(TARGET GPUOpen::VulkanMemoryAllocator)
+      ADD_LIBRARY(edge_vma ALIAS GPUOpen::VulkanMemoryAllocator)
+    ELSE()
+      # (Debian's package is the header alone)
+      FIND_PATH(VMA_INCLUDE_DIRS vk_mem_alloc.h PATH_SUFFIXES vma)
+      IF(NOT VMA_INCLUDE_DIRS)
+        MESSAGE(FATAL_ERROR "EDGE_SYSTEM_DEPS: the Vulkan Memory Allocator is not found (no package VulkanMemoryAllocator, and no vk_mem_alloc.h: VMA_INCLUDE_DIRS)")
+      ENDIF()
+      ADD_LIBRARY(edge_vma INTERFACE)
+      TARGET_INCLUDE_DIRECTORIES(edge_vma SYSTEM INTERFACE ${VMA_INCLUDE_DIRS})
+    ENDIF()
+  ELSE()
+    FetchContent_Declare(
+      vma
+      GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
+      GIT_TAG 1d8f600fd424278486eade7ed3e877c99f0846b1  # v3.3.0
+      SOURCE_SUBDIR no_cmakelists_here)
+    FetchContent_MakeAvailable(vma)
+    ADD_LIBRARY(edge_vma INTERFACE)
+    TARGET_INCLUDE_DIRECTORIES(edge_vma SYSTEM INTERFACE ${vma_SOURCE_DIR}/include)
+  ENDIF()
+ENDIF()
+
 # rove, the math library.  The layout edge is made for has rove and edge side by side, as git submodules of a game (or checkouts):
 #
 #   add_subdirectory(rove)
