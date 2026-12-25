@@ -243,7 +243,7 @@ void VulkanRenderer::init()
 	create_command_pool();
 	lists_ = std::make_unique<VulkanDrawLists>(*this, device_, graphics_queue_family_);
 	presenter_ = std::make_unique<VulkanPresenter>(instance_, physical_device_, device_, graphics_queue_, graphics_queue_family_,
-		command_pool_, swapchain_extension_enabled_);
+		command_pool_, swapchain_extension_enabled_, slots);
 	// a frame known drawn gives its share back: the timer's queries, the staging arena, and what waited for the frame
 	frames_ = std::make_unique<VulkanFrameRing>(device_, command_pool_, slots, [this](uint32_t slot, uint64_t serial) {
 		gpu_timer_->read_back(slot, serial);

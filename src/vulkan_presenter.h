@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "texture.h"
+#include "vulkan_frame_ring.h"
 
 namespace edge
 {
@@ -25,9 +26,10 @@ struct SwapchainGeometry
 class VulkanPresenter {
 public:
 	/// queue is the graphics queue, which presents too.  swapchain_extension_enabled: the device was made with
-	/// VK_KHR_swapchain.
+	/// VK_KHR_swapchain.  copies_in_flight: how many copies the GPU may have still to make when present() returns (1 or more): the
+	/// renderer's frames in flight, so that showing them holds the host back no sooner than drawing them does.
 	VulkanPresenter(VkInstance instance, VkPhysicalDevice physical_device, VkDevice device, VkQueue queue,
-		uint32_t queue_family, VkCommandPool command_pool, bool swapchain_extension_enabled);
+		uint32_t queue_family, VkCommandPool command_pool, bool swapchain_extension_enabled, uint32_t copies_in_flight);
 	~VulkanPresenter();
 	VulkanPresenter(VulkanPresenter const &) = delete;
 	VulkanPresenter &operator=(VulkanPresenter const &) = delete;
@@ -46,8 +48,8 @@ public:
 	bool vsync() const { return vsync_; }
 
 	/// Copies frame, scaled to width x height (the window's size in pixels), into the window, and returns without
-	/// waiting for the copy: the next present() waits for it (the GPU copies in the order it was given work, so the frame
-	/// can be rendered into again at once).  The frame keeps the layout it had.  False, showing nothing, for a window
+	/// waiting for the copy: a present() waits for the oldest copy only, and only when as many as may be are in flight (the GPU
+	/// copies in the order it was given work, so the frame can be rendered into again at once).  The frame keeps the layout it had.  False, showing nothing, for a window
 	/// without area, and when the surface is lost (surface_lost(): the window was taken back, as a phone's is when its
 	/// app goes to the background; the swapchain is let go and the surface is to be detached, the window's next attached).
 	/// std::logic_error without a surface, on a lost one, or for an image in a layout it cannot be copied from;
@@ -55,11 +57,11 @@ public:
 	bool present(Texture &frame, int width, int height);
 	/// Whether the surface attached was lost presenting (until it is detached).
 	bool surface_lost() const { return lost_; }
-	/// Waits for the last copy present() made, if any is still running.
+	/// Waits for every copy present() made that is still running.
 	void wait();
 	/// Milliseconds the host has waited for the copies here (the GPU's work), and for the window's images to copy into (the display's:
 	/// with vsync, its refresh).
-	double gpu_wait_ms() const { return gpu_wait_ms_; }
+	double gpu_wait_ms() const { return copies_.gpu_wait_ms(); }
 	double display_wait_ms() const { return display_wait_ms_; }
 
 private:
@@ -73,7 +75,7 @@ private:
 	SwapchainSupport query_swapchain_support() const;
 	void make_swapchain(int width, int height, std::string const &why);
 	void destroy_swapchain();
-	/// The surface lost (`what` answered so): the copy waited for, the swapchain let go.
+	/// The surface lost (`what` answered so): the copies waited for, the swapchain let go.
 	void lose(char const *what);
 
 	VkInstance instance_;
@@ -93,10 +95,9 @@ private:
 	int width_ = 0, height_ = 0;            // what the application asked for: the window's size in pixels
 	std::vector<VkImage> images_;
 	std::vector<VkSemaphore> blitted_;      // one per image: signalled by the copy, waited for by the presentation
-	VkSemaphore acquired_ = VK_NULL_HANDLE;
-	VkFence done_ = VK_NULL_HANDLE;
-	double gpu_wait_ms_ = 0, display_wait_ms_ = 0;
-	VkCommandBuffer copying_ = VK_NULL_HANDLE;     // the last copy, done_ not waited for yet
+	VulkanFrameRing copies_;                // the copies in flight, by the present (presents_) each is of
+	std::vector<VkSemaphore> acquired_;     // one per share of copies_: signalled when the image is there, waited for by the copy
+	double display_wait_ms_ = 0;
 	bool vsync_ = true;
 	bool suboptimal_matters() const;        // VK_SUBOPTIMAL_KHR was answered: whether the surface asks for another geometry than the swapchain has
 	uint64_t presents_ = 0;                 // frames presented so far

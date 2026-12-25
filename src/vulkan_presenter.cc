@@ -20,14 +20,15 @@ namespace edge
 {
 
 VulkanPresenter::VulkanPresenter(VkInstance instance, VkPhysicalDevice physical_device, VkDevice device, VkQueue queue,
-	uint32_t queue_family, VkCommandPool command_pool, bool swapchain_extension_enabled):
+	uint32_t queue_family, VkCommandPool command_pool, bool swapchain_extension_enabled, uint32_t copies_in_flight):
 	instance_(instance),
 	physical_device_(physical_device),
 	device_(device),
 	queue_(queue),
 	queue_family_(queue_family),
 	command_pool_(command_pool),
-	swapchain_extension_enabled_(swapchain_extension_enabled)
+	swapchain_extension_enabled_(swapchain_extension_enabled),
+	copies_(device, command_pool, copies_in_flight, [](uint32_t, uint64_t) {})
 {
 }
 
@@ -182,41 +183,23 @@ void VulkanPresenter::detach()
 
 void VulkanPresenter::wait()
 {
-	if (copying_ == VK_NULL_HANDLE)
-	{
-		return;
-	}
-	auto const started = std::chrono::steady_clock::now();
-	check_vk_result(vkWaitForFences(device_, 1, &done_, VK_TRUE, UINT64_MAX), "vkWaitForFences(present)");
-	gpu_wait_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-	check_vk_result(vkResetFences(device_, 1, &done_), "vkResetFences(present)");
-	vkFreeCommandBuffers(device_, command_pool_, 1, &copying_);
-	copying_ = VK_NULL_HANDLE;
+	copies_.wait_all();
 }
 
 void VulkanPresenter::destroy_swapchain()
 {
 	vkDeviceWaitIdle(device_);
-	if (copying_ != VK_NULL_HANDLE)
-	{
-		vkFreeCommandBuffers(device_, command_pool_, 1, &copying_);
-		copying_ = VK_NULL_HANDLE;
-	}
+	copies_.retire_all();
 	for (auto &semaphore : blitted_)
 	{
 		vkDestroySemaphore(device_, semaphore, nullptr);
 	}
 	blitted_.clear();
-	if (acquired_ != VK_NULL_HANDLE)
+	for (VkSemaphore semaphore : acquired_)
 	{
-		vkDestroySemaphore(device_, acquired_, nullptr);
-		acquired_ = VK_NULL_HANDLE;
+		vkDestroySemaphore(device_, semaphore, nullptr);
 	}
-	if (done_ != VK_NULL_HANDLE)
-	{
-		vkDestroyFence(device_, done_, nullptr);
-		done_ = VK_NULL_HANDLE;
-	}
+	acquired_.clear();
 	if (swapchain_ != VK_NULL_HANDLE)
 	{
 		vkDestroySwapchainKHR(device_, swapchain_, nullptr);
@@ -398,13 +381,11 @@ void VulkanPresenter::make_swapchain(int width, int height, std::string const &w
 		check_vk_result(vkCreateSemaphore(device_, &semaphore_info, nullptr, &semaphore), "vkCreateSemaphore");
 		blitted_.push_back(semaphore);
 	}
-	if (acquired_ == VK_NULL_HANDLE)
+	while (acquired_.size() < copies_.size())
 	{
-		check_vk_result(vkCreateSemaphore(device_, &semaphore_info, nullptr, &acquired_), "vkCreateSemaphore");
-		VkFenceCreateInfo fence_info;
-		std::memset(&fence_info, 0, sizeof(fence_info));
-		fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-		check_vk_result(vkCreateFence(device_, &fence_info, nullptr, &done_), "vkCreateFence");
+		VkSemaphore semaphore = VK_NULL_HANDLE;
+		check_vk_result(vkCreateSemaphore(device_, &semaphore_info, nullptr, &semaphore), "vkCreateSemaphore");
+		acquired_.push_back(semaphore);
 	}
 }
 
@@ -445,8 +426,9 @@ bool VulkanPresenter::present(Texture &frame, int width, int height)
 	{
 		return false;
 	}
-	// the last copy waited on the semaphore an image is acquired with now
-	wait();
+	// the copy of this share before this one waited on the semaphore an image is acquired with now
+	uint32_t const share = copies_.current();
+	copies_.wait(share);
 
 	// (making a swapchain asks the surface, which may answer that it is lost)
 	auto made = [&](std::string const &why)
@@ -480,7 +462,7 @@ bool VulkanPresenter::present(Texture &frame, int width, int height)
 	auto const acquire = [&]
 	{
 		auto const started = std::chrono::steady_clock::now();
-		VkResult const acquired = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &index);
+		VkResult const acquired = vkAcquireNextImageKHR(device_, swapchain_, UINT64_MAX, acquired_[share], VK_NULL_HANDLE, &index);
 		display_wait_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
 		return present_answer(acquired, "vkAcquireNextImageKHR");
 	};
@@ -533,21 +515,10 @@ bool VulkanPresenter::present(Texture &frame, int width, int height)
 	{
 		record_image_layout_transition(command_buffer, source->image(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, old_layout);
 	}
-	check_vk_result(vkEndCommandBuffer(command_buffer), "vkEndCommandBuffer");
 
-	VkPipelineStageFlags const wait_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-	VkSubmitInfo submit;
-	std::memset(&submit, 0, sizeof(submit));
-	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submit.waitSemaphoreCount = 1;
-	submit.pWaitSemaphores = &acquired_;
-	submit.pWaitDstStageMask = &wait_stage;
-	submit.commandBufferCount = 1;
-	submit.pCommandBuffers = &command_buffer;
-	submit.signalSemaphoreCount = 1;
-	submit.pSignalSemaphores = &blitted_[index];
-	check_vk_result(vkQueueSubmit(queue_, 1, &submit, done_), "vkQueueSubmit(present)");
-	copying_ = command_buffer;          // waited for by the next present
+	VulkanFrameRing::Semaphores const semaphores = {acquired_[share], VK_PIPELINE_STAGE_TRANSFER_BIT, blitted_[index]};
+	copies_.begin(command_buffer);
+	copies_.submit(queue_, presents_, &semaphores);
 
 	VkPresentInfoKHR present_info;
 	std::memset(&present_info, 0, sizeof(present_info));

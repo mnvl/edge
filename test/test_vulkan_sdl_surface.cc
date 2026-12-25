@@ -248,6 +248,40 @@ BOOST_AUTO_TEST_CASE(showing_a_frame_does_not_wait_for_the_gpu_to_draw_it)
 		BOOST_REQUIRE(near(p, {0, 0, 255, 255}));
 }
 
+/// Not the first present alone: as many as the renderer keeps frames in flight go by before one waits for a copy, the oldest's.
+BOOST_AUTO_TEST_CASE(as_many_presents_as_frames_in_flight_wait_for_no_copy)
+{
+	for (int frames : {1, 2, 3})
+	{
+		std::shared_ptr<VulkanRenderer> const renderer = attached(false, frames);
+		std::shared_ptr<RenderTarget> const target = renderer->create_render_target(64, 48, PixelFormat::A8R8G8B8);
+		renderer->begin_frame();
+		renderer->begin_pass(target);
+		renderer->end_pass();
+		renderer->finish_frame();
+		for (int round = 0; round < 2; ++round)          // (and again once all are waited for)
+		{
+			double const before = renderer->gpu_wait_ms();
+			for (int i = 0; i < frames; ++i)
+			{
+				BOOST_REQUIRE(renderer->present(*target->color_texture(), 64, 48));
+				BOOST_CHECK_MESSAGE(renderer->gpu_wait_ms() == before, frames << " frames in flight: present " << i << " waited for a copy");
+			}
+			BOOST_REQUIRE(renderer->present(*target->color_texture(), 64, 48));
+			BOOST_CHECK_GT(renderer->gpu_wait_ms(), before);          // (the host never gets further ahead than that)
+			renderer->wait_frames();
+		}
+		// a swapchain made again with copies in flight, and the surface let go with some
+		BOOST_REQUIRE(renderer->present(*target->color_texture(), 64, 48));
+		renderer->set_vsync(true);
+		BOOST_REQUIRE(renderer->present(*target->color_texture(), 64, 48));
+		renderer->detach_surface();
+		attach_sdl_window(*renderer, window, false);
+		for (int i = 0; i < 2 * frames + 1; ++i)
+			BOOST_REQUIRE(renderer->present(*target->color_texture(), 64, 48));
+	}
+}
+
 BOOST_AUTO_TEST_CASE(the_waits_counted_for_the_gpu_and_the_display_are_within_the_time_presenting_took)
 {
 	// (how long each is hangs on the driver: lavapipe, which the offscreen window has, draws the copy within the presentation itself)
@@ -269,8 +303,8 @@ BOOST_AUTO_TEST_CASE(the_waits_counted_for_the_gpu_and_the_display_are_within_th
 		BOOST_CHECK_GE(gpu_now, gpu);
 		BOOST_CHECK_GT(display_now, display);         // (every present takes an image of the window's)
 		BOOST_CHECK_LE(gpu_now - gpu + display_now - display, took);         // (nothing counted twice)
-		if (i > 0)
-			BOOST_CHECK_GT(gpu_now, gpu);         // (and asks after the last one's copy)
+		if (i > 2)
+			BOOST_CHECK_GT(gpu_now, gpu);         // (and, three in flight, asks after an earlier one's copy)
 		gpu = gpu_now, display = display_now;
 	}
 	renderer->wait_frames();
