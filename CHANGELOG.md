@@ -29,6 +29,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Vulkan: a texture written outside a frame (its mapping's end, `batch_upload_textures`) waits for the shaders of the frames submitted before it: a frame still being drawn could show
+  the texture written after it.
 - Vulkan: what a pass draws, colour or depth, and a texture's upload are waited for by the vertex shaders that sample it as by the fragment shaders: the barriers named only the
   fragment stage, though the descriptor sets show every texture to both.
 - A level of detail's `error` counts faces that are gone (`add_lods`): it was measured from level 0's vertices alone, and a face that went while its corners lay on what is

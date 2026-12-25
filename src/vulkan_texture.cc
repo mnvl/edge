@@ -530,14 +530,13 @@ void VulkanTexture::upload_mipmapped(VkCommandBuffer command_buffer)
 	// Every level to TRANSFER_DST, level 0 copied in; then each level i is
 	// blitted (linear) from level i - 1, which turns TRANSFER_SRC first and
 	// SHADER_READ_ONLY after; the last level goes straight to SHADER_READ_ONLY.
-	ImageUse const undefined = {VK_IMAGE_LAYOUT_UNDEFINED, 0, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT};
 	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
 	ImageUse const read = {VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
 	auto barrier = [&](uint32_t level, uint32_t count, ImageUse const &from, ImageUse const &to) {
 		record_image_barrier(command_buffer, image_, from, to, level, count, layer_count());
 	};
 	uint32_t const levels = static_cast<uint32_t>(mip_levels_);
-	barrier(0, levels, undefined, written);
+	barrier(0, levels, REPLACED, written);
 
 	// level 0 of every layer, the layers one after the other in the staging buffer
 	VkBufferImageCopy region;
@@ -578,7 +577,7 @@ void VulkanTexture::upload_levels(VkCommandBuffer command_buffer)
 	// every level of every layer from the staging buffer, one after the other: a layer's levels, largest first, then the next layer
 	uint32_t const levels = static_cast<uint32_t>(mip_levels_), layers = layer_count();
 	ImageUse const written = {VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT};
-	record_image_barrier(command_buffer, image_, {VK_IMAGE_LAYOUT_UNDEFINED, 0, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT}, written, 0, levels, layers);
+	record_image_barrier(command_buffer, image_, REPLACED, written, 0, levels, layers);
 	std::vector<VkBufferImageCopy> regions(size_t(levels) * layers);
 	VkDeviceSize offset = 0;
 	for (uint32_t layer = 0; layer < layers; ++layer)
