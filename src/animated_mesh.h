@@ -47,8 +47,8 @@ public:
 	rove::aabb<3> exact_bounds(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &owner,
 		rove::matrix<4,4> const &world_matrix) const override;
 
-	/// The box that holds the mesh in the pose its model was set to with Model::set_cached_pose() (posed_bounds()); in the pose its
-	/// model was posed in by hand (joints set and rebuilt, a clip's time set: Model::posed_by_hand()), AnimatedMeshCache::bounds_in its
+	/// The box that holds the mesh in the pose its model was set to with Model::set_cached_pose() (posed_bounds()); the box given with
+	/// set_pose_bounds(), if one was; in the pose its model was posed in by hand (joints set and rebuilt, a clip's time set: Model::posed_by_hand()), AnimatedMeshCache::bounds_in its
 	/// palette (skin_matrices()), worked out once per pose; and otherwise in the bind pose and in every pose of its model's clips (see
 	/// pose_bounds()); through @p world_matrix.  For culling.
 	rove::obb<3> conservative_bounds(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &owner,
@@ -69,8 +69,9 @@ public:
 	std::shared_ptr<AnimatedMeshCache> const &pose_cache() const;
 
 	/// Sets the box, for a model whose joints are posed by something other than its clips, which hold the box of the poses it makes
-	/// instead (BasicAnimatedModel::compute_pose_bounds() has no way to know them).  vertices() forgets it.
-	void set_pose_bounds(rove::aabb<3> const &bounds) { pose_bounds_ = bounds; }
+	/// instead (BasicAnimatedModel::compute_pose_bounds() has no way to know them).  It is what culls the mesh in every pose its model is
+	/// posed in by hand, until it is set again: nothing is worked out of the vertices for it.  New vertices forget it.
+	void set_pose_bounds(rove::aabb<3> const &bounds) { pose_bounds_ = bounds; bounds_given_ = true; }
 
 	void save_geometry(SerializedMesh &serialized) const override;
 	void load_geometry(SerializedMesh const &serialized, bool pose_box_given) override;
@@ -80,6 +81,9 @@ public:
 	/// (the normal-like ones renormalised); texcoords, joints and weights as
 	/// they are.  A vertex with no joint weight lands on the origin, as there.
 	std::vector<V> skinned_vertices(std::vector<std::shared_ptr<Joint>> const &joints) const;
+	/// One vertex of this mesh so, by the palette of a pose (skin_matrices(), or a copy of it kept from a pose the model has left): for a
+	/// caller that skins later, or only some of the vertices.  Throws std::runtime_error for a joint the palette does not have.
+	V skinned_vertex(V const &vertex, std::span<rove::matrix<4,4> const> skin_matrices) const;
 
 	/// The triangles of level @p lod over the skinned vertices: the pose draw() shows.
 	void insert_triangles(Mesh::octree_type &octree, int id, std::vector<std::shared_ptr<Joint>> const &joints,
@@ -101,6 +105,7 @@ private:
 
 	/// Set by set_pose_bounds() and load_geometry(); empty until then, and after vertices().
 	std::optional<rove::aabb<3>> pose_bounds_;
+	bool bounds_given_ = false;                   // pose_bounds_ is set_pose_bounds()'s: it holds the poses made by hand too
 
 	mutable std::shared_ptr<AnimatedMeshCache> pose_cache_;
 

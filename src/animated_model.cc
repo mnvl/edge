@@ -131,6 +131,7 @@ void BasicAnimatedModel<V>::compute_pose_bounds(float margin)
 		box.hi += pad;
 		rove::vec<3> const room = (box.hi - box.lo) * margin;
 		skinned[m]->set_pose_bounds(rove::aabb<3>(box.lo - room, box.hi + room));
+		skinned[m]->bounds_given_ = false;          // (the clips' box: it does not hold a pose made by hand)
 	}
 }
 

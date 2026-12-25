@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A box given with `BasicAnimatedMesh::set_pose_bounds()` holds the mesh in the poses made by hand too, until its vertices change: nothing is worked out of the vertices to
+  cull it. (The box `compute_pose_bounds()` finds is the clips', and does not.) Skinning on the CPU sums the bones' matrices once a vertex, as the shader does, not once for the
+  position and each direction.
 - `.edge` version 14, and only it is read: a file is read by the edge that wrote it (convert a model again from its glTF). A clip's
   sampler keeps its keys as two arrays, `SerializedSampler::times` and `values` (`SERIALIZED_KEY_VALUES`, ten numbers a key), each read
   in one copy; `SerializedKeyframe` is gone. A key no longer has a length and an allocation of its own: a game's player model with its
@@ -24,6 +27,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `BasicAnimatedMesh::skinned_vertex(vertex, skin_matrices)`: one vertex skinned by a palette the caller kept (`skin_matrices()` of some pose), as `skinned_vertices()` does all of them.
 - `VulkanRenderer::display_wait_ms()`: the time spent waiting for the window to give an image to draw into, all in all. `gpu_wait_ms()` counts the
   wait for the last copy into the window too, which nothing told of.
 - Rectangles of a texture uploaded: `Texture::write(rects)` maps the CPU copy as `write()` does and sends only those rectangles of

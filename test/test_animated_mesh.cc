@@ -126,6 +126,51 @@ BOOST_AUTO_TEST_CASE(skinned_vertices_change_positions)
 	BOOST_CHECK(has_motion);
 }
 
+BOOST_AUTO_TEST_CASE(a_vertex_skinned_by_a_palette_kept_is_the_one_of_the_pose_the_palette_was_of)
+{
+	auto model = load_model("test_gltf_loder_animation.glb");
+	auto const *mesh = dynamic_cast<edge::AnimatedMeshPTBNJWT const *>(model->meshes().at(0).get());
+	BOOST_REQUIRE(mesh);
+	model->pose(-1000.0f);
+	std::vector<rove::matrix<4,4>> const kept = mesh->skin_matrices();
+	std::vector<edge::VERTEX_PTBNJWT> const then = mesh->skinned_vertices(model->joints());
+	model->pose(1000.0f);
+	std::vector<edge::VERTEX_PTBNJWT> const now = mesh->skinned_vertices(model->joints());
+	size_t moved = 0;
+	for (std::size_t i = 0; i < then.size(); ++i)
+	{
+		edge::VERTEX_PTBNJWT const v = mesh->skinned_vertex(mesh->vertices()[i], kept);
+		BOOST_REQUIRE(v.position == then[i].position && v.normal == then[i].normal && v.tangent == then[i].tangent && v.binormal == then[i].binormal);
+		moved += v.position != now[i].position;
+	}
+	BOOST_CHECK_GT(moved, 0u);
+	// a palette of another skin is refused, not read past its end
+	BOOST_CHECK_THROW(mesh->skinned_vertex(mesh->vertices()[0], std::span<rove::matrix<4,4> const>()), std::runtime_error);
+}
+
+BOOST_AUTO_TEST_CASE(a_box_given_is_what_holds_a_mesh_posed_by_hand)
+{
+	auto model = load_model("test_gltf_loder_animation.glb");
+	auto *mesh = dynamic_cast<edge::AnimatedMeshPTBNJWT *>(model->meshes().at(0).get());
+	BOOST_REQUIRE(mesh);
+	auto const box = [&] { return mesh->conservative_bounds(model->joints(), *model->joints().front(), rove::matrix<4,4>()).bounds(); };
+	model->pose(0.5f);
+	rove::aabb<3> const worked_out = box();          // (from the vertices and the pose)
+	rove::aabb<3> const given(rove::vec<3>(-7, -8, -9), rove::vec<3>(20, 30, 40));
+	mesh->set_pose_bounds(given);
+	BOOST_CHECK_SMALL((box().lo - given.lo).length() + (box().hi - given.hi).length(), 1e-3f);
+	model->pose(0.7f);           // in every pose after it too
+	BOOST_CHECK_SMALL((box().lo - given.lo).length() + (box().hi - given.hi).length(), 1e-3f);
+	// new vertices forget it
+	model->pose(0.5f);
+	std::vector<edge::VERTEX_PTBNJWT> const own(mesh->vertices().begin(), mesh->vertices().end());
+	mesh->set_own_vertices(own);
+	BOOST_CHECK_SMALL((box().lo - worked_out.lo).length() + (box().hi - worked_out.hi).length(), 1e-3f);
+	// and the box of the clips is not one given: a pose made by hand is not held to it
+	model->compute_pose_bounds();
+	BOOST_CHECK_SMALL((box().lo - worked_out.lo).length() + (box().hi - worked_out.hi).length(), 1e-3f);
+}
+
 BOOST_AUTO_TEST_CASE(own_vertices_are_what_the_generic_ones_would_have_been_and_a_copy_of_the_mesh_keeps_its_own)
 {
 	auto model = load_model("test_gltf_loder_animation.glb"), other = load_model("test_gltf_loder_animation.glb");
