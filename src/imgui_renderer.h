@@ -231,6 +231,13 @@ inline void ImGuiRenderer::update_textures(ImDrawData const *data)
 					texels[4 * i + 0] = texels[4 * i + 1] = texels[4 * i + 2] = 255;
 					texels[4 * i + 3] = pixels[i];
 				}
+				else if ((pixels[4 * i + 0] | pixels[4 * i + 1] | pixels[4 * i + 2] | pixels[4 * i + 3]) == 0)
+				{
+					// what ImGui clears the atlas to, black with no alpha: sent white with none, as the glyphs beside it are, or the
+					// filtering of straight alpha (and the mip levels) would pull that black into their edges
+					texels[4 * i + 0] = texels[4 * i + 1] = texels[4 * i + 2] = 255;
+					texels[4 * i + 3] = 0;
+				}
 				else
 				{
 					texels[4 * i + 0] = pixels[4 * i + 2];

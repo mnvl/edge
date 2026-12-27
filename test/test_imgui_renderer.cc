@@ -333,6 +333,38 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(an_atlas_made_with_mip_levels_is_averaged_where_it
 	}
 }
 
+BOOST_AUTO_TEST_CASE_TEMPLATE(the_atlas_s_cleared_texels_darken_no_edge_they_are_filtered_with, F, Backends)
+{
+	// ImGui clears an atlas to black with no alpha; straight alpha filtered with that black would ring white letters with grey
+	for (bool const mipmaps : {false, true})
+	{
+		ImGuiRendererOptions options;
+		options.atlas_mipmaps = mipmaps;
+		Ui<F> u(options);
+		ImFontAtlas *const atlas = ImGui::GetIO().Fonts;
+		ImFontAtlasRect rect;
+		ImFontAtlasRectId const id = atlas->AddCustomRect(64, 64, &rect);
+		BOOST_REQUIRE(id != ImFontAtlasRectId_Invalid);
+		for (int y = 0; y < rect.h; ++y)
+		{
+			auto *row = static_cast<ImU32 *>(atlas->TexData->GetPixelsAt(rect.x, rect.y + y));
+			for (int x = 0; x < rect.w; ++x)
+				row[x] = x % 2 == 0 ? IM_COL32_WHITE : 0;
+		}
+		// white stripes on nothing, drawn at an eighth over white: half of each pixel is the white there, half the white under it
+		auto const p = u.render([&] {
+			BOOST_REQUIRE(atlas->GetCustomRect(id, &rect));
+			ImDrawList *list = ImGui::GetForegroundDrawList();
+			list->AddRectFilled({0, 0}, {W, H}, IM_COL32_WHITE);
+			list->AddImage(atlas->TexRef, {8, 8}, {16, 16}, rect.uv0, rect.uv1);
+		});
+		for (int y = 8; y < 16; ++y)
+			for (int x = 8; x < 16; ++x)
+				BOOST_REQUIRE_MESSAGE(((p[y * W + x] >> 16) & 0xFF) >= 250, (mipmaps ? "with levels" : "without levels") << ", the pixel " << x
+					<< "," << y << " is " << std::hex << p[y * W + x]);
+	}
+}
+
 BOOST_AUTO_TEST_CASE_TEMPLATE(nothing_queued_draws_nothing, F, Backends)
 {
 	Ui<F> u;

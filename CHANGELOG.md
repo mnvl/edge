@@ -50,6 +50,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Vulkan cleared a target's colours whatever `RenderPassClearState::clear_color` said; `false` now draws over them, as on GLES and Metal.
 - Vulkan cleared a target's depth whatever `RenderPassClearState::clear_depth` said; `false` now keeps it, as on GLES and Metal. The stencil is cleared to `clear_stencil` either way.
+- `ImGuiRenderer`: text no longer has a dark rim: the texels Dear ImGui leaves cleared in its atlas (black with no alpha) are sent white with no alpha, so filtering does not pull black into the letters' edges.
 - Vulkan: a texture written outside a frame (its mapping's end, `batch_upload_textures`) waits for the shaders of the frames submitted before it: a frame still being drawn could show
   the texture written after it.
 - Vulkan: what a pass draws, colour or depth, and a texture's upload are waited for by the vertex shaders that sample it as by the fragment shaders: the barriers named only the
