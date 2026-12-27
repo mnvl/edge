@@ -64,6 +64,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ImGuiRendererOptions::atlas_mipmaps`: `ImGuiRenderer` makes the font atlas with mip levels, for glyphs baked larger than they are drawn (off by default).
 - `Scheduler::set_drop_unseen(true)`: a mesh drawn into such a scheduler makes no draw call for what its camera does not see; it is counted as an invisible call all the same. The camera of its calls
   cannot be changed after (`change_draw_calls_camera` throws `std::logic_error`).
 - `BasicAnimatedMesh::set_hand_pose_bounds(box)`: the box of the poses made by hand alone; `pose_bounds()`, the clips' box, which culls the mesh

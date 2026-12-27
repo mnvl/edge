@@ -40,7 +40,7 @@ template <class F> struct Ui
 	std::unique_ptr<ImGuiRenderer> ui;
 	std::shared_ptr<RenderTarget> target;
 
-	Ui()
+	explicit Ui(ImGuiRendererOptions const &options = {})
 	{
 		BOOST_REQUIRE_MESSAGE(fixture.renderer, "renderer unavailable: " << fixture.error);
 		renderer = fixture.renderer;
@@ -48,7 +48,7 @@ template <class F> struct Ui
 		ImGuiIO &io = ImGui::GetIO();
 		io.IniFilename = nullptr;
 		io.Fonts->AddFontDefault();
-		ui = std::make_unique<ImGuiRenderer>(renderer);
+		ui = std::make_unique<ImGuiRenderer>(renderer, options);
 		target = renderer->create_render_target(W, H, PixelFormat::A8R8G8B8);
 	}
 
@@ -295,6 +295,42 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(an_added_texture_is_drawn_where_the_image_is_and_i
 	BOOST_CHECK_GT(p[22 * W + 22] & 0xFF, 140u);
 	BOOST_CHECK_EQUAL(p[4 * W + 4], BACKGROUND);
 	BOOST_CHECK_EQUAL(p[30 * W + 30], BACKGROUND);
+}
+
+BOOST_AUTO_TEST_CASE_TEMPLATE(an_atlas_made_with_mip_levels_is_averaged_where_it_is_drawn_small, F, Backends)
+{
+	// (a program that bakes its glyphs large and draws them small asks for the levels; unasked, the atlas has none)
+	for (bool const mipmaps : {false, true})
+	{
+		ImGuiRendererOptions options;
+		options.atlas_mipmaps = mipmaps;
+		Ui<F> u(options);
+		ImFontAtlas *const atlas = ImGui::GetIO().Fonts;
+		ImFontAtlasRect rect;
+		ImFontAtlasRectId const id = atlas->AddCustomRect(64, 64, &rect);
+		BOOST_REQUIRE(id != ImFontAtlasRectId_Invalid);
+		// columns two texels wide, black and white, the two in the middle of every 8 white: drawn at an eighth without levels,
+		// each pixel reads those two alone
+		for (int y = 0; y < rect.h; ++y)
+		{
+			auto *row = static_cast<ImU32 *>(atlas->TexData->GetPixelsAt(rect.x, rect.y + y));
+			for (int x = 0; x < rect.w; ++x)
+				row[x] = ((x + 1) / 2) % 2 == 0 ? IM_COL32_WHITE : IM_COL32_BLACK;
+		}
+		auto const p = u.render([&] {
+			BOOST_REQUIRE(atlas->GetCustomRect(id, &rect));
+			ImGui::GetForegroundDrawList()->AddImage(atlas->TexRef, {8, 8}, {16, 16}, rect.uv0, rect.uv1);
+		});
+		for (int y = 8; y < 16; ++y)
+			for (int x = 8; x < 16; ++x)
+			{
+				int const red = int((p[y * W + x] >> 16) & 0xFF);
+				if (mipmaps)
+					BOOST_REQUIRE_MESSAGE(red > 90 && red < 170, "with levels, the pixel " << x << "," << y << " is " << red << ", not the average");
+				else
+					BOOST_REQUIRE_MESSAGE(red > 230, "without levels, the pixel " << x << "," << y << " is " << red);
+			}
+	}
 }
 
 BOOST_AUTO_TEST_CASE_TEMPLATE(nothing_queued_draws_nothing, F, Backends)
