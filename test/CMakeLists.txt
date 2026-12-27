@@ -74,6 +74,8 @@ SET(EDGE_TEST_SOURCES
   test_texture_blending.cc
   test_texture_io.cc
   test_threads.cc
+  test_shader_quad.h
+  test_tone.cc
   test_uber_draw_call.cc
   test_vertex.cc
   test_vertex_color_shader.cc
@@ -137,6 +139,7 @@ IF(NOT EDGE_USE_VULKAN)
     test_fullscreen_copy.cc
     test_dynamic_mesh.cc
     test_vertex_color_shader.cc
+    test_tone.cc
     test_vertex_colors.cc
     test_gltf_pbr.cc
     test_dds.cc

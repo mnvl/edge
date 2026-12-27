@@ -29,3 +29,6 @@ Compile with `glslangValidator -V -I<edge>/src`; from CMake, `EDGE_SHADER_INCLUD
 is that directory. `test_frame_resources.cc` (suite `vulkan_edge_glsl`) checks that every
 name in the header reaches what the C++ API puts there.
 
+
+`edge_tone.glsl` has tone curves (ACES, Khronos PBR Neutral, AgX): linear light in, linear display light out, then `edge_srgb_encode`
+(`edge_brdf.glsl`) where the target is not an sRGB one.

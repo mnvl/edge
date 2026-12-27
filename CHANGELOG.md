@@ -5,6 +5,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `edge_tone.glsl`: tone curves for a shader of your own, `edge_tone_aces`, `edge_tone_neutral` (Khronos PBR Neutral) and `edge_tone_agx`.
+
 ### Changed
 
 - A `Camera` keeps its view-projection matrix and its frustum (`view_projection_matrix()`, `frustum()`) until one of its matrices changes, and a `DrawCall` whether its camera sees it from its
