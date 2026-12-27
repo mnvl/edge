@@ -3,10 +3,12 @@
 
 #include "lod_choice.h"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <string>
 
+#include "camera.h"
 #include "mesh.h"
 #include "model.h"
 
@@ -21,6 +23,41 @@ float pixel_pitch(rove::matrix<4,4> const &projection, unsigned height_pixels)
 	if (!(vertical > 0.0f) || !std::isfinite(vertical))
 		throw std::invalid_argument("pixel_pitch: a projection of no vertical scale ([1][1] is " + std::to_string(projection[1][1]) + ")");
 	return 2.0f / (vertical * static_cast<float>(height_pixels));
+}
+
+float metres_per_pixel(Camera const &camera, unsigned height_pixels, rove::obb<3> const &box)
+{
+	rove::matrix<4, 4> const &projection = camera.projection_matrix();
+	float const pitch = pixel_pitch(projection, height_pixels);
+	rove::vec<3> const eye = camera.eye_point();
+	rove::vec<3> nearest = box.origin;
+	for (rove::vec<3> const &side : {box.tangent, box.normal, box.binormal})
+	{
+		float const along = dot(side, side);
+		if (!std::isfinite(along))
+			throw std::invalid_argument("metres_per_pixel: a box whose edges are not finite");
+		if (along > 0.0f)
+			nearest += side * std::clamp(dot(eye - box.origin, side) / along, 0.0f, 1.0f);
+	}
+	float const distance = length(nearest - eye);
+	if (!std::isfinite(distance))
+		throw std::invalid_argument("metres_per_pixel: a box or an eye that is not finite");
+	return projection[3][3] != 0.0f ? pitch : pitch * distance;       // orthographic: w is 1, whatever the depth
+}
+
+float largest_scale(rove::matrix<4,4> const &world)
+{
+	float most = 0.0f;
+	for (int column = 0; column < 3; ++column)
+	{
+		float const stretch = length(rove::vec<3>(world.ij[column][0], world.ij[column][1], world.ij[column][2]));
+		if (!std::isfinite(stretch))
+			throw std::invalid_argument("largest_scale: a matrix that is not of finite numbers");
+		most = std::max(most, stretch);
+	}
+	if (!(most > 0.0f))
+		throw std::invalid_argument("largest_scale: a matrix that stretches nothing");
+	return most;
 }
 
 namespace
