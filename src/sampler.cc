@@ -44,19 +44,35 @@ void Sampler::add_sample(Key const &key)
 	samples_->push_back(s);
 }
 
+Sampler::Key Sampler::key_at(rove::scalar time) const {
+	if (samples_->empty())
+		throw std::logic_error("a sampler of no keyframes (sid '" + sid_ + "')");
+	Key key;
+	if (time <= samples_->front().key.time)
+		key = samples_->front().key;
+	else if (time >= samples_->back().key.time)
+		key = samples_->back().key;
+	else
+	{
+		samples_type::const_iterator const it = std::upper_bound(samples_->begin(), samples_->end(), time,
+			[](rove::scalar t, Sample const &s) { return t < s.key.time; });
+		Key const &a = (it - 1)->key, &b = it->key;
+		rove::scalar const k = (time - a.time) / (b.time - a.time);
+		rove::scalar const inv_k = 1.0f - k;
+		key = Key{time, a.translation * inv_k + b.translation * k, (it - 1)->rotation_interpolator.interpolate(k), a.scale * inv_k + b.scale * k};
+	}
+	key.time = time;
+	return key;
+}
+
 rove::matrix<4,4> Sampler::get(rove::scalar time) const {
 	if (samples_->empty())
 		throw std::logic_error("a sampler of no keyframes (sid '" + sid_ + "')");
+	// (the ends as they were composed when added)
 	if (time <= samples_->front().key.time) return samples_->front().transform;
 	if (time >= samples_->back().key.time) return samples_->back().transform;
-
-	samples_type::const_iterator const it = std::upper_bound(samples_->begin(), samples_->end(), time,
-		[](rove::scalar t, Sample const &s) { return t < s.key.time; });
-	Key const &a = (it - 1)->key, &b = it->key;
-
-	rove::scalar const k = (time - a.time) / (b.time - a.time);
-	rove::scalar const inv_k = 1.0f - k;
-	return compose(a.translation * inv_k + b.translation * k, (it - 1)->rotation_interpolator.interpolate(k), a.scale * inv_k + b.scale * k);
+	Key const key = key_at(time);
+	return compose(key.translation, key.rotation, key.scale);
 }
 
 }

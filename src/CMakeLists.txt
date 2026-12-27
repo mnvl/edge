@@ -80,6 +80,8 @@ SET(EDGE_CORE_SOURCES
   pipeline.h
   pixel.cc
   pixel.h
+  pose.cc
+  pose.h
   python_bindings.h
   render_target.cc
   render_target.h
@@ -415,7 +417,7 @@ ENDIF()
 # the converter, the CMake lists (they pin the libraries fetched), the patches, rove (its sources, or an installed rove's headers) -- worked out by every build and written only when
 # it changes (etc/cmake/edge_pipeline.cmake), so a source left unhashed is a model that is not made again.
 SET(EDGE_PIPELINE_SOURCES ${EDGE_CORE_SOURCES} ${EDGE_ASSET_SOURCES})
-LIST(FILTER EDGE_PIPELINE_SOURCES EXCLUDE REGEX "^(debug_lines|dynamic_mesh|fullscreen_copy|font|camera|scheduler|draw_call|uber_draw_call|lod_choice|shadow_cascade|shader_dirs)\\.")
+LIST(FILTER EDGE_PIPELINE_SOURCES EXCLUDE REGEX "^(debug_lines|dynamic_mesh|fullscreen_copy|font|camera|scheduler|draw_call|uber_draw_call|lod_choice|shadow_cascade|pose|shader_dirs)\\.")
 LIST(TRANSFORM EDGE_PIPELINE_SOURCES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 FILE(GLOB EDGE_PIPELINE_ROVE ${EDGE_ROVE_HASHED_DIR}/*.h ${EDGE_ROVE_HASHED_DIR}/*.cc)
 LIST(FILTER EDGE_PIPELINE_ROVE EXCLUDE REGEX "/(bind_|python_bindings)[^/]*$")

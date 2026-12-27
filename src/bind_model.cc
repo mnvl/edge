@@ -4,10 +4,12 @@
 #include "python_bindings.h"
 
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
 #include <nanobind/nanobind.h>
+#include <nanobind/stl/optional.h>
 #include <nanobind/stl/shared_ptr.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
@@ -19,6 +21,7 @@
 #include "mesh.h"
 #include "model_builder.h"
 #include "model_cache.h"
+#include "pose.h"
 #if defined(EDGE_PYEDGE_ASSET_TOOLS)
 #include "model_convert.h"
 #endif
@@ -87,6 +90,16 @@ void bind_render_model(nb::module_ &m, char const *model_name)
         .def("get_bounds", pyedge::deprecated<ModelType>("Model.get_bounds(w) is Model.bounds(w)",
             static_cast<rove::aabb<3> (ModelType::*)(rove::matrix<4,4> const &) const>(&ModelType::bounds)), "world_matrix"_a)
         .def("check", &ModelType::check)
+        .def("capture_pose", [](ModelType const &self) { return edge::capture_pose(self); },
+            "The joints as they are, a Pose.")
+        .def("clip_pose", [](ModelType const &self, std::size_t animation, float time, edge::Pose const &base) {
+                return edge::clip_pose(self, *self.animations().at(animation), time, base); },
+            "animation"_a, "time"_a, "base"_a,
+            "`base` with what clip `animation` animates as it is at `time`; the model is not moved.")
+        .def("joint_mask", [](ModelType const &self, std::string const &root) { return edge::joint_mask(self, root); }, "root"_a,
+            "1 for the joint of this name and all under it, 0 for the rest: blend_poses()'s mask.")
+        .def("apply_pose", [](ModelType &self, edge::Pose const &pose) { edge::apply_pose(self, pose); }, "pose"_a,
+            "The joints set to the pose and rebuilt.")
         .def_prop_ro("lod_count", &ModelType::lod_count,
             "Levels of detail: 1 for a model made without any, else the most any mesh has (draw() takes 0 to lod_count - 1).")
         .def("lod_error", &ModelType::lod_error, "lod"_a,
@@ -152,6 +165,13 @@ void bind_render_model(nb::module_ &m, char const *model_name)
 
 void bind_model(nb::module_ &m)
 {
+    nb::class_<edge::Pose>(m, "Pose", "Each joint's transform from its parent (src/pose.h)")
+        .def("__len__", [](edge::Pose const &self) { return self.joints.size(); });
+    m.def("blend_poses", [](edge::Pose const &a, edge::Pose const &b, float weight, std::optional<std::vector<float>> const &mask) {
+            return mask ? edge::blend_poses(a, b, weight, *mask) : edge::blend_poses(a, b, weight); },
+        "a"_a, "b"_a, "weight"_a, "mask"_a = nb::none(),
+        "From a (weight 0) to b (1), a joint's weight times its mask value where there is a mask. ValueError for what does not fit.");
+
     nb::class_<edge::Joint>(m, "Joint")
         .def_prop_ro("index", [](edge::Joint const &self) { return self.index; })
         .def_prop_ro("id", [](edge::Joint const &self) { return self.id; })

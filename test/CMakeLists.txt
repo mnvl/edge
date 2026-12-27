@@ -57,6 +57,7 @@ SET(EDGE_TEST_SOURCES
   test_model_lod.cc
   test_morph_targets.cc
   test_occlusion.cc
+  test_pose.cc
   test_pose_bounds.cc
   test_renderer.cc
   test_renderer_contract.cc

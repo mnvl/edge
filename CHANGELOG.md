@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Poses as data (`pose.h`): `capture_pose()`, `clip_pose()` reads a clip without moving the model, `blend_poses()` cross-fades two, all
+  joints or those of a `joint_mask()`, and `apply_pose()` puts one on the model (pyedge: methods of a model, and `blend_poses`).
 - Sun shadows: `cascade_splits()` and `fit_shadow_cascade()` (`shadow_cascade.h`, pyedge too), a map's camera that does not shimmer, and
   `edge_shadow.glsl` to read it (3 x 3 comparisons, a single map or a layer of an array). `Camera.view_projection_matrix` in pyedge.
 - `edge_tone.glsl`: tone curves for a shader of your own, `edge_tone_aces`, `edge_tone_neutral` (Khronos PBR Neutral) and `edge_tone_agx`.
