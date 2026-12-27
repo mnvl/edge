@@ -196,11 +196,12 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(the_passes_refuse_what_they_cannot_do, F, AllBacke
 	BOOST_CHECK_THROW(Bloom(renderer, 8, 8, 0), std::invalid_argument);
 	BOOST_CHECK_THROW(Bloom(renderer, 64, 8, 4), std::invalid_argument);        // the fourth level would have no rows
 	BOOST_CHECK_THROW(Bloom(renderer, 0, 8, 1), std::invalid_argument);
-	Bloom bloom(renderer, 16, 16, 2);
-	std::shared_ptr<Texture> const source = renderer->create_texture(16, 16, PixelFormat::A8R8G8B8);
+	Bloom bloom(renderer, SIZE, SIZE, 2);
+	auto const source = grey_picture(renderer, [](int, int) { return uint8_t(0); });      // (written: an unwritten texture has no layout)
 	std::shared_ptr<RenderTarget> const target = renderer->create_render_target(16, 16, PixelFormat::A8R8G8B8);
 	renderer->begin_frame();
 	BOOST_CHECK_THROW(bloom.render(nullptr, 1), std::invalid_argument);
+	BOOST_CHECK_THROW(bloom.render(renderer->create_texture(16, 16, PixelFormat::A8R8G8B8), 1), std::invalid_argument);     // not its size
 	BOOST_CHECK_THROW(bloom.render(source, -1), std::invalid_argument);
 	BOOST_CHECK_THROW(bloom.render(source, std::numeric_limits<float>::quiet_NaN()), std::invalid_argument);
 	renderer->begin_pass(target);

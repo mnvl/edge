@@ -11,6 +11,7 @@
 #include "material.h"
 #include "render_target.h"
 #include "renderer.h"
+#include "texture.h"
 
 namespace edge
 {
@@ -35,7 +36,7 @@ void check_amount(float value, char const *what)
 
 Bloom::Bloom(std::shared_ptr<Renderer> const &renderer, int width, int height, unsigned levels):
 	renderer_(renderer), down_(renderer, "bloom_down_fragment.spv"), up_(renderer, "bloom_up_fragment.spv"),
-	over_(renderer, "bloom_up_fragment.spv")
+	over_(renderer, "bloom_up_fragment.spv"), width_(width), height_(height)
 {
 	if (levels == 0 || levels >= 31 || width <= 0 || height <= 0 || (std::min(width, height) >> levels) == 0)
 		throw std::invalid_argument("Bloom: " + std::to_string(levels) + " levels of a picture of " + std::to_string(width) + " x " +
@@ -52,6 +53,9 @@ void Bloom::render(std::shared_ptr<Texture> const &source, float threshold)
 	if (!source)
 		throw std::invalid_argument("Bloom::render: no source");
 	check_amount(threshold, "a threshold");
+	if (source->width() != width_ || source->height() != height_)
+		throw std::invalid_argument("Bloom::render: a source of " + std::to_string(source->width()) + " x " + std::to_string(source->height())
+			+ " for a Bloom of " + std::to_string(width_) + " x " + std::to_string(height_));
 	for (std::size_t i = 0; i < levels_.size(); ++i)
 	{
 		down_.material()->set_extra_parameter(0, rove::vec<4>(threshold, i == 0 ? 1.0f : 0.0f, 0, 0));
