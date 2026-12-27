@@ -11,6 +11,8 @@ SET(EDGE_CORE_SOURCES
   animated_model.h
   animation.cc
   animation.h
+  bloom.cc
+  bloom.h
   buffer_usage.h
   camera.cc
   camera.h
@@ -30,6 +32,8 @@ SET(EDGE_CORE_SOURCES
   dynamic_mesh.h
   fullscreen_copy.cc
   fullscreen_copy.h
+  fxaa.cc
+  fxaa.h
   gltf_animation.cc
   gltf_loader.cc
   gltf_loader.h
@@ -304,6 +308,9 @@ IF(EDGE_USE_VULKAN OR EDGE_USE_GLES OR EDGE_USE_METAL)
     ${VK_SHADER_BINARY_DIR}/copy_fragment.spv
     ${VK_SHADER_BINARY_DIR}/ui_vertex.spv
     ${VK_SHADER_BINARY_DIR}/ui_fragment.spv
+    ${VK_SHADER_BINARY_DIR}/fxaa_fragment.spv
+    ${VK_SHADER_BINARY_DIR}/bloom_down_fragment.spv
+    ${VK_SHADER_BINARY_DIR}/bloom_up_fragment.spv
   )
 
   ADD_CUSTOM_COMMAND(
@@ -346,8 +353,8 @@ IF(EDGE_USE_VULKAN OR EDGE_USE_GLES OR EDGE_USE_METAL)
     VERBATIM
   )
 
-  # FullscreenCopy's (copy_*) and ImGuiRenderer's (ui_*)
-  FOREACH(shader copy_vertex copy_fragment ui_vertex ui_fragment)
+  # FullscreenCopy's (copy_*), ImGuiRenderer's (ui_*), Fxaa's and Bloom's
+  FOREACH(shader copy_vertex copy_fragment ui_vertex ui_fragment fxaa_fragment bloom_down_fragment bloom_up_fragment)
     STRING(REGEX REPLACE ".*_(vert|frag).*" "\\1" stage ${shader})
     ADD_CUSTOM_COMMAND(
       OUTPUT ${VK_SHADER_BINARY_DIR}/${shader}.spv
@@ -417,7 +424,7 @@ ENDIF()
 # the converter, the CMake lists (they pin the libraries fetched), the patches, rove (its sources, or an installed rove's headers) -- worked out by every build and written only when
 # it changes (etc/cmake/edge_pipeline.cmake), so a source left unhashed is a model that is not made again.
 SET(EDGE_PIPELINE_SOURCES ${EDGE_CORE_SOURCES} ${EDGE_ASSET_SOURCES})
-LIST(FILTER EDGE_PIPELINE_SOURCES EXCLUDE REGEX "^(debug_lines|dynamic_mesh|fullscreen_copy|font|camera|scheduler|draw_call|uber_draw_call|lod_choice|shadow_cascade|pose|shader_dirs)\\.")
+LIST(FILTER EDGE_PIPELINE_SOURCES EXCLUDE REGEX "^(debug_lines|dynamic_mesh|fullscreen_copy|font|camera|scheduler|draw_call|uber_draw_call|lod_choice|shadow_cascade|pose|fxaa|bloom|shader_dirs)\\.")
 LIST(TRANSFORM EDGE_PIPELINE_SOURCES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 FILE(GLOB EDGE_PIPELINE_ROVE ${EDGE_ROVE_HASHED_DIR}/*.h ${EDGE_ROVE_HASHED_DIR}/*.cc)
 LIST(FILTER EDGE_PIPELINE_ROVE EXCLUDE REGEX "/(bind_|python_bindings)[^/]*$")

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2004-2026 Manvel Avetisian
 
+#include "bloom.h"
+#include "fxaa.h"
 #include "python_bindings.h"
 
 #include <memory>
@@ -235,6 +237,15 @@ std::shared_ptr<edge::Renderer> create_renderer(int width, int height, std::stri
 
 void bind_renderer(nb::module_ &m)
 {
+    // src/fxaa.h, src/bloom.h
+    nb::class_<edge::Fxaa>(m, "Fxaa", "Draws a finished picture over the pass's target with the steps of hard edges smoothed")
+        .def(nb::init<std::shared_ptr<edge::Renderer> const &>(), "renderer"_a)
+        .def("draw", &edge::Fxaa::draw, "source"_a);
+    nb::class_<edge::Bloom>(m, "Bloom", "What is brighter than a threshold in a linear picture, spread and added back")
+        .def(nb::init<std::shared_ptr<edge::Renderer> const &, int, int, unsigned>(), "renderer"_a, "width"_a, "height"_a, "levels"_a)
+        .def("render", &edge::Bloom::render, "source"_a, "threshold"_a, "In a frame, outside a pass.")
+        .def("draw", &edge::Bloom::draw, "intensity"_a, "In a pass, after a render().");
+
     // The formats are enums that are numbers too: a function that takes one takes its number, and pyedge.PIXEL_FORMAT_* and
     // INDEX_FORMAT_* (the names before 2026-11) are those numbers.
     auto pixel_format = nb::enum_<edge::PixelFormat>(m, "PixelFormat", nb::is_arithmetic());

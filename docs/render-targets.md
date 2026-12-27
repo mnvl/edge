@@ -43,3 +43,9 @@ holds each of these to the pixels on Vulkan and OpenGL ES.
 map and its texel's size; `cascade_splits()` the slices. Draw the casters with that camera into a depth target (a layer a cascade), set it
 with `set_global_shadow_texture`, hand its `view_projection_matrix()` to the shader, and read with `edge_shadow.glsl`'s `edge_shadow()` or
 `edge_shadow_layer()`.
+
+## Passes over a finished picture
+
+`Bloom(renderer, width, height, levels)`: `render(scene, threshold)` in a frame, outside a pass, from a linear (half float) target of
+the scene; `draw(intensity)` in the pass that shows it adds the bloom. `Fxaa(renderer).draw(picture)` smooths hard edges of a picture as
+it will be shown (after tone mapping and sRGB). Both are off unless called.

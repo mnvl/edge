@@ -18,6 +18,11 @@ namespace edge
 {
 
 FullscreenCopy::FullscreenCopy(std::shared_ptr<Renderer> const &renderer):
+	FullscreenCopy(renderer, "copy_fragment.spv")
+{
+}
+
+FullscreenCopy::FullscreenCopy(std::shared_ptr<Renderer> const &renderer, std::string const &fragment_shader):
 	renderer_(renderer)
 {
 	if (!renderer_)
@@ -35,7 +40,7 @@ FullscreenCopy::FullscreenCopy(std::shared_ptr<Renderer> const &renderer):
 	vertices.unmap();
 
 	material_ = renderer_->create_material();
-	material_->set_shader_program(renderer_->create_shader_program("copy_vertex.spv", "copy_fragment.spv"));
+	material_->set_shader_program(renderer_->create_shader_program("copy_vertex.spv", fragment_shader));
 	material_->set_cull_mode(Material::CullMode::NONE);
 	material_->set_zwrite_enabled(false);
 	draw_ = renderer_->create_draw_call();

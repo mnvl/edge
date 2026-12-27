@@ -57,6 +57,7 @@ SET(EDGE_TEST_SOURCES
   test_model_lod.cc
   test_morph_targets.cc
   test_occlusion.cc
+  test_post.cc
   test_pose.cc
   test_pose_bounds.cc
   test_renderer.cc
@@ -143,6 +144,7 @@ IF(NOT EDGE_USE_VULKAN)
     test_vertex_color_shader.cc
     test_tone.cc
     test_shadow.cc
+    test_post.cc
     test_vertex_colors.cc
     test_gltf_pbr.cc
     test_dds.cc

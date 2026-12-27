@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `Fxaa` (smooths the steps of hard edges of a finished picture) and `Bloom` (spreads light over a threshold and adds it back), passes
+  like `FullscreenCopy` (pyedge too). `FullscreenCopy` takes a fragment shader of your own and gives its material.
 - Poses as data (`pose.h`): `capture_pose()`, `clip_pose()` reads a clip without moving the model, `blend_poses()` cross-fades two, all
   joints or those of a `joint_mask()`, and `apply_pose()` puts one on the model (pyedge: methods of a model, and `blend_poses`).
 - Sun shadows: `cascade_splits()` and `fit_shadow_cascade()` (`shadow_cascade.h`, pyedge too), a map's camera that does not shimmer, and
