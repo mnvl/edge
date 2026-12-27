@@ -28,14 +28,15 @@ public:
 	/// when it ends.
 	VkRenderPass get(VkFormat color_format, bool keep_depth = false);
 	/// The pass of these colour attachments, in their order (attachment i, the fragment shader's output i), and the depth after them.
-	/// With more than one of @p samples the colours and the depth are images of that many, the colours thrown away once resolved into
-	/// one more attachment each, after the depth.
-	VkRenderPass get(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples = 1);
+	/// With more than one of @p samples the colours and the depth are images of that many, the colours resolved into
+	/// one more attachment each, after the depth.  With @p load_color the colours (or their samples) are drawn over instead of
+	/// cleared; such a pass is compatible with the clearing one, whose framebuffers and pipelines it takes.
+	VkRenderPass get(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples = 1, bool load_color = false);
 
 private:
 	VkDevice device_;
 	VkFormat depth_format_;
-	std::map<std::tuple<std::vector<VkFormat>, bool, int>, VkRenderPass> passes_;
+	std::map<std::tuple<std::vector<VkFormat>, bool, int, bool>, VkRenderPass> passes_;
 };
 
 }

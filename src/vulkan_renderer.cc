@@ -425,9 +425,9 @@ VkRenderPass VulkanRenderer::offscreen_render_pass(VkFormat color_format, bool k
 	return render_pass_cache_->get(color_format, keep_depth);
 }
 
-VkRenderPass VulkanRenderer::offscreen_render_pass(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples)
+VkRenderPass VulkanRenderer::offscreen_render_pass(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples, bool load_color)
 {
-	return render_pass_cache_->get(color_formats, keep_depth, samples);
+	return render_pass_cache_->get(color_formats, keep_depth, samples, load_color);
 }
 
 VkFormat VulkanRenderer::depth_format() const
@@ -860,7 +860,8 @@ void VulkanRenderer::begin_render_pass(std::shared_ptr<RenderTarget> const &targ
 	VkRenderPassBeginInfo render_pass_info;
 	std::memset(&render_pass_info, 0, sizeof(render_pass_info));
 	render_pass_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-	render_pass_info.renderPass = selected_render_pass;
+	// (the loading pass is compatible with the clearing one: the pipelines and secondary command buffers go by the latter)
+	render_pass_info.renderPass = clear_state.clear_color ? selected_render_pass : vulkan_target->loading_render_pass();
 	render_pass_info.framebuffer = selected_framebuffer;
 	render_pass_info.renderArea.offset.x = 0;
 	render_pass_info.renderArea.offset.y = 0;

@@ -147,7 +147,7 @@ public:
 	VkPipelineLayout pipeline_layout() const;
 	/// See VulkanRenderPassCache.
 	VkRenderPass offscreen_render_pass(VkFormat color_format, bool keep_depth = false);
-	VkRenderPass offscreen_render_pass(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples = 1);
+	VkRenderPass offscreen_render_pass(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples = 1, bool load_color = false);
 	VkFormat depth_format() const;
 
 

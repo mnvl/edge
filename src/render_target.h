@@ -25,6 +25,7 @@ struct RenderPassClearState
 	{
 	}
 
+	/// False: the pass draws over what the target's colours hold (the clear colour is unused).  A target never drawn holds anything.
 	bool clear_color;
 	float clear_color_r;
 	float clear_color_g;
