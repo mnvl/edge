@@ -63,7 +63,9 @@ void record_depth_layout_transition(VkCommandBuffer command_buffer, VkImage imag
 	bool const stencil = format == VK_FORMAT_D32_SFLOAT_S8_UINT || format == VK_FORMAT_D24_UNORM_S8_UINT || format == VK_FORMAT_D16_UNORM_S8_UINT;
 	VkImageAspectFlags const aspect = VK_IMAGE_ASPECT_DEPTH_BIT | (stencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
 	ImageUse const undefined = {VK_IMAGE_LAYOUT_UNDEFINED, 0, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT};
-	if (old_layout == undefined.layout && new_layout == SHADER_READ.layout)
+	if (old_layout == undefined.layout && new_layout == attachment.layout)
+		record_image_barrier(command_buffer, image, undefined, attachment, 0, 1, VK_REMAINING_ARRAY_LAYERS, aspect);
+	else if (old_layout == undefined.layout && new_layout == SHADER_READ.layout)
 		record_image_barrier(command_buffer, image, undefined, SHADER_READ, 0, 1, VK_REMAINING_ARRAY_LAYERS, aspect);
 	else if (old_layout == attachment.layout && new_layout == SHADER_READ.layout)
 		record_image_barrier(command_buffer, image, attachment, SHADER_READ, 0, 1, VK_REMAINING_ARRAY_LAYERS, aspect);

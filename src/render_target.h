@@ -31,6 +31,8 @@ struct RenderPassClearState
 	float clear_color_g;
 	float clear_color_b;
 	float clear_color_a;
+	/// False: the pass's depth test is against what the target's depth holds (the clear depth is unused).  The stencil, where there is
+	/// one (Vulkan), is cleared to clear_stencil either way.
 	bool clear_depth;
 	float clear_depth_value;
 	uint32_t clear_stencil;

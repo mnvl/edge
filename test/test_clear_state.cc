@@ -2,7 +2,8 @@
 // Copyright (c) 2004-2026 Manvel Avetisian
 
 // Contract of RenderPassClearState::clear_color = false: the pass draws over what the target's colours held, whatever the clear colour
-// says; with it true they are the clear colour again.  The depth goes by clear_depth alone.  On every backend that draws.
+// says; with it true they are the clear colour again.  The same for the depth with clear_depth, the two apart.  On every backend that
+// draws.
 
 #include <array>
 #include <cstdint>
@@ -35,7 +36,7 @@ using Pixel = std::array<uint8_t, 4>;       // B, G, R, A
 Pixel const RED = {0, 0, 255, 255}, GREEN = {0, 255, 0, 255};
 
 /// The whole target (or, `half`, the half below its diagonal) flat in (r, g, b).
-std::shared_ptr<DrawCall> paint(std::shared_ptr<Renderer> const &renderer, float r, float g, float b, bool half = false)
+std::shared_ptr<DrawCall> paint(std::shared_ptr<Renderer> const &renderer, float r, float g, float b, bool half = false, float z = 0.5f)
 {
 	std::shared_ptr<VertexBuffer> const vb = renderer->create_vertex_buffer(VertexTraits::of<VERTEX_PT>(), sizeof(VERTEX_PT) * 3);
 	auto vertices = vb->write(Contents::DISCARD);
@@ -44,7 +45,7 @@ std::shared_ptr<DrawCall> paint(std::shared_ptr<Renderer> const &renderer, float
 	for (int i = 0; i < 3; ++i)
 	{
 		float const *xy = half ? lower[i] : whole[i];
-		v[i].position = rove::vec<3>(xy[0], xy[1], 0.5f);
+		v[i].position = rove::vec<3>(xy[0], xy[1], z);
 		v[i].texcoords = rove::vec<2>(0, 0);
 	}
 	vertices.unmap();
@@ -214,6 +215,66 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(the_depth_is_cleared_when_the_colour_is_not, F, Ba
 	renderer->finish_frame();
 	for (Pixel const &p : pixels_of(target->color_texture()))
 		BOOST_CHECK(p == GREEN);
+}
+
+BOOST_AUTO_TEST_CASE_TEMPLATE(a_pass_that_does_not_clear_the_depth_is_tested_against_what_was_there, F, Backends)
+{
+	F fixture;
+	BOOST_REQUIRE_MESSAGE(fixture.renderer, "renderer unavailable: " << fixture.error);
+	std::shared_ptr<Renderer> const renderer = fixture.renderer;
+	// near over the half below the diagonal from the bottom left; far over everything
+	auto const near_half = paint(renderer, 0, 1, 0, true, 0.2f);
+	auto const far_red = paint(renderer, 1, 0, 0, false, 0.8f), far_green = paint(renderer, 0, 1, 0, false, 0.8f);
+	RenderTargetFormat format;
+	format.color_formats = {PixelFormat::A8R8G8B8};
+	for (bool readable : {false, true})
+		for (int samples : {1, 4})
+		{
+			if (readable && samples > 1)
+				continue;
+			BOOST_TEST_CONTEXT("readable depth " << readable << ", " << samples << " samples")
+			{
+				format.readable_depth = readable;
+				format.samples = samples;
+				auto const target = renderer->create_render_target(SIZE, SIZE, format);
+				auto const draw = [&](RenderPassClearState const &state, std::shared_ptr<DrawCall> const &call) {
+					renderer->begin_pass(target, state);
+					call->execute();
+					renderer->end_pass();
+				};
+				// colour cleared, depth kept: what is behind the near half stays hidden, over the new clear colour
+				RenderPassClearState depth_kept = clear_to_red();
+				depth_kept.clear_depth = false;
+				renderer->begin_frame();
+				draw(RenderPassClearState(), near_half);
+				renderer->finish_frame();
+				renderer->begin_frame();             // (in a later frame too)
+				draw(depth_kept, far_green);
+				renderer->finish_frame();
+				std::vector<Pixel> const hidden = pixels_of(target->color_texture());
+				BOOST_CHECK(hidden[(SIZE - 2) * SIZE + SIZE - 2] == RED);      // behind the near half
+				BOOST_CHECK(hidden[2 * SIZE + 2] == GREEN);                    // beside it
+
+				// both kept
+				RenderPassClearState both = keep();
+				both.clear_depth = false;
+				renderer->begin_frame();
+				draw(RenderPassClearState(), near_half);
+				draw(both, far_red);
+				renderer->finish_frame();
+				std::vector<Pixel> const over = pixels_of(target->color_texture());
+				BOOST_CHECK(over[(SIZE - 2) * SIZE + SIZE - 2] == GREEN);
+				BOOST_CHECK(over[2 * SIZE + 2] == RED);
+
+				// and a pass that does clear the depth draws over all of it
+				renderer->begin_frame();
+				draw(both, far_red);
+				draw(keep(), far_red);
+				renderer->finish_frame();
+				for (Pixel const &p : pixels_of(target->color_texture()))
+					BOOST_CHECK(p == RED);
+			}
+		}
 }
 
 BOOST_AUTO_TEST_SUITE_END()

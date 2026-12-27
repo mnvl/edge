@@ -107,6 +107,8 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanRenderer *renderer, int width, int 
 			// one depth for every layer, where it is thrown away: a pass draws one layer, and clears it first
 			std::shared_ptr<DepthImage> const shared = depth_texture ? nullptr
 				: std::make_shared<DepthImage>(context_, extent_, renderer->depth_format(), 1);
+			if (shared)
+				renderer->transition_depth_layout(shared->image.image, renderer->depth_format());
 			for (int i = 0; i < layers(); ++i)
 				layer_targets_.push_back(std::shared_ptr<RenderTarget>(new VulkanRenderTarget(renderer, width, height, color_textures, depth_texture, i,
 					shared, 1)));
@@ -164,7 +166,8 @@ void VulkanRenderTarget::create_offscreen_resources()
 			return;         // a target of layers: its layers' targets draw them
 	}
 	render_pass_ = renderer().offscreen_render_pass(color_formats, depth_texture != nullptr, samples());
-	loading_render_pass_ = renderer().offscreen_render_pass(color_formats, depth_texture != nullptr, samples(), true);
+	for (int i = 0; i < 4; ++i)
+		render_passes_[i] = renderer().offscreen_render_pass(color_formats, depth_texture != nullptr, samples(), i & 1, i & 2);
 	if (render_pass_ == VK_NULL_HANDLE)
 	{
 		throw std::logic_error("Vulkan offscreen render pass is not available");
@@ -180,6 +183,7 @@ void VulkanRenderTarget::create_offscreen_resources()
 	if (!depth_texture && !depth_image_)
 	{
 		depth_image_ = std::make_shared<DepthImage>(context_, extent_, depth_format, samples());
+		renderer().transition_depth_layout(depth_image_->image.image, depth_format);
 	}
 	VkImage const depth_image = depth_texture ? depth_texture->image() : depth_image_->image.image;
 
