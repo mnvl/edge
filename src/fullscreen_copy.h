@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <string>
+
 #include "forward.h"
 
 namespace edge
@@ -16,6 +18,12 @@ class FullscreenCopy
 public:
 	/// std::invalid_argument for no renderer.
 	explicit FullscreenCopy(std::shared_ptr<Renderer> const &renderer);
+
+	/// The same triangle drawn by `fragment_shader` (its .spv), which reads the source as its diffuse texture 0.
+	FullscreenCopy(std::shared_ptr<Renderer> const &renderer, std::string const &fragment_shader);
+
+	/// The material it draws with: its parameters, blending, shader.  A draw takes it as it is then.
+	std::shared_ptr<Material> const &material() const { return material_; }
 
 	/// In a pass (std::logic_error outside one, as any draw); std::invalid_argument for no texture.
 	void draw(std::shared_ptr<Texture> const &source);

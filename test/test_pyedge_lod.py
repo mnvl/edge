@@ -137,3 +137,18 @@ def test_an_octree_is_of_the_level_asked_for_and_of_level_zero_unasked(tmp_path)
     assert model.build_octree(world, lod=9).size == triangles[2]
     with pytest.raises(TypeError):
         model.build_octree(world, -1)
+
+
+def test_a_pixel_s_span_and_a_placement_s_scale_reach_python():
+    camera = pyedge.Camera()
+    camera.set_perspective_projection(1.57079632679, 1.0, 0.1, 100.0)
+    camera.look_at(pyrove.vec3(0, 0, 0), pyrove.vec3(0, 0, -1), pyrove.vec3(0, 1, 0))
+    box = pyrove.obb3(pyrove.aabb3(pyrove.vec3(-1, -1, -12), pyrove.vec3(1, 1, -8)))
+    pitch = pyedge.pixel_pitch(camera.projection_matrix, 512)
+    assert pyedge.metres_per_pixel(camera, 512, box) == pytest.approx(8 * pitch, rel=1e-4)
+    world = pyrove.mat4()
+    world.identity()
+    world.scale(pyrove.vec3(2, 5, 3))
+    assert pyedge.largest_scale(world) == pytest.approx(5.0)
+    with pytest.raises(ValueError):
+        pyedge.metres_per_pixel(camera, 0, box)

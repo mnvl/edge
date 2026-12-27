@@ -141,7 +141,9 @@ std::shared_ptr<RenderTarget> NullRenderer::do_create_render_target(int width, i
 	if (depth_texture)
 		static_cast<NullTexture &>(*depth_texture).mark_depth();
 	std::shared_ptr<Texture> stencil_texture = format.readable_depth && !layers ? create_texture(width, height, PixelFormat::R8UI) : std::shared_ptr<Texture>();
-	return std::make_shared<NullRenderTarget>(this, width, height, color_textures, depth_texture, stencil_texture);
+	auto target = std::make_shared<NullRenderTarget>(this, width, height, color_textures, depth_texture, stencil_texture);
+	target->set_samples(format.samples);
+	return target;
 }
 
 std::shared_ptr<Material> NullRenderer::create_material()

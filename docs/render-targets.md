@@ -36,3 +36,22 @@ Edge draws images top row first, while a cube's faces are laid out for images dr
 in y (`set_cube_face(eye, 2, ...)` looks along -y), and `edge_cube_direction` mirrors the direction back.  `test/test_render_targets.cc`
 holds each of these to the pixels on Vulkan and OpenGL ES.
 
+
+## Sun shadows
+
+`fit_shadow_cascade(view, near, far, light_direction, resolution, caster_distance)` (`shadow_cascade.h`) gives the camera of a slice's
+map and its texel's size; `cascade_splits()` the slices. Draw the casters with that camera into a depth target (a layer a cascade), set it
+with `set_global_shadow_texture`, hand its `view_projection_matrix()` to the shader, and read with `edge_shadow.glsl`'s `edge_shadow()` or
+`edge_shadow_layer()`.
+
+## Passes over a finished picture
+
+`Bloom(renderer, width, height, levels)`: `render(scene, threshold)` in a frame, outside a pass, from a linear (half float) target of
+the scene; `draw(intensity)` in the pass that shows it adds the bloom. `Fxaa(renderer).draw(picture)` smooths hard edges of a picture as
+it will be shown (after tone mapping and sRGB). Both are off unless called.
+
+## Multisampling
+
+`RenderTargetFormat::samples` (2, 4 or 8; at most `max_samples()`, and 4 everywhere) draws that many samples a pixel and resolves them
+into the colour textures when the pass ends. The colours are `X8R8G8B8`, `A8R8G8B8` or `R16G16B16A16F`; there are no layers, cube or
+readable depth: draw a depth the passes sample into a target of its own. Show the colour texture with `FullscreenCopy`.

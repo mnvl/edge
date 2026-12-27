@@ -8,6 +8,7 @@
 #include <vulkan/vulkan.h>
 #include "render_target.h"
 #include "vulkan_device_context.h"
+#include "vulkan_memory.h"
 
 namespace edge
 {
@@ -20,9 +21,10 @@ public:
 	/// A target drawing into @p color_textures (VulkanTextures of the target's size; none for a target of depth alone) and, with
 	/// @p depth_texture (a depth VulkanTexture of its size), drawing its depth into it and keeping it; without, into a depth image of its own
 	/// that each pass throws away.  Textures of layers make a target of layers, which has no framebuffer and makes the target of each
-	/// layer; @p layer >= 0 is that target, drawing into layer @p layer through views of that layer alone.
+	/// layer; @p layer >= 0 is that target, drawing into layer @p layer through views of that layer alone.  With more than one of
+	/// @p samples the passes draw images of its own of that many and resolve them into @p color_textures.
 	VulkanRenderTarget(VulkanRenderer *renderer, int width, int height, std::vector<std::shared_ptr<Texture>> const &color_textures,
-		std::shared_ptr<Texture> const &depth_texture = std::shared_ptr<Texture>(), int layer = -1);
+		std::shared_ptr<Texture> const &depth_texture = std::shared_ptr<Texture>(), int layer = -1, int samples = 1);
 	~VulkanRenderTarget() override;
 
 	/// The pass and framebuffer the target is drawn with: none for a target of layers (its layers' targets have them).
@@ -40,7 +42,7 @@ private:
 	struct DepthImage;
 	/// The target of layer @p layer, drawing its depth into @p depth_image when it keeps none (null: an image of its own).
 	VulkanRenderTarget(VulkanRenderer *renderer, int width, int height, std::vector<std::shared_ptr<Texture>> const &color_textures,
-		std::shared_ptr<Texture> const &depth_texture, int layer, std::shared_ptr<DepthImage> const &depth_image);
+		std::shared_ptr<Texture> const &depth_texture, int layer, std::shared_ptr<DepthImage> const &depth_image, int samples);
 
 	// Keeps the device alive for as long as this target's framebuffer and
 	// depth attachment exist, whichever is released last.
@@ -51,6 +53,9 @@ private:
 	std::shared_ptr<DepthImage> depth_image_;      // the depth no one reads (none with a readable depth: the depth texture has it)
 	VkImageView depth_image_view_;     // the attachment's view: of depth_image_ or of the depth texture's image (its layer)
 	std::vector<VkImageView> layer_views_;     // a layer's target's: the colour attachments' views of that layer
+	// a multisampled target's: what its passes draw, one image a colour
+	std::vector<VulkanImage> sample_images_;
+	std::vector<VkImageView> sample_views_;
 
 	VkDevice device() const { return context_->device(); }
 	/// Throws once the renderer is gone — everything but destruction needs it.

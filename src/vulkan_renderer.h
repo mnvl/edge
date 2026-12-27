@@ -131,6 +131,7 @@ public:
 	std::shared_ptr<RenderTarget> default_render_target() override;
 	/// The device's maxColorAttachments, or its maxFragmentOutputAttachments where that is fewer.
 	unsigned max_color_attachments() const override;
+	int max_samples() const override;
 	std::shared_ptr<Material> create_material() override;
 	/// As many as asked for: a pass of one list is recorded into the frame's command buffer, a pass of several into a secondary
 	/// command buffer for each, recorded by threads of their own.
@@ -146,7 +147,7 @@ public:
 	VkPipelineLayout pipeline_layout() const;
 	/// See VulkanRenderPassCache.
 	VkRenderPass offscreen_render_pass(VkFormat color_format, bool keep_depth = false);
-	VkRenderPass offscreen_render_pass(std::vector<VkFormat> const &color_formats, bool keep_depth);
+	VkRenderPass offscreen_render_pass(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples = 1);
 	VkFormat depth_format() const;
 
 
@@ -305,6 +306,7 @@ private:
 	VkCommandBuffer active_command_buffer_;
 	VkRenderPass active_pass_render_pass_;
 	uint32_t active_pass_color_attachments_ = 0;      // the colours of the pass's target, which its pipelines blend
+	int active_pass_samples_ = 1;
 	std::shared_ptr<RenderTarget> default_render_target_;
 
 

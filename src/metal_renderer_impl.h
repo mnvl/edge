@@ -63,9 +63,10 @@ struct MetalPipelineKey
 	std::array<int, 8> colors;
 	int depth;
 	int blend;            // 0: none; else src, dest and preserve_destination_alpha packed
+	int samples;
 	bool operator<(MetalPipelineKey const &o) const
 	{
-		return std::tie(program, traits, colors, depth, blend) < std::tie(o.program, o.traits, o.colors, o.depth, o.blend);
+		return std::tie(program, traits, colors, depth, blend, samples) < std::tie(o.program, o.traits, o.colors, o.depth, o.blend, o.samples);
 	}
 };
 

@@ -51,6 +51,7 @@ public:
 	std::shared_ptr<RenderTarget> default_render_target() override;
 	/// Eight, what an Apple GPU of family 7 draws into.
 	unsigned max_color_attachments() const override { return 8; }
+	int max_samples() const override;
 	std::shared_ptr<Material> create_material() override;
 
 	/// Draws a frame of the host (B, G, R, X bytes, rows tight, row 0 the top, width x height) into the window layer's next drawable,

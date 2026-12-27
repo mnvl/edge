@@ -69,6 +69,12 @@ renderer.finish_frame()
 pixels = rt.color_texture.download()  # bytes, BGRX format
 ```
 
+## Poses, cross-fades and layers
+
+`capture_pose(model)` takes the joints as data (`pose.h`); `clip_pose(model, clip, time, base)` is `base` with what the clip animates,
+without moving the model; `blend_poses(a, b, weight)` mixes two, and with `joint_mask(model, "spine")` only the joints under one;
+`apply_pose(model, pose)` sets and rebuilds them. A model posed so is posed by hand (no shared cached pose).
+
 ## .edge File Format
 
 Binary format using cereal serialization (the structures of `src/serialized_model.h`, laid out by `src/serialized_model_archive.h`,

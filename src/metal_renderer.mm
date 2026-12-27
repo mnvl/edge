@@ -385,6 +385,15 @@ std::vector<DrawList *> MetalRenderer::do_begin_pass(std::shared_ptr<RenderTarge
 		attachment.loadAction = clear.clear_color ? MTLLoadActionClear : MTLLoadActionLoad;
 		attachment.clearColor = MTLClearColorMake(clear.clear_color_r, clear.clear_color_g, clear.clear_color_b, clear.clear_color_a);
 		attachment.storeAction = MTLStoreActionStore;
+		if (metal_target->samples() > 1)
+		{
+			MetalTexture &sampled = *metal_target->sample_colors()[i];
+			attachment.texture = sampled.impl().texture;
+			attachment.resolveTexture = colors[i]->impl().texture;
+			// (the samples kept too: the next pass may load them)
+			attachment.storeAction = MTLStoreActionStoreAndMultisampleResolve;
+			sampled.used();
+		}
 		colors[i]->used();
 	}
 	MetalTexture &depth = *metal_target->depth();
@@ -463,6 +472,11 @@ void MetalRenderer::do_set_global_texture(unsigned slot, std::shared_ptr<Texture
 	impl_->global_compare[slot] = compare;
 }
 
+int MetalRenderer::max_samples() const
+{
+	return [impl_->context->impl().device supportsTextureSampleCount:8] ? 8 : 4;
+}
+
 std::shared_ptr<RenderTarget> MetalRenderer::default_render_target()
 {
 	if (!default_render_target_)
@@ -495,7 +509,9 @@ std::shared_ptr<RenderTarget> MetalRenderer::do_create_render_target(int width, 
 			: std::make_shared<MetalTexture>(impl.context, width, height, pixel_format, TextureUsage()));
 	auto depth = format.readable_depth
 		? std::make_shared<MetalTexture>(impl.context, width, height, MetalTexture::Depth(), layers, true) : nullptr;
-	return std::make_shared<MetalRenderTarget>(impl.context, width, height, colors, depth);
+	if (format.samples > 1 && ![impl.context->impl().device supportsTextureSampleCount:static_cast<NSUInteger>(format.samples)])
+		throw std::invalid_argument("a render target of " + std::to_string(format.samples) + " samples a pixel: this device does not draw it");
+	return std::make_shared<MetalRenderTarget>(impl.context, width, height, colors, depth, -1, format.samples);
 }
 
 namespace

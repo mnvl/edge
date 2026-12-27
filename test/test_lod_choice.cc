@@ -39,6 +39,65 @@ unsigned level(std::vector<float> const &errors, float metres_per_pixel, float t
 
 BOOST_AUTO_TEST_SUITE(lod_choice)
 
+namespace
+{
+
+/// The box from `lo` with edges `size` along the axes.
+rove::obb<3> box_at(rove::vec<3> const &lo, rove::vec<3> const &size)
+{
+	rove::obb<3> box;
+	box.origin = lo;
+	box.tangent = rove::vec<3>(size.x, 0, 0);
+	box.normal = rove::vec<3>(0, size.y, 0);
+	box.binormal = rove::vec<3>(0, 0, size.z);
+	return box;
+}
+
+std::shared_ptr<edge::Camera> perspective_from_origin()
+{
+	std::shared_ptr<edge::Camera> camera = std::make_shared<edge::Camera>();
+	camera->set_perspective_projection(1.57079632679f, 1.0f, 0.1f, 1000.0f);
+	camera->look_at({0, 0, 0}, {0, 0, -1}, {0, 1, 0});
+	return camera;
+}
+
+}
+
+/// A pixel's span at a box is taken at the box's nearest point, not its centre or the ball round it: a long boom seen from under its middle is near.
+BOOST_AUTO_TEST_CASE(a_box_s_pixel_is_measured_at_its_nearest_point)
+{
+	std::shared_ptr<edge::Camera> const camera = perspective_from_origin();
+	float const pitch = edge::pixel_pitch(camera->projection_matrix(), 512);
+	BOOST_CHECK_CLOSE(edge::metres_per_pixel(*camera, 512, box_at({-1, -1, -12}, {2, 2, 4})), 8 * pitch, 1e-3);
+	// 100 m long, 2 m in front: the centre is 50 m off along x
+	BOOST_CHECK_CLOSE(edge::metres_per_pixel(*camera, 512, box_at({-1, -1, -3}, {100, 2, 1})), 2 * pitch, 1e-3);
+	// a corner is the nearest: 3, 4, 12 away
+	BOOST_CHECK_CLOSE(edge::metres_per_pixel(*camera, 512, box_at({3, 4, 12}, {1, 1, 1})), 13 * pitch, 1e-3);
+	BOOST_CHECK_EQUAL(edge::metres_per_pixel(*camera, 512, box_at({-1, -1, -1}, {2, 2, 2})), 0.0f);        // inside
+	BOOST_CHECK_CLOSE(edge::metres_per_pixel(*camera, 512, box_at({-1, -1, -5}, {2, 2, 0})), 5 * pitch, 1e-3);   // a flat box
+}
+
+BOOST_AUTO_TEST_CASE(an_orthographic_pixel_spans_the_same_at_any_depth_and_bad_input_is_refused)
+{
+	edge::Camera camera;
+	camera.set_orthographic_projection(8.0f, 4.0f, 0.0f, 100.0f);
+	BOOST_CHECK_CLOSE(edge::metres_per_pixel(camera, 400, box_at({0, 0, 50}, {1, 1, 1})), 0.01f, 1e-3);
+	BOOST_CHECK_CLOSE(edge::metres_per_pixel(camera, 400, box_at({0, 0, 1}, {1, 1, 1})), 0.01f, 1e-3);
+	BOOST_CHECK_THROW(edge::metres_per_pixel(camera, 0, box_at({0, 0, 1}, {1, 1, 1})), std::invalid_argument);
+	BOOST_CHECK_THROW(edge::metres_per_pixel(camera, 400, box_at({not_a_number, 0, 1}, {1, 1, 1})), std::invalid_argument);
+}
+
+BOOST_AUTO_TEST_CASE(the_largest_scale_of_a_placed_thing_is_its_longest_axis_whatever_its_turn_and_place)
+{
+	rove::matrix<4, 4> world = rove::translation_matrix(rove::vec<3>(100, 200, 300)) *
+		rove::rotation_matrix(rove::vec<3>(0, 1, 0), 0.7f) * rove::scaling_matrix(rove::vec<3>(2, 5, 3));
+	BOOST_CHECK_CLOSE(edge::largest_scale(world), 5.0f, 1e-3);
+	BOOST_CHECK_CLOSE(edge::largest_scale(rove::scaling_matrix(rove::vec<3>(-4, 1, 1))), 4.0f, 1e-3);      // a mirror
+	world.ij[1][1] = not_a_number;
+	BOOST_CHECK_THROW(edge::largest_scale(world), std::invalid_argument);
+	BOOST_CHECK_THROW(edge::largest_scale(rove::scaling_matrix(rove::vec<3>(0, 0, 0))), std::invalid_argument);
+}
+
 BOOST_AUTO_TEST_CASE(the_coarsest_level_within_the_tolerance_is_chosen)
 {
 	std::vector<float> const errors = {0.0f, 0.25f, 1.0f, 4.0f};

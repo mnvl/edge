@@ -425,9 +425,9 @@ VkRenderPass VulkanRenderer::offscreen_render_pass(VkFormat color_format, bool k
 	return render_pass_cache_->get(color_format, keep_depth);
 }
 
-VkRenderPass VulkanRenderer::offscreen_render_pass(std::vector<VkFormat> const &color_formats, bool keep_depth)
+VkRenderPass VulkanRenderer::offscreen_render_pass(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples)
 {
-	return render_pass_cache_->get(color_formats, keep_depth);
+	return render_pass_cache_->get(color_formats, keep_depth, samples);
 }
 
 VkFormat VulkanRenderer::depth_format() const
@@ -882,6 +882,7 @@ void VulkanRenderer::begin_render_pass(std::shared_ptr<RenderTarget> const &targ
 	active_pass_render_pass_ = selected_render_pass;
 	active_pass_framebuffer_ = selected_framebuffer;
 	active_pass_color_attachments_ = static_cast<uint32_t>(colors);
+	active_pass_samples_ = vulkan_target->samples();
 }
 
 void VulkanRenderer::do_end_pass()
@@ -987,7 +988,7 @@ VkPipeline VulkanRenderer::pipeline(VertexTraits const *traits, std::shared_ptr<
 	}
 
 	return pipeline_builder_->pipeline(device_, descriptors_->pipeline_layout(),
-		active_pass_render_pass_, active_pass_color_attachments_, pass_type(), traits, material);
+		active_pass_render_pass_, active_pass_color_attachments_, active_pass_samples_, pass_type(), traits, material);
 }
 
 void VulkanRenderer::destroy_pipelines()
@@ -1043,6 +1044,14 @@ std::shared_ptr<RenderTarget> VulkanRenderer::default_render_target()
 	return default_render_target_;
 }
 
+int VulkanRenderer::max_samples() const
+{
+	VkPhysicalDeviceProperties properties;
+	vkGetPhysicalDeviceProperties(physical_device_, &properties);
+	VkSampleCountFlags const counts = properties.limits.framebufferColorSampleCounts & properties.limits.framebufferDepthSampleCounts;
+	return counts & VK_SAMPLE_COUNT_8_BIT ? 8 : 4;      // (4: every device)
+}
+
 unsigned VulkanRenderer::max_color_attachments() const
 {
 	VkPhysicalDeviceProperties properties;
@@ -1087,7 +1096,20 @@ std::shared_ptr<RenderTarget> VulkanRenderer::do_create_render_target(int width,
 	}
 	std::shared_ptr<Texture> depth_texture = format.readable_depth ? std::make_shared<VulkanTexture>(this, width, height, VulkanTexture::Depth(), layers)
 		: std::shared_ptr<Texture>();
-	return std::shared_ptr<RenderTarget>(new VulkanRenderTarget(this, width, height, color_textures, depth_texture));
+	// (2 samples are not every device's, and not every format's)
+	if (format.samples > 1)
+		for (std::shared_ptr<Texture> const &texture : color_textures)
+		{
+			VkImageFormatProperties image;
+			VkResult const result = vkGetPhysicalDeviceImageFormatProperties(physical_device_,
+				static_cast<VulkanTexture const &>(*texture).vk_format(), VK_IMAGE_TYPE_2D, VK_IMAGE_TILING_OPTIMAL,
+				VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, 0, &image);
+			if (result != VK_SUCCESS || !(image.sampleCounts & format.samples)
+				|| !(properties.limits.framebufferDepthSampleCounts & format.samples))
+				throw std::invalid_argument("a render target of " + std::to_string(format.samples) + " samples a pixel of pixel format "
+					+ to_string(texture->pixel_format()) + ": this device does not draw it");
+		}
+	return std::shared_ptr<RenderTarget>(new VulkanRenderTarget(this, width, height, color_textures, depth_texture, -1, format.samples));
 }
 
 std::shared_ptr<Material> VulkanRenderer::create_material()

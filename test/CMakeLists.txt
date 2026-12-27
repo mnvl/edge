@@ -55,8 +55,11 @@ SET(EDGE_TEST_SOURCES
   test_model_convert.cc
   test_model_textures.cc
   test_model_lod.cc
+  test_msaa.cc
   test_morph_targets.cc
   test_occlusion.cc
+  test_post.cc
+  test_pose.cc
   test_pose_bounds.cc
   test_renderer.cc
   test_renderer_contract.cc
@@ -66,6 +69,7 @@ SET(EDGE_TEST_SOURCES
   test_shader_dirs.cc
   test_shader_includes.cc
   test_shader_interface.cc
+  test_shadow.cc
   test_skin_palette.cc
   test_static_mesh.cc
   test_stencil_texture.cc
@@ -74,6 +78,8 @@ SET(EDGE_TEST_SOURCES
   test_texture_blending.cc
   test_texture_io.cc
   test_threads.cc
+  test_shader_quad.h
+  test_tone.cc
   test_uber_draw_call.cc
   test_vertex.cc
   test_vertex_color_shader.cc
@@ -137,6 +143,10 @@ IF(NOT EDGE_USE_VULKAN)
     test_fullscreen_copy.cc
     test_dynamic_mesh.cc
     test_vertex_color_shader.cc
+    test_tone.cc
+    test_shadow.cc
+    test_post.cc
+    test_msaa.cc
     test_vertex_colors.cc
     test_gltf_pbr.cc
     test_dds.cc

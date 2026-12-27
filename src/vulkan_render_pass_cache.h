@@ -5,7 +5,7 @@
 
 #include <vulkan/vulkan.h>
 #include <map>
-#include <utility>
+#include <tuple>
 #include <vector>
 
 namespace edge
@@ -28,12 +28,14 @@ public:
 	/// when it ends.
 	VkRenderPass get(VkFormat color_format, bool keep_depth = false);
 	/// The pass of these colour attachments, in their order (attachment i, the fragment shader's output i), and the depth after them.
-	VkRenderPass get(std::vector<VkFormat> const &color_formats, bool keep_depth);
+	/// With more than one of @p samples the colours and the depth are images of that many, the colours thrown away once resolved into
+	/// one more attachment each, after the depth.
+	VkRenderPass get(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples = 1);
 
 private:
 	VkDevice device_;
 	VkFormat depth_format_;
-	std::map<std::pair<std::vector<VkFormat>, bool>, VkRenderPass> passes_;
+	std::map<std::tuple<std::vector<VkFormat>, bool, int>, VkRenderPass> passes_;
 };
 
 }

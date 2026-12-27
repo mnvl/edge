@@ -5,6 +5,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Multisampled render targets: `RenderTargetFormat::samples` (1, 2, 4 or 8; `Renderer::max_samples()`), resolved into the colour
+  textures when a pass ends; `RenderTarget::samples()` (pyedge: `samples=`, `max_samples`).
+- `Fxaa` (smooths the steps of hard edges of a finished picture) and `Bloom` (spreads light over a threshold and adds it back), passes
+  like `FullscreenCopy` (pyedge too). `FullscreenCopy` takes a fragment shader of your own and gives its material.
+- Poses as data (`pose.h`): `capture_pose()`, `clip_pose()` reads a clip without moving the model, `blend_poses()` cross-fades two, all
+  joints or those of a `joint_mask()`, and `apply_pose()` puts one on the model (pyedge: methods of a model, and `blend_poses`).
+- Sun shadows: `cascade_splits()` and `fit_shadow_cascade()` (`shadow_cascade.h`, pyedge too), a map's camera that does not shimmer, and
+  `edge_shadow.glsl` to read it (3 x 3 comparisons, a single map or a layer of an array). `Camera.view_projection_matrix` in pyedge.
+- `edge_tone.glsl`: tone curves for a shader of your own, `edge_tone_aces`, `edge_tone_neutral` (Khronos PBR Neutral) and `edge_tone_agx`.
+- `metres_per_pixel(camera, height, box)` and `largest_scale(world)`: what `lod_level()` needs of a placed thing (pyedge too).
+
 ### Changed
 
 - A `Camera` keeps its view-projection matrix and its frustum (`view_projection_matrix()`, `frustum()`) until one of its matrices changes, and a `DrawCall` whether its camera sees it from its

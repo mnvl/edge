@@ -186,6 +186,7 @@ void bind_texture(nb::module_ &m)
         .def_prop_ro("depth_texture", &edge::RenderTarget::depth_texture)
         .def_prop_ro("stencil_texture", &edge::RenderTarget::stencil_texture)
         .def_prop_ro("layers", &edge::RenderTarget::layers, "Layers of its textures: 0 plain, N an array, 6 a cube")
+        .def_prop_ro("samples", &edge::RenderTarget::samples, "Samples a pixel its passes draw: 1, or more (multisampling)")
         .def_prop_ro("is_cube", &edge::RenderTarget::is_cube)
         .def_prop_ro("layer_index", &edge::RenderTarget::layer_index,
             "The layer this target draws into (target.layer(i) is i); -1 for a target itself")

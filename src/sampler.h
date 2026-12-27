@@ -49,6 +49,9 @@ public:
 	/// after the last the last.  std::logic_error for a sampler without keys.
 	rove::matrix<4,4> get(rove::scalar time) const;
 
+	/// get()'s translation, rotation and scale before they are composed (its time is @p time).  As get() for a sampler without keys.
+	Key key_at(rove::scalar time) const;
+
 	void apply(rove::scalar t) const {
 		if (std::shared_ptr<Joint> joint_ptr = joint_.lock())
 			joint_ptr->transform_by_sid(sid_) = get(t);

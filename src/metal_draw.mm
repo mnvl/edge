@@ -77,7 +77,7 @@ bool is_integer(MTLDataType type)
 id<MTLRenderPipelineState> MetalRenderer::Impl::pipeline(MetalProgram const &program, VertexTraits const &traits,
 	MetalRenderTarget const &target, Material const &material)
 {
-	MetalPipelineKey key{&program, &traits, {}, MTLPixelFormatDepth32Float, 0};
+	MetalPipelineKey key{&program, &traits, {}, MTLPixelFormatDepth32Float, 0, target.samples()};
 	key.colors.fill(MTLPixelFormatInvalid);
 	for (size_t i = 0; i < target.colors().size(); ++i)
 		key.colors[i] = static_cast<int>(target.colors()[i]->impl().format);
@@ -93,6 +93,7 @@ id<MTLRenderPipelineState> MetalRenderer::Impl::pipeline(MetalProgram const &pro
 	descriptor.vertexFunction = program.vertex;
 	descriptor.fragmentFunction = program.fragment;
 	descriptor.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
+	descriptor.rasterSampleCount = static_cast<NSUInteger>(key.samples);
 	for (size_t i = 0; i < target.colors().size(); ++i)
 	{
 		MTLRenderPipelineColorAttachmentDescriptor *attachment = descriptor.colorAttachments[i];

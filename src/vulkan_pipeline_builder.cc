@@ -224,7 +224,7 @@ VkPipeline VulkanPipelineBuilder::find(VkRenderPass render_pass, uint32_t pass_t
 }
 
 VkPipeline VulkanPipelineBuilder::pipeline(VkDevice device, VkPipelineLayout pipeline_layout,
-	VkRenderPass render_pass, uint32_t color_attachments, uint32_t pass_type,
+	VkRenderPass render_pass, uint32_t color_attachments, int samples, uint32_t pass_type,
 	VertexTraits const *traits, std::shared_ptr<Material> const &material)
 {
 	PipelineKey const key = key_of(render_pass, pass_type, traits, material);
@@ -385,7 +385,7 @@ VkPipeline VulkanPipelineBuilder::pipeline(VkDevice device, VkPipelineLayout pip
 	std::memset(&multisampling, 0, sizeof(multisampling));
 	multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
 	multisampling.sampleShadingEnable = VK_FALSE;
-	multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+	multisampling.rasterizationSamples = static_cast<VkSampleCountFlagBits>(samples);       // (the render pass's, part of the key)
 
 	VkPipelineColorBlendAttachmentState color_blend_attachment;
 	std::memset(&color_blend_attachment, 0, sizeof(color_blend_attachment));
