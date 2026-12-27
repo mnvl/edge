@@ -147,7 +147,8 @@ public:
 	VkPipelineLayout pipeline_layout() const;
 	/// See VulkanRenderPassCache.
 	VkRenderPass offscreen_render_pass(VkFormat color_format, bool keep_depth = false);
-	VkRenderPass offscreen_render_pass(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples = 1);
+	VkRenderPass offscreen_render_pass(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples = 1, bool load_color = false,
+		bool load_depth = false);
 	VkFormat depth_format() const;
 
 
@@ -187,6 +188,8 @@ public:
 	uint64_t single_time_submit_count() const { return single_time_submit_count_; }
 	/// staging_arena_size(), by its later name.
 	uint64_t staging_size() const;
+	/// A new depth image of @p format into the layout a pass that loads it finds it in.
+	void transition_depth_layout(VkImage image, VkFormat format);
 	void transition_image_layout(VkImage image, VkImageLayout old_layout, VkImageLayout new_layout);
 
 

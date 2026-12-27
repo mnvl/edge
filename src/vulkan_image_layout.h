@@ -37,7 +37,7 @@ void record_image_layout_transition(VkCommandBuffer command_buffer, VkImage imag
 
 /// The same for a depth image of @p format (its stencil too, when the format has one; every layer), between the two layouts a readable depth takes:
 /// DEPTH_STENCIL_ATTACHMENT (the pass that draws it) and SHADER_READ_ONLY (the passes that sample it), or from UNDEFINED (a new image) to
-/// SHADER_READ_ONLY; std::runtime_error for any other.
+/// either; std::runtime_error for any other.
 void record_depth_layout_transition(VkCommandBuffer command_buffer, VkImage image, VkFormat format,
 	VkImageLayout old_layout, VkImageLayout new_layout);
 

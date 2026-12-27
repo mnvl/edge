@@ -29,6 +29,8 @@ public:
 
 	/// The pass and framebuffer the target is drawn with: none for a target of layers (its layers' targets have them).
 	VkRenderPass render_pass() const { return render_pass_; }
+	/// render_pass() for a pass that keeps the colours, the depth or both (RenderPassClearState::clear_color, clear_depth false).
+	VkRenderPass render_pass(bool load_color, bool load_depth) const { return render_passes_[load_color + 2 * load_depth]; }
 	VkFramebuffer framebuffer() const { return framebuffer_; }
 	VkExtent2D extent() const { return extent_; }
 	/// That of the renderer that made it.
@@ -48,6 +50,7 @@ private:
 	// depth attachment exist, whichever is released last.
 	std::shared_ptr<VulkanDeviceContext> context_;
 	VkRenderPass render_pass_;
+	VkRenderPass render_passes_[4] = {};       // render_pass() of each choice of what is kept
 	VkExtent2D extent_;
 	VkFramebuffer framebuffer_;
 	std::shared_ptr<DepthImage> depth_image_;      // the depth no one reads (none with a readable depth: the depth texture has it)
