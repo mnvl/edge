@@ -5,14 +5,27 @@
 
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/shared_ptr.h>
+#include <nanobind/stl/vector.h>
 
 #include "camera.h"
+#include "shadow_cascade.h"
 
 namespace nb = nanobind;
 using namespace nb::literals;
 
 void bind_camera(nb::module_ &m)
 {
+    // src/shadow_cascade.h
+    nb::class_<edge::ShadowCascade>(m, "ShadowCascade")
+        .def_ro("camera", &edge::ShadowCascade::camera)
+        .def_ro("texel_metres", &edge::ShadowCascade::texel_metres);
+    m.def("cascade_splits", &edge::cascade_splits, "near"_a, "far"_a, "count"_a, "logarithmic"_a,
+        "The count + 1 depths that split a view into cascades: logarithmic 0 evenly deep, 1 each the same ratio deeper. ValueError "
+        "unless 0 < near < far, count > 0 and logarithmic is 0 to 1.");
+    m.def("fit_shadow_cascade", &edge::fit_shadow_cascade, "view"_a, "near"_a, "far"_a, "light_direction"_a, "resolution"_a,
+        "caster_distance"_a,
+        "The camera of the shadow map of what `view` sees from depth near to far under a light travelling along light_direction, with "
+        "what stands up to caster_distance up-light; it moves by whole texels. ValueError for what makes no map.");
     using edge::Camera;
     auto view_matrix = [](Camera const &self) { return self.view_matrix(); };
     auto set_view_matrix = [](Camera &self, rove::matrix<4,4> const &matrix) { self.set_view_matrix(matrix); };
@@ -32,6 +45,7 @@ void bind_camera(nb::module_ &m)
         .def_prop_ro("inverted_view_matrix", inverted_view_matrix)
         .def_prop_ro("billboard_matrix", billboard_matrix)
         .def_prop_ro("projection_matrix", projection_matrix)
+        .def_prop_ro("view_projection_matrix", [](Camera const &self) { return self.view_projection_matrix(); })
         .def_prop_ro("inverted_projection_matrix", inverted_projection_matrix)
         .def_prop_ro("eye_point", eye_point)
         .def_prop_ro("up_dir", up_dir)

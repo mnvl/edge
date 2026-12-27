@@ -66,6 +66,7 @@ SET(EDGE_TEST_SOURCES
   test_shader_dirs.cc
   test_shader_includes.cc
   test_shader_interface.cc
+  test_shadow.cc
   test_skin_palette.cc
   test_static_mesh.cc
   test_stencil_texture.cc
@@ -140,6 +141,7 @@ IF(NOT EDGE_USE_VULKAN)
     test_dynamic_mesh.cc
     test_vertex_color_shader.cc
     test_tone.cc
+    test_shadow.cc
     test_vertex_colors.cc
     test_gltf_pbr.cc
     test_dds.cc

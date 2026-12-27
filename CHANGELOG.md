@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sun shadows: `cascade_splits()` and `fit_shadow_cascade()` (`shadow_cascade.h`, pyedge too), a map's camera that does not shimmer, and
+  `edge_shadow.glsl` to read it (3 x 3 comparisons, a single map or a layer of an array). `Camera.view_projection_matrix` in pyedge.
 - `edge_tone.glsl`: tone curves for a shader of your own, `edge_tone_aces`, `edge_tone_neutral` (Khronos PBR Neutral) and `edge_tone_agx`.
 - `metres_per_pixel(camera, height, box)` and `largest_scale(world)`: what `lod_level()` needs of a placed thing (pyedge too).
 

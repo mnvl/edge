@@ -36,3 +36,10 @@ Edge draws images top row first, while a cube's faces are laid out for images dr
 in y (`set_cube_face(eye, 2, ...)` looks along -y), and `edge_cube_direction` mirrors the direction back.  `test/test_render_targets.cc`
 holds each of these to the pixels on Vulkan and OpenGL ES.
 
+
+## Sun shadows
+
+`fit_shadow_cascade(view, near, far, light_direction, resolution, caster_distance)` (`shadow_cascade.h`) gives the camera of a slice's
+map and its texel's size; `cascade_splits()` the slices. Draw the casters with that camera into a depth target (a layer a cascade), set it
+with `set_global_shadow_texture`, hand its `view_projection_matrix()` to the shader, and read with `edge_shadow.glsl`'s `edge_shadow()` or
+`edge_shadow_layer()`.
