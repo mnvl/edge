@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Multisampled render targets: `RenderTargetFormat::samples` (1, 2, 4 or 8; `Renderer::max_samples()`), resolved into the colour
+  textures when a pass ends; `RenderTarget::samples()` (pyedge: `samples=`, `max_samples`).
 - `Fxaa` (smooths the steps of hard edges of a finished picture) and `Bloom` (spreads light over a threshold and adds it back), passes
   like `FullscreenCopy` (pyedge too). `FullscreenCopy` takes a fragment shader of your own and gives its material.
 - Poses as data (`pose.h`): `capture_pose()`, `clip_pose()` reads a clip without moving the model, `blend_poses()` cross-fades two, all

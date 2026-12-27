@@ -353,6 +353,7 @@ std::vector<DrawList *> GLESRenderer::do_begin_pass(std::shared_ptr<RenderTarget
 	if (!gles_target || gles_target->context() != context_)
 		throw std::invalid_argument("a GLES render pass into a target of another renderer");
 
+	pass_target_ = gles_target;
 	gpu_timer_->begin_pass();          // (the clear is the pass's)
 	glBindFramebuffer(GL_FRAMEBUFFER, gles_target->framebuffer());
 	glViewport(0, 0, target->width(), target->height());
@@ -411,8 +412,10 @@ bool GLESRenderer::do_frame_drawn(uint64_t)
 
 void GLESRenderer::do_end_pass()
 {
+	pass_target_->resolve();          // (the pass's)
 	gpu_timer_->end_pass();
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	pass_target_ = nullptr;
 }
 
 void GLESRenderer::do_set_viewport(int x, int y, int width, int height)
@@ -531,6 +534,15 @@ std::shared_ptr<RenderTarget> GLESRenderer::default_render_target()
 	return default_render_target_;
 }
 
+int GLESRenderer::max_samples() const
+{
+	context_->make_current();
+	GLint samples = 0;
+	glGetIntegerv(GL_MAX_SAMPLES, &samples);       // (at least 4 in OpenGL ES 3.0)
+	check_gl("reading the samples a target can have");
+	return samples >= 8 ? 8 : 4;
+}
+
 unsigned GLESRenderer::max_color_attachments() const
 {
 	context_->make_current();
@@ -561,7 +573,7 @@ std::shared_ptr<RenderTarget> GLESRenderer::do_create_render_target(int width, i
 		colors.push_back(layers.count ? std::make_shared<GLESTexture>(context_, width, height, pixel_format, layers)
 			: std::make_shared<GLESTexture>(context_, width, height, pixel_format, TextureUsage()));
 	auto depth = format.readable_depth ? std::make_shared<GLESTexture>(context_, width, height, GLESTexture::Depth(), layers) : nullptr;
-	return std::make_shared<GLESRenderTarget>(context_, width, height, colors, depth);
+	return std::make_shared<GLESRenderTarget>(context_, width, height, colors, depth, -1, format.samples);
 }
 
 std::shared_ptr<Material> GLESRenderer::create_material()

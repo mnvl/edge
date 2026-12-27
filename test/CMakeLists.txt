@@ -55,6 +55,7 @@ SET(EDGE_TEST_SOURCES
   test_model_convert.cc
   test_model_textures.cc
   test_model_lod.cc
+  test_msaa.cc
   test_morph_targets.cc
   test_occlusion.cc
   test_post.cc
@@ -145,6 +146,7 @@ IF(NOT EDGE_USE_VULKAN)
     test_tone.cc
     test_shadow.cc
     test_post.cc
+    test_msaa.cc
     test_vertex_colors.cc
     test_gltf_pbr.cc
     test_dds.cc

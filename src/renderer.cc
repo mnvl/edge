@@ -78,6 +78,20 @@ std::shared_ptr<RenderTarget> Renderer::create_render_target(int width, int heig
 	if (format.color_formats.size() > max_color_attachments())
 		throw std::invalid_argument("a render target of " + std::to_string(format.color_formats.size()) + " colour attachments: this "
 			"renderer draws at most " + std::to_string(max_color_attachments()));
+	if (format.samples != 1 && format.samples != 2 && format.samples != 4 && format.samples != 8)
+		throw std::invalid_argument("a render target of " + std::to_string(format.samples) + " samples a pixel: 1, 2, 4 or 8");
+	if (format.samples > 1)
+	{
+		if (format.samples > max_samples())
+			throw std::invalid_argument("a render target of " + std::to_string(format.samples) + " samples a pixel: this renderer draws at "
+				"most " + std::to_string(max_samples()));
+		if (format.layers != 0 || format.cube || format.readable_depth || format.color_formats.empty())
+			throw std::invalid_argument("a multisampled render target has colours, and no layers, cube or readable depth");
+		for (PixelFormat pixel_format : format.color_formats)
+			if (pixel_format != PixelFormat::X8R8G8B8 && pixel_format != PixelFormat::A8R8G8B8 && pixel_format != PixelFormat::R16G16B16A16F)
+				throw std::invalid_argument("a multisampled render target's colour of pixel format " + to_string(pixel_format)
+					+ ": not one every device resolves (X8R8G8B8, A8R8G8B8, R16G16B16A16F)");
+	}
 	return do_create_render_target(width, height, format);
 }
 

@@ -23,21 +23,24 @@ public:
 	/// @p depth: the readable depth (a MetalTexture::Depth of the target's size and layers), or null.  @p layer >= 0: the target of that
 	/// layer of the textures.
 	MetalRenderTarget(std::shared_ptr<MetalContext> const &context, int width, int height, std::vector<std::shared_ptr<MetalTexture>> const &colors,
-		std::shared_ptr<MetalTexture> const &depth = nullptr, int layer = -1);
+		std::shared_ptr<MetalTexture> const &depth = nullptr, int layer = -1, int samples = 1);
 	~MetalRenderTarget() override;
 
 	std::shared_ptr<MetalContext> const &context() const { return context_; }
 	std::vector<std::shared_ptr<MetalTexture>> const &colors() const { return colors_; }
 	/// The depth a pass draws with: the readable one, or the target's own.
 	std::shared_ptr<MetalTexture> const &depth() const { return pass_depth_; }
+	/// A multisampled target's images, one a colour, which its passes draw and resolve into colors(); none for one sample.
+	std::vector<std::shared_ptr<MetalTexture>> const &sample_colors() const { return sample_colors_; }
 
 private:
 	MetalRenderTarget(std::shared_ptr<MetalContext> const &context, int width, int height, std::vector<std::shared_ptr<MetalTexture>> const &colors,
-		std::shared_ptr<MetalTexture> const &depth, int layer, std::shared_ptr<MetalTexture> const &own_depth);
+		std::shared_ptr<MetalTexture> const &depth, int layer, std::shared_ptr<MetalTexture> const &own_depth, int samples);
 
 	std::shared_ptr<MetalContext> context_;
 	std::vector<std::shared_ptr<MetalTexture>> colors_;
 	std::shared_ptr<MetalTexture> pass_depth_;
+	std::vector<std::shared_ptr<MetalTexture>> sample_colors_;
 };
 
 }

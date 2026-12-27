@@ -49,7 +49,7 @@ struct VulkanRenderTarget::DepthImage
 	VulkanImage image;
 
 	/// An image of @p format and @p extent.
-	DepthImage(std::shared_ptr<VulkanDeviceContext> const &device_context, VkExtent2D extent, VkFormat format):
+	DepthImage(std::shared_ptr<VulkanDeviceContext> const &device_context, VkExtent2D extent, VkFormat format, int samples):
 		context(device_context)
 	{
 		VkImageCreateInfo image_info;
@@ -65,7 +65,7 @@ struct VulkanRenderTarget::DepthImage
 		image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
 		image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 		image_info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-		image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+		image_info.samples = static_cast<VkSampleCountFlagBits>(samples);
 		image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
 		image = context->memory().create_image("a render target's depth", image_info);
 	}
@@ -78,13 +78,13 @@ struct VulkanRenderTarget::DepthImage
 };
 
 VulkanRenderTarget::VulkanRenderTarget(VulkanRenderer *renderer, int width, int height, std::vector<std::shared_ptr<Texture>> const &color_textures,
-	std::shared_ptr<Texture> const &depth_texture, int layer):
-	VulkanRenderTarget(renderer, width, height, color_textures, depth_texture, layer, nullptr)
+	std::shared_ptr<Texture> const &depth_texture, int layer, int samples):
+	VulkanRenderTarget(renderer, width, height, color_textures, depth_texture, layer, nullptr, samples)
 {
 }
 
 VulkanRenderTarget::VulkanRenderTarget(VulkanRenderer *renderer, int width, int height, std::vector<std::shared_ptr<Texture>> const &color_textures,
-	std::shared_ptr<Texture> const &depth_texture, int layer, std::shared_ptr<DepthImage> const &depth_image):
+	std::shared_ptr<Texture> const &depth_texture, int layer, std::shared_ptr<DepthImage> const &depth_image, int samples):
 	RenderTarget(width, height, color_textures, depth_texture, layer < 0 ? stencil_view_of(depth_texture) : std::shared_ptr<Texture>(), layer),
 	context_(require_device_context(renderer)),
 	render_pass_(VK_NULL_HANDLE),
@@ -98,6 +98,7 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanRenderer *renderer, int width, int 
 	}
 	extent_.width = static_cast<uint32_t>(width_);
 	extent_.height = static_cast<uint32_t>(height_);
+	samples_ = samples;
 	try
 	{
 		create_offscreen_resources();
@@ -105,10 +106,10 @@ VulkanRenderTarget::VulkanRenderTarget(VulkanRenderer *renderer, int width, int 
 		{
 			// one depth for every layer, where it is thrown away: a pass draws one layer, and clears it first
 			std::shared_ptr<DepthImage> const shared = depth_texture ? nullptr
-				: std::make_shared<DepthImage>(context_, extent_, renderer->depth_format());
+				: std::make_shared<DepthImage>(context_, extent_, renderer->depth_format(), 1);
 			for (int i = 0; i < layers(); ++i)
 				layer_targets_.push_back(std::shared_ptr<RenderTarget>(new VulkanRenderTarget(renderer, width, height, color_textures, depth_texture, i,
-					shared)));
+					shared, 1)));
 		}
 	}
 	catch (...)
@@ -162,7 +163,7 @@ void VulkanRenderTarget::create_offscreen_resources()
 		if (layers() > 0)
 			return;         // a target of layers: its layers' targets draw them
 	}
-	render_pass_ = renderer().offscreen_render_pass(color_formats, depth_texture != nullptr);
+	render_pass_ = renderer().offscreen_render_pass(color_formats, depth_texture != nullptr, samples());
 	if (render_pass_ == VK_NULL_HANDLE)
 	{
 		throw std::logic_error("Vulkan offscreen render pass is not available");
@@ -177,7 +178,7 @@ void VulkanRenderTarget::create_offscreen_resources()
 	// the depth attachment: the readable depth's image, or one no one reads (its own, or the one the target of layers gave it)
 	if (!depth_texture && !depth_image_)
 	{
-		depth_image_ = std::make_shared<DepthImage>(context_, extent_, depth_format);
+		depth_image_ = std::make_shared<DepthImage>(context_, extent_, depth_format, samples());
 	}
 	VkImage const depth_image = depth_texture ? depth_texture->image() : depth_image_->image.image;
 
@@ -223,7 +224,46 @@ void VulkanRenderTarget::create_offscreen_resources()
 		layer_views_.push_back(view);
 		attachments.push_back(view);
 	}
-	attachments.push_back(depth_image_view_);
+	if (samples() > 1)
+	{
+		// the passes draw images of the samples; the colour textures are what they are resolved into, after the depth
+		std::vector<VkImageView> const resolved = std::move(attachments);
+		attachments.clear();
+		for (VulkanTexture *color : colors)
+		{
+			VkImageCreateInfo image_info;
+			std::memset(&image_info, 0, sizeof(image_info));
+			image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+			image_info.imageType = VK_IMAGE_TYPE_2D;
+			image_info.extent = {extent_.width, extent_.height, 1};
+			image_info.mipLevels = 1;
+			image_info.arrayLayers = 1;
+			image_info.format = color->vk_format();
+			image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+			image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+			image_info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT;
+			image_info.samples = static_cast<VkSampleCountFlagBits>(samples());
+			image_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+			sample_images_.push_back(context_->memory().create_image("a render target's samples", image_info));
+			VkImageViewCreateInfo view_info;
+			std::memset(&view_info, 0, sizeof(view_info));
+			view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+			view_info.image = sample_images_.back().image;
+			view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+			view_info.format = color->vk_format();
+			view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			view_info.subresourceRange.levelCount = 1;
+			view_info.subresourceRange.layerCount = 1;
+			VkImageView view = VK_NULL_HANDLE;
+			check_vk_result(vkCreateImageView(device(), &view_info, nullptr, &view), "vkCreateImageView(render target samples)");
+			sample_views_.push_back(view);
+			attachments.push_back(view);
+		}
+		attachments.push_back(depth_image_view_);
+		attachments.insert(attachments.end(), resolved.begin(), resolved.end());
+	}
+	else
+		attachments.push_back(depth_image_view_);
 	VkFramebufferCreateInfo framebuffer_info;
 	std::memset(&framebuffer_info, 0, sizeof(framebuffer_info));
 	framebuffer_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
@@ -261,6 +301,12 @@ void VulkanRenderTarget::destroy_offscreen_resources()
 		vkDestroyImageView(vk_device, view, nullptr);
 	}
 	layer_views_.clear();
+	for (VkImageView view : sample_views_)
+		vkDestroyImageView(vk_device, view, nullptr);
+	sample_views_.clear();
+	for (VulkanImage &image : sample_images_)
+		context_->memory().destroy(image);
+	sample_images_.clear();
 	if (depth_image_view_ != VK_NULL_HANDLE)
 	{
 		vkDestroyImageView(vk_device, depth_image_view_, nullptr);

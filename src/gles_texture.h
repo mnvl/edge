@@ -41,6 +41,8 @@ public:
 	~GLESTexture() override;
 
 	GLuint get() const { return id_; }
+	/// Its GL sized internal format (a colour texture's).
+	GLenum internal_format() const { return internal_format_; }
 	/// What it is bound as: GL_TEXTURE_2D, GL_TEXTURE_2D_ARRAY (a target of layers) or GL_TEXTURE_CUBE_MAP (a cube's).
 	GLenum target() const { return target_; }
 	/// Whether this is a render target's depth (Depth), which is sampled with nearest filtering.
@@ -63,6 +65,7 @@ protected:
 private:
 	std::shared_ptr<GLESContext> context_;
 	GLuint id_ = 0;
+	GLenum internal_format_ = 0;
 	GLenum target_ = GL_TEXTURE_2D;
 	mutable std::vector<unsigned char> cpu_;
 	std::vector<unsigned char> staging_;     // what record_download() read, laid out as level 0

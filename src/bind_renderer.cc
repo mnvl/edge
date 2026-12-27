@@ -382,20 +382,23 @@ void bind_renderer(nb::module_ &m)
             "pixel_format"_a = edge::DEFAULT_PIXEL_FORMAT, "readable_depth"_a = false)
         .def("create_render_target",
             [](edge::Renderer &self, int width, int height, std::vector<edge::PixelFormat> const &color_formats, bool readable_depth, int layers,
-                bool cube) {
+                bool cube, int samples) {
                 edge::RenderTargetFormat format;
+                format.samples = samples;
                 format.color_formats = color_formats;
                 format.readable_depth = readable_depth;
                 format.layers = layers;
                 format.cube = cube;
                 return self.create_render_target(width, height, format);
             },
-            "width"_a, "height"_a, "color_formats"_a, "readable_depth"_a = false, "layers"_a = 0, "cube"_a = false,
+            "width"_a, "height"_a, "color_formats"_a, "readable_depth"_a = false, "layers"_a = 0, "cube"_a = false, "samples"_a = 1,
             "A target of these colour attachments (a pixel format each, fragment output i to attachment i; [] with readable_depth: depth "
-            "alone), of layers (an array of each, drawn a layer at a time: target.layer(i)) or a cube's six faces. ValueError for what "
+            "alone), of layers (an array of each, drawn a layer at a time: target.layer(i)) or a cube's six faces, of 1, 2, 4 or 8 "
+            "samples a pixel (multisampling, resolved into the colours). ValueError for what "
             "cannot be made, saying why (more colours than max_color_attachments, layers past the device's, a cube not square).")
         .def_prop_ro("max_color_attachments", &edge::Renderer::max_color_attachments,
             "The colour attachments a target can have here: the device's, at least 4 (the null backend's are 4)")
+        .def_prop_ro("max_samples", &edge::Renderer::max_samples, "The most samples a pixel of a render target can have here: 4 or 8")
         .def("batch_download_textures",
             [](edge::Renderer &self, std::vector<std::shared_ptr<edge::Texture>> const &textures) {
                 nb::gil_scoped_release release;

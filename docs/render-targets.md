@@ -49,3 +49,9 @@ with `set_global_shadow_texture`, hand its `view_projection_matrix()` to the sha
 `Bloom(renderer, width, height, levels)`: `render(scene, threshold)` in a frame, outside a pass, from a linear (half float) target of
 the scene; `draw(intensity)` in the pass that shows it adds the bloom. `Fxaa(renderer).draw(picture)` smooths hard edges of a picture as
 it will be shown (after tone mapping and sRGB). Both are off unless called.
+
+## Multisampling
+
+`RenderTargetFormat::samples` (2, 4 or 8; at most `max_samples()`, and 4 everywhere) draws that many samples a pixel and resolves them
+into the colour textures when the pass ends. The colours are `X8R8G8B8`, `A8R8G8B8` or `R16G16B16A16F`; there are no layers, cube or
+readable depth: draw a depth the passes sample into a target of its own. Show the colour texture with `FullscreenCopy`.

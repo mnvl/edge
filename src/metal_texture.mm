@@ -93,6 +93,13 @@ void MetalTexture::make_texture(int array_length)
 	bool const compressed = format.bc || format.astc;
 	descriptor.usage = compressed ? MTLTextureUsageShaderRead : (MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget);
 	descriptor.storageMode = depth_ ? MTLStorageModePrivate : MTLStorageModeShared;
+	if (samples_ > 1)
+	{
+		descriptor.textureType = MTLTextureType2DMultisample;
+		descriptor.sampleCount = static_cast<NSUInteger>(samples_);
+		descriptor.usage = MTLTextureUsageRenderTarget;
+		descriptor.storageMode = MTLStorageModePrivate;
+	}
 	impl_->texture = [context_->impl().device newTextureWithDescriptor:descriptor];
 	if (!impl_->texture)
 		throw std::runtime_error("Metal could not make a texture of pixel format " + to_string(pixel_format_) + ", "
@@ -130,12 +137,23 @@ MetalTexture::MetalTexture(std::shared_ptr<MetalContext> const &context, int wid
 	make_texture(layers.cube ? 0 : layers.count);
 }
 
-MetalTexture::MetalTexture(std::shared_ptr<MetalContext> const &context, int width, int height, Depth, Layers layers, bool readable):
+MetalTexture::MetalTexture(std::shared_ptr<MetalContext> const &context, int width, int height, PixelFormat pixel_format, Samples samples):
+	Texture(width, height, pixel_format, layered_usage(0)),
+	context_(context),
+	impl_(new Impl),
+	samples_(samples.count)
+{
+	impl_->format = metal_format(pixel_format, false).format;
+	make_texture(0);
+}
+
+MetalTexture::MetalTexture(std::shared_ptr<MetalContext> const &context, int width, int height, Depth, Layers layers, bool readable, int samples):
 	Texture(width, height, PixelFormat::R32F, layered_usage(layers.count)),
 	context_(context),
 	impl_(new Impl),
 	depth_(true),
-	readable_depth_(readable)
+	readable_depth_(readable),
+	samples_(samples)
 {
 	if (width <= 0 || height <= 0)
 		throw std::invalid_argument("a depth texture of " + std::to_string(width) + " x " + std::to_string(height));

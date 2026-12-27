@@ -173,6 +173,9 @@ public:
 	/// the smaller of them and of what a fragment shader writes), at least 4 everywhere; the null renderer's are those 4, so that what a
 	/// test makes on it the phones make too.
 	virtual unsigned max_color_attachments() const = 0;
+	/// The most samples a pixel of a target can have on this renderer (RenderTargetFormat::samples): 4 or 8 (the null renderer's 4, so
+	/// that what a test makes on it the phones make too).
+	virtual int max_samples() const = 0;
 	virtual std::shared_ptr<Material> create_material() = 0;
 	/// The shaders (their .spv names; each renderer finds its translation) a material draws with instead of the built-in ones.
 	std::shared_ptr<ShaderProgram> create_shader_program(std::string const &vertex_shader_filename, std::string const &fragment_shader_filename);

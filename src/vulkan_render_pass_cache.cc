@@ -16,7 +16,8 @@ namespace edge
 namespace
 {
 
-VkRenderPass make_render_pass(VkDevice device, std::vector<VkFormat> const &color_formats, VkFormat depth_format, bool keep_depth)
+VkRenderPass make_render_pass(VkDevice device, std::vector<VkFormat> const &color_formats, VkFormat depth_format, bool keep_depth,
+	int samples)
 {
 	// the colours, attachments 0 to n - 1, then the depth
 	std::vector<VkAttachmentDescription> attachments;
@@ -26,12 +27,12 @@ VkRenderPass make_render_pass(VkDevice device, std::vector<VkFormat> const &colo
 		VkAttachmentDescription color_attachment;
 		std::memset(&color_attachment, 0, sizeof(color_attachment));
 		color_attachment.format = color_format;
-		color_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+		color_attachment.samples = static_cast<VkSampleCountFlagBits>(samples);       // (a count is its flag's value)
 		color_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-		color_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		color_attachment.storeOp = samples > 1 ? VK_ATTACHMENT_STORE_OP_DONT_CARE : VK_ATTACHMENT_STORE_OP_STORE;
 		color_attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 		color_attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-		color_attachment.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		color_attachment.initialLayout = samples > 1 ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		color_attachment.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		VkAttachmentReference color_attachment_ref;
 		std::memset(&color_attachment_ref, 0, sizeof(color_attachment_ref));
@@ -44,7 +45,7 @@ VkRenderPass make_render_pass(VkDevice device, std::vector<VkFormat> const &colo
 	VkAttachmentDescription depth_attachment;
 	std::memset(&depth_attachment, 0, sizeof(depth_attachment));
 	depth_attachment.format = depth_format;
-	depth_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+	depth_attachment.samples = static_cast<VkSampleCountFlagBits>(samples);
 	depth_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 	depth_attachment.storeOp = keep_depth ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	// the stencil, when the format has one, as the depth: cleared (to the clear state's value), and kept with a kept depth
@@ -59,12 +60,31 @@ VkRenderPass make_render_pass(VkDevice device, std::vector<VkFormat> const &colo
 	depth_attachment_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 	attachments.push_back(depth_attachment);
 
+	std::vector<VkAttachmentReference> resolve_refs;
+	if (samples > 1)
+		for (VkFormat color_format : color_formats)
+		{
+			VkAttachmentDescription resolve;
+			std::memset(&resolve, 0, sizeof(resolve));
+			resolve.format = color_format;
+			resolve.samples = VK_SAMPLE_COUNT_1_BIT;
+			resolve.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+			resolve.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+			resolve.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+			resolve.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+			resolve.initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			resolve.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			resolve_refs.push_back({static_cast<uint32_t>(attachments.size()), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL});
+			attachments.push_back(resolve);
+		}
+
 	VkSubpassDescription subpass;
 	std::memset(&subpass, 0, sizeof(subpass));
 	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
 	subpass.colorAttachmentCount = static_cast<uint32_t>(color_refs.size());
 	subpass.pColorAttachments = color_refs.empty() ? nullptr : color_refs.data();
 	subpass.pDepthStencilAttachment = &depth_attachment_ref;
+	subpass.pResolveAttachments = resolve_refs.empty() ? nullptr : resolve_refs.data();
 
 	VkSubpassDependency dependency;
 	std::memset(&dependency, 0, sizeof(dependency));
@@ -136,13 +156,13 @@ VkRenderPass VulkanRenderPassCache::get(VkFormat color_format, bool keep_depth)
 	return get(std::vector<VkFormat>{color_format}, keep_depth);
 }
 
-VkRenderPass VulkanRenderPassCache::get(std::vector<VkFormat> const &color_formats, bool keep_depth)
+VkRenderPass VulkanRenderPassCache::get(std::vector<VkFormat> const &color_formats, bool keep_depth, int samples)
 {
-	auto const key = std::make_pair(color_formats, keep_depth);
+	auto const key = std::make_tuple(color_formats, keep_depth, samples);
 	auto it = passes_.find(key);
 	if (it == passes_.end())
 	{
-		it = passes_.emplace(key, make_render_pass(device_, color_formats, depth_format_, keep_depth)).first;
+		it = passes_.emplace(key, make_render_pass(device_, color_formats, depth_format_, keep_depth, samples)).first;
 	}
 	return it->second;
 }

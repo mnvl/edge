@@ -53,6 +53,10 @@ struct RenderTargetFormat
 	/// -y, +z, -z, each drawn by a pass into RenderTarget::layer(i) with Camera::set_cube_face(eye, i, ...)'s camera and sampled with
 	/// edge_cube.glsl's edge_cube_direction().
 	bool cube = false;
+	/// Samples a pixel: 1, or 2, 4 or 8 for edges smoothed by multisampling (max_samples() at most; 4 everywhere).  A pass draws the
+	/// samples and resolves them into the colour textures, which are as ever.  With more than one there are colours (X8R8G8B8, A8R8G8B8
+	/// or R16G16B16A16F: what every device resolves), and no layers, no cube and no readable depth.
+	int samples = 1;
 };
 
 class RenderTarget: public std::enable_shared_from_this<RenderTarget>
@@ -82,6 +86,8 @@ public:
 
 	/// Layers of its textures: 0 for a plain target, N for an array of N, 6 for a cube.
 	int layers() const { return layers_; }
+	/// Samples a pixel its passes draw (RenderTargetFormat::samples).
+	int samples() const { return samples_; }
 	bool is_cube() const { return cube_; }
 	/// The layer this target draws into: i for RenderTarget::layer(i), -1 for a target itself.
 	int layer_index() const { return layer_; }
@@ -99,6 +105,7 @@ protected:
 
 	int width_;
 	int height_;
+	int samples_ = 1;            // the backend sets it where it makes a multisampled one
 	/// The targets of a target of layers, layer() of each: the backend's target makes them when it is made.
 	std::vector<std::shared_ptr<RenderTarget>> layer_targets_;
 

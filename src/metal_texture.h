@@ -36,8 +36,12 @@ public:
 	/// A render target's readable depth, or the depth it draws with when it keeps none: 32-bit float depth, sampled as one value in red
 	/// (0 near to 1 far); no CPU copy.  @p readable: later passes sample it.
 	struct Depth {};
-	MetalTexture(std::shared_ptr<MetalContext> const &context, int width, int height, Depth, Layers layers = Layers(), bool readable = true);
+	MetalTexture(std::shared_ptr<MetalContext> const &context, int width, int height, Depth, Layers layers = Layers(), bool readable = true, int samples = 1);
 	~MetalTexture() override;
+
+	/// A multisampled target's images, which its passes draw and resolve: GPU only, never sampled.
+	struct Samples { int count; };
+	MetalTexture(std::shared_ptr<MetalContext> const &context, int width, int height, PixelFormat pixel_format, Samples samples);
 
 	bool is_depth() const override { return depth_; }
 	void download() override;
@@ -66,6 +70,7 @@ private:
 	mutable std::vector<unsigned char> cpu_;
 	bool depth_ = false;
 	bool readable_depth_ = true;
+	int samples_ = 1;
 
 	void make_texture(int array_length);
 };

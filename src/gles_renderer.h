@@ -99,6 +99,7 @@ public:
 	std::shared_ptr<RenderTarget> default_render_target() override;
 	/// The GL's GL_MAX_DRAW_BUFFERS, or its GL_MAX_COLOR_ATTACHMENTS where that is fewer.
 	unsigned max_color_attachments() const override;
+	int max_samples() const override;
 	std::shared_ptr<Material> create_material() override;
 
 	/// Draws a frame of the host (B, G, R, X bytes, rows tight, row 0 the top, width x height) into the window's framebuffer, stretched
@@ -151,6 +152,7 @@ private:
 	int frame_texture_width_ = 0, frame_texture_height_ = 0;
 	uint64_t frame_serial_ = 0;
 	std::unique_ptr<GLESGpuTimer> gpu_timer_;
+	class GLESRenderTarget *pass_target_ = nullptr;       // the pass's, for its resolve
 
 	void init();
 

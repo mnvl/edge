@@ -32,6 +32,7 @@ public:
 	static constexpr unsigned MAX_COLOR_ATTACHMENTS = 4;
 	static constexpr int MAX_LAYERS = 256, MAX_CUBE_SIZE = 2048;
 	unsigned max_color_attachments() const override { return MAX_COLOR_ATTACHMENTS; }
+	int max_samples() const override { return 4; }
 	std::shared_ptr<Material> create_material() override;
 
 	uint64_t frame_serial() const override { return frame_serial_; }

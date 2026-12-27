@@ -21,6 +21,7 @@ public:
 
 	/// The renderer that made it, which alone draws into it (a name only: the target does not keep it alive, or reach it).
 	NullRenderer const *renderer() const { return renderer_; }
+	void set_samples(int samples) { samples_ = samples; }
 
 private:
 	NullRenderer const *renderer_;

@@ -117,6 +117,7 @@ GLESTexture::GLESTexture(std::shared_ptr<GLESContext> const &context, int width,
 	glGenTextures(1, &id_);
 	bind_texture_to_edit(id_);
 	glTexStorage2D(GL_TEXTURE_2D, mip_levels_, format.internal_format, width, height);
+	internal_format_ = format.internal_format;
 	// 32-bit floats are filtered only with an extension some phones lack
 	GLint const filter = pixel_format == PixelFormat::R32G32B32A32F || pixel_format == PixelFormat::R32F ? GL_NEAREST : GL_LINEAR;
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
