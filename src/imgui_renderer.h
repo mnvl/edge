@@ -35,6 +35,15 @@ static_assert(IMGUI_VERSION_NUM >= 19200, "edge's ImGuiRenderer needs Dear ImGui
 namespace edge
 {
 
+/// How ImGuiRenderer makes what it draws.
+struct ImGuiRendererOptions
+{
+	/// The font atlas's textures with a full mip chain, for a program whose glyphs are baked larger than it draws them (fonts
+	/// of ImFontFlags_LockBakedSizes): without the levels the thin strokes of small text alias.  Keep the glyphs apart for them
+	/// (ImFontAtlas::TexGlyphPadding).
+	bool atlas_mipmaps = false;
+};
+
 /// Dear ImGui drawn through edge, on any renderer: the renderer backend ImGui leaves to the application (edge_imgui: this
 /// header, compiled against the program's ImGui, 1.92 or newer).  An ImGui frame's draw data is queue()d while the renderer is
 /// idle (its buffers are written then), and draw()n inside a pass of a target of the size it was queued for.  The draw data is in the display's logical pixels; it is scaled
@@ -44,7 +53,7 @@ class ImGuiRenderer
 public:
 	/// The renderer backend of the current ImGui context: builds its font atlas into a texture.  std::invalid_argument for no
 	/// renderer; std::logic_error without a current context or for one that has a renderer backend already.
-	explicit ImGuiRenderer(std::shared_ptr<Renderer> const &renderer);
+	explicit ImGuiRenderer(std::shared_ptr<Renderer> const &renderer, ImGuiRendererOptions const &options = {});
 	/// Gives the context its backend back (when it is current), so that another can take it.
 	~ImGuiRenderer();
 	ImGuiRenderer(ImGuiRenderer const &) = delete;
@@ -82,6 +91,7 @@ private:
 	void update_textures(ImDrawData const *data);
 
 	std::shared_ptr<Renderer> renderer_;
+	ImGuiRendererOptions options_;
 	ImGuiContext *context_;
 	std::shared_ptr<ShaderProgram> program_;
 	std::map<std::uint64_t, std::shared_ptr<Material>> materials_;      // by the texture id ImGui draws with
@@ -129,8 +139,9 @@ inline std::shared_ptr<Renderer> const &not_null(std::shared_ptr<Renderer> const
 
 } // namespace detail::imgui_renderer
 
-inline ImGuiRenderer::ImGuiRenderer(std::shared_ptr<Renderer> const &renderer):
+inline ImGuiRenderer::ImGuiRenderer(std::shared_ptr<Renderer> const &renderer, ImGuiRendererOptions const &options):
 	renderer_(detail::imgui_renderer::not_null(renderer)),
+	options_(options),
 	context_(ImGui::GetCurrentContext()),
 	camera_(std::make_shared<Camera>())
 {
@@ -202,6 +213,7 @@ inline void ImGuiRenderer::update_textures(ImDrawData const *data)
 			// changes when a glyph is new (a texture is written once without a CPU copy of its own).
 			TextureUsage usage;
 			usage.keep_cpu_copy = false;
+			usage.mipmaps = options_.atlas_mipmaps;
 			std::shared_ptr<Texture> made = renderer_->create_texture(texture->Width, texture->Height, PixelFormat::A8R8G8B8, usage);
 			auto const known = atlas_.find(texture->UniqueID);
 			std::uint64_t const id = known != atlas_.end() ? known->second.id : next_texture_++;
@@ -218,6 +230,13 @@ inline void ImGuiRenderer::update_textures(ImDrawData const *data)
 				{
 					texels[4 * i + 0] = texels[4 * i + 1] = texels[4 * i + 2] = 255;
 					texels[4 * i + 3] = pixels[i];
+				}
+				else if ((pixels[4 * i + 0] | pixels[4 * i + 1] | pixels[4 * i + 2] | pixels[4 * i + 3]) == 0)
+				{
+					// what ImGui clears the atlas to, black with no alpha: sent white with none, as the glyphs beside it are, or the
+					// filtering of straight alpha (and the mip levels) would pull that black into their edges
+					texels[4 * i + 0] = texels[4 * i + 1] = texels[4 * i + 2] = 255;
+					texels[4 * i + 3] = 0;
 				}
 				else
 				{

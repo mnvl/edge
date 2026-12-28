@@ -50,6 +50,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 - Vulkan cleared a target's colours whatever `RenderPassClearState::clear_color` said; `false` now draws over them, as on GLES and Metal.
 - Vulkan cleared a target's depth whatever `RenderPassClearState::clear_depth` said; `false` now keeps it, as on GLES and Metal. The stencil is cleared to `clear_stencil` either way.
+- `ImGuiRenderer`: text no longer has a dark rim: the texels Dear ImGui leaves cleared in its atlas (black with no alpha) are sent white with no alpha, so filtering does not pull black into the letters' edges.
 - Vulkan: a texture written outside a frame (its mapping's end, `batch_upload_textures`) waits for the shaders of the frames submitted before it: a frame still being drawn could show
   the texture written after it.
 - Vulkan: what a pass draws, colour or depth, and a texture's upload are waited for by the vertex shaders that sample it as by the fragment shaders: the barriers named only the
@@ -64,6 +65,7 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `ImGuiRendererOptions::atlas_mipmaps`: `ImGuiRenderer` makes the font atlas with mip levels, for glyphs baked larger than they are drawn (off by default).
 - `Scheduler::set_drop_unseen(true)`: a mesh drawn into such a scheduler makes no draw call for what its camera does not see; it is counted as an invisible call all the same. The camera of its calls
   cannot be changed after (`change_draw_calls_camera` throws `std::logic_error`).
 - `BasicAnimatedMesh::set_hand_pose_bounds(box)`: the box of the poses made by hand alone; `pose_bounds()`, the clips' box, which culls the mesh
