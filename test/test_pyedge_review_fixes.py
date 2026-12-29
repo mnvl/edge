@@ -113,7 +113,9 @@ def _an_installed_package(tmp_path):
 def _which_binding(tmp_path, binding_dir):
     env = {**os.environ, "EDGE_PYTHON_BINDINGS_DIR": str(binding_dir), "ROVE_PYTHON_BINDINGS_DIR": str(Path(pyrove._bindings.__file__).parent),
            "PYTHONPATH": os.pathsep.join([str(tmp_path / "installed")] + os.environ.get("PYTHONPATH", "").split(os.pathsep))}
-    code = "import pyedge; print(pyedge._bindings.__file__)"
+    # (an editable install's redirect would be found before the installed package: taken out)
+    code = ("import sys; sys.meta_path[:] = [f for f in sys.meta_path if 'pyedge' not in getattr(f, 'known_source_files', {})]; "
+            "import pyedge; print(pyedge._bindings.__file__)")
     return subprocess.run([sys.executable, "-W", "always", "-c", code], capture_output=True, text=True, env=env, cwd=tmp_path)
 
 
