@@ -12,6 +12,13 @@ import tempfile
 
 import pytest
 
+import pyedge
+
+
+# An editable install (pip install -e) keeps the built binding in site-packages and redirects imports to it: a case about a binding that is not there
+# takes pyedge's redirect out first, so that the variable is all that says where the binding is.
+NO_EDITABLE_REDIRECT = "import sys\nsys.meta_path[:] = [f for f in sys.meta_path if 'pyedge' not in getattr(f, 'known_source_files', {})]\n"
+
 
 def _run(script: str, env: dict, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-c", script], cwd=tempfile.gettempdir(), capture_output=True, text=True,
@@ -23,12 +30,14 @@ def no_binding(tmp_path):
     """Where the binding is looked for: a directory that has none."""
     empty = tmp_path / "no_binding"
     empty.mkdir()
-    return {"EDGE_PYTHON_BINDINGS_DIR": str(empty)}
+    source = os.path.dirname(os.path.dirname(os.path.abspath(pyedge.__file__)))
+    return {"EDGE_PYTHON_BINDINGS_DIR": str(empty), "PYTHONPATH": os.pathsep.join([source, os.environ.get("PYTHONPATH", "")])}
 
 
 def test_a_name_of_the_binding_where_none_was_built_says_how_to_build_it(no_binding):
     # (an AttributeError, as a module's __getattr__ must raise for hasattr() to answer, from the ImportError)
     script = (
+        NO_EDITABLE_REDIRECT +
         "import pyedge\n"
         "for attempt in range(2):\n"          # (a failed load leaves nothing half made: the second says the same)
         "    try:\n"
