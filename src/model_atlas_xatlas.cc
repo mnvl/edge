@@ -62,13 +62,13 @@ struct PackedFaces
 
 }
 
-std::size_t atlas_with_xatlas(SerializedModel &model, AtlasOptions const &options, std::vector<bool> packable)
+std::size_t atlas_with_xatlas(ModelData &model, AtlasOptions const &options, std::vector<bool> packable)
 {
 	// the faces of each material
 	std::vector<MaterialFaces> stats(model.materials.size());
-	for (SerializedMesh const &mesh : model.meshes)
+	for (MeshData const &mesh : model.meshes)
 	{
-		for (SerializedTriangles const &group : mesh.triangles)
+		for (TrianglesData const &group : mesh.triangles)
 		{
 			if (group.material_index < 0 || !packable[size_t(group.material_index)])
 				continue;
@@ -133,8 +133,8 @@ std::size_t atlas_with_xatlas(SerializedModel &model, AtlasOptions const &option
 	std::vector<size_t> added;                          // the meshes of the model that are in the atlas, in the order of their AddMesh
 	for (size_t m = 0; m < model.meshes.size(); ++m)
 	{
-		SerializedMesh const &mesh = model.meshes[m];
-		for (SerializedTriangles const &group : mesh.triangles)
+		MeshData const &mesh = model.meshes[m];
+		for (TrianglesData const &group : mesh.triangles)
 		{
 			if (group.material_index < 0 || !packable[size_t(group.material_index)])
 				continue;
@@ -251,7 +251,7 @@ std::size_t atlas_with_xatlas(SerializedModel &model, AtlasOptions const &option
 	for (size_t k = 0; k < added.size(); ++k)
 	{
 		size_t const m = added[k];
-		SerializedMesh const &mesh = model.meshes[m];
+		MeshData const &mesh = model.meshes[m];
 		xatlas::Mesh const &out = atlas->meshes[k];
 		for (size_t f = 0; f < packed[m].faces.size(); ++f)
 		{
@@ -337,11 +337,11 @@ std::size_t atlas_with_xatlas(SerializedModel &model, AtlasOptions const &option
 	}
 
 	// the meshes with a vertex for each corner of each packed face, and the others as they were
-	std::vector<SerializedMesh> made;
+	std::vector<MeshData> made;
 	for (size_t k = 0; k < added.size(); ++k)
 	{
 		size_t const m = added[k];
-		SerializedMesh mesh = model.meshes[m];
+		MeshData mesh = model.meshes[m];
 		xatlas::Mesh const &out = atlas->meshes[k];
 		std::vector<bool> is_packed(mesh.indices.size() / 3, false);
 		for (size_t face : packed[m].faces)
@@ -410,14 +410,14 @@ std::size_t atlas_with_xatlas(SerializedModel &model, AtlasOptions const &option
 		}
 		for (size_t a = 0; a < mesh.custom_attributes.size(); ++a)
 		{
-			SerializedCustomAttribute const &old_attribute = model.meshes[m].custom_attributes[a];
-			SerializedCustomAttribute &attribute = mesh.custom_attributes[a];
+			CustomAttributeData const &old_attribute = model.meshes[m].custom_attributes[a];
+			CustomAttributeData &attribute = mesh.custom_attributes[a];
 			attribute.values.clear();
 			for (size_t o : origin)
 				attribute.values.insert(attribute.values.end(), old_attribute.values.begin() + std::ptrdiff_t(o * old_attribute.components),
 					old_attribute.values.begin() + std::ptrdiff_t((o + 1) * old_attribute.components));
 		}
-		for (SerializedTriangles &group : mesh.triangles)
+		for (TrianglesData &group : mesh.triangles)
 		{
 			size_t lowest = mesh.vertices.size(), highest = 0;
 			for (size_t i = group.first_index_offset; i < group.first_index_offset + 3 * group.triangles_count; ++i)

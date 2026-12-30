@@ -18,7 +18,7 @@
 #include "mesh_tiles.h"
 #include "model_textures.h"
 #include "null_renderer.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "static_model.h"
 
 namespace edge
@@ -27,7 +27,7 @@ namespace edge
 namespace
 {
 
-/// The options of a conversion as a .edge file keeps them (SerializedModel::options): every one, by name, in one order.
+/// The options of a conversion as a .edge file keeps them (ModelData::options): every one, by name, in one order.
 std::string describe(GltfOptions const &options, LodOptions const &lods, float tile_metres, TextureOptions const &textures,
 	ConvertOptions const &convert)
 {
@@ -61,7 +61,7 @@ std::vector<std::size_t> convert_as(std::shared_ptr<Renderer> const &renderer, s
 {
 	auto model = std::make_shared<M>(renderer);
 	model->load_from_gltf(gltf_file, options);
-	SerializedModel serialized = model->serialize();
+	ModelData serialized = model->serialize();
 	if (tile_metres > 0)
 	{
 		split_into_tiles(serialized, tile_metres);
@@ -82,7 +82,7 @@ std::vector<std::size_t> convert_as(std::shared_ptr<Renderer> const &renderer, s
 	{
 		limit_texture_size(serialized, textures.max_side);
 	}
-	for (SerializedMesh &mesh : serialized.meshes)
+	for (MeshData &mesh : serialized.meshes)
 	{
 		add_lods(mesh, lods);
 		if (how.compact_vertices)
@@ -97,17 +97,17 @@ std::vector<std::size_t> convert_as(std::shared_ptr<Renderer> const &renderer, s
 	serialized.options = describe(options, lods, tile_metres, textures, how);
 	Model::write_file(serialized, temporary);
 	std::size_t levels = 1;
-	for (SerializedMesh const &mesh : serialized.meshes)
+	for (MeshData const &mesh : serialized.meshes)
 	{
 		levels = std::max(levels, mesh.lods.size() + 1);
 	}
 	std::vector<std::size_t> triangles(levels, 0);
-	for (SerializedMesh const &mesh : serialized.meshes)
+	for (MeshData const &mesh : serialized.meshes)
 	{
 		for (std::size_t level = 0; level < levels; ++level)
 		{
 			auto const &groups = level == 0 || mesh.lods.empty() ? mesh.triangles : mesh.lods[std::min(level, mesh.lods.size()) - 1].triangles;
-			for (SerializedTriangles const &group : groups)
+			for (TrianglesData const &group : groups)
 			{
 				triangles[level] += group.triangles_count;
 			}

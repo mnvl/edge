@@ -480,7 +480,7 @@ void GltfReader::build_animations()
 			}
 		}
 
-		SerializedAnimation animation;
+		AnimationData animation;
 		animation.name = gltf_animation.name.empty()
 			? ("gltf_animation_" + std::to_string(animation_index))
 			: std::string(gltf_animation.name.c_str());
@@ -568,7 +568,7 @@ void GltfReader::build_animations()
 						sample_times.end());
 
 					fastgltf::TRS const base_trs = node_default_trs(asset_.nodes[node_index]);
-					SerializedSampler sampler;
+					SamplerData sampler;
 					sampler.joint_index = joint_index;
 					sampler.sid = "gltf_node_transform";
 

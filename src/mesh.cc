@@ -54,12 +54,12 @@ std::string Mesh::serialization_type() const
 	return "mesh";
 }
 
-void Mesh::save_geometry(SerializedMesh &) const
+void Mesh::save_geometry(MeshData &) const
 {
 	throw std::runtime_error("mesh '" + name() + "' is of a type that is not saved");
 }
 
-void Mesh::load_geometry(SerializedMesh const &, bool)
+void Mesh::load_geometry(MeshData const &, bool)
 {
 	throw std::runtime_error("mesh '" + name() + "' is of a type that is not loaded");
 }

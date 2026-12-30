@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "serialized_model.h"
+#include "model_data.h"
 
 namespace edge
 {
@@ -18,6 +18,6 @@ namespace edge
 ///
 /// Throws std::invalid_argument, the model left as it was, for a tile that is not a positive number, a model that is not one mesh on one joint,
 /// a mesh that is skinned, has morph targets or has levels of detail already (cut first, simplify after).
-void split_into_tiles(SerializedModel &model, float tile_metres);
+void split_into_tiles(ModelData &model, float tile_metres);
 
 }

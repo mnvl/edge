@@ -17,15 +17,15 @@
 #include <boost/test/unit_test.hpp>
 
 #include "mesh_lod.h"
-#include "serialized_model.h"
+#include "model_data.h"
 
 namespace
 {
 
 /// A grid of n x n squares (2 n n triangles) in the plane z = height(x, y), in one group of material 0, texture coordinates running 0..1.
-edge::SerializedMesh grid(int n, float (*height)(float, float) = [](float, float) { return 0.0f; })
+edge::MeshData grid(int n, float (*height)(float, float) = [](float, float) { return 0.0f; })
 {
-	edge::SerializedMesh mesh;
+	edge::MeshData mesh;
 	mesh.serialization_type = "static_mesh:PTBNT";
 	for (int y = 0; y <= n; ++y)
 		for (int x = 0; x <= n; ++x)
@@ -44,7 +44,7 @@ edge::SerializedMesh grid(int n, float (*height)(float, float) = [](float, float
 			for (unsigned i : {at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y), at(x + 1, y + 1), at(x, y + 1)})
 				mesh.indices.push_back(i);
 		}
-	edge::SerializedTriangles group;
+	edge::TrianglesData group;
 	group.material_index = 0;
 	group.minimal_vertex_index = 0;
 	group.vertices_count = mesh.vertices.size();
@@ -54,7 +54,7 @@ edge::SerializedMesh grid(int n, float (*height)(float, float) = [](float, float
 	return mesh;
 }
 
-size_t triangles_of(std::vector<edge::SerializedTriangles> const &groups)
+size_t triangles_of(std::vector<edge::TrianglesData> const &groups)
 {
 	size_t total = 0;
 	for (auto const &g : groups)
@@ -64,15 +64,15 @@ size_t triangles_of(std::vector<edge::SerializedTriangles> const &groups)
 
 /// Adds @p count cubes of side @p side to the mesh's one group, in rows over the 10 m grid's middle at height @p z, flat-shaded as a kit's bolts
 /// are (each face its own four vertices and normal): every corner is a seam of three, so the simplifier cannot shrink a cube, only take it whole.
-void add_boxes(edge::SerializedMesh &mesh, int count, float side_x, float side_y, float side_z, float z);
+void add_boxes(edge::MeshData &mesh, int count, float side_x, float side_y, float side_z, float z);
 
-void add_cubes(edge::SerializedMesh &mesh, int count, float side, float z)
+void add_cubes(edge::MeshData &mesh, int count, float side, float z)
 {
 	add_boxes(mesh, count, side, side, side, z);
 }
 
 /// Adds @p count boxes of the sides given, as add_cubes adds cubes.
-void add_boxes(edge::SerializedMesh &mesh, int count, float side_x, float side_y, float side_z, float z)
+void add_boxes(edge::MeshData &mesh, int count, float side_x, float side_y, float side_z, float z)
 {
 	float const side[3] = {side_x, side_y, side_z};
 	for (int k = 0; k < count; ++k)
@@ -116,7 +116,7 @@ BOOST_AUTO_TEST_SUITE(mesh_lod)
 
 BOOST_AUTO_TEST_CASE(a_mesh_gets_the_levels_asked_for_each_with_fewer_triangles_than_the_one_before)
 {
-	edge::SerializedMesh mesh = grid(64, bump);      // 8192 triangles
+	edge::MeshData mesh = grid(64, bump);      // 8192 triangles
 	edge::add_lods(mesh, {{0.5f, 0.1f}, 300});
 	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 2u);
 	size_t const full = mesh.triangles[0].triangles_count;
@@ -131,8 +131,8 @@ BOOST_AUTO_TEST_CASE(a_mesh_gets_the_levels_asked_for_each_with_fewer_triangles_
 
 BOOST_AUTO_TEST_CASE(level_zero_stays_as_it_was_and_the_new_indices_come_after_it)
 {
-	edge::SerializedMesh const before = grid(64, bump);
-	edge::SerializedMesh mesh = before;
+	edge::MeshData const before = grid(64, bump);
+	edge::MeshData mesh = before;
 	edge::add_lods(mesh, {{0.25f}, 300});
 	BOOST_CHECK(mesh.vertices.size() == before.vertices.size());
 	for (size_t i = 0; i < before.vertices.size(); ++i)
@@ -146,7 +146,7 @@ BOOST_AUTO_TEST_CASE(level_zero_stays_as_it_was_and_the_new_indices_come_after_i
 
 BOOST_AUTO_TEST_CASE(every_group_of_a_level_lies_inside_the_indices_and_names_only_vertices_there_are)
 {
-	edge::SerializedMesh mesh = grid(48, bump);
+	edge::MeshData mesh = grid(48, bump);
 	edge::add_lods(mesh, {{0.5f, 0.2f, 0.05f}, 300});
 	BOOST_REQUIRE_GE(mesh.lods.size(), 2u);
 	for (auto const &lod : mesh.lods)
@@ -161,7 +161,7 @@ BOOST_AUTO_TEST_CASE(every_group_of_a_level_lies_inside_the_indices_and_names_on
 
 BOOST_AUTO_TEST_CASE(a_level_keeps_the_material_and_the_vertex_range_of_its_group)
 {
-	edge::SerializedMesh mesh = grid(64, bump);
+	edge::MeshData mesh = grid(64, bump);
 	mesh.triangles[0].material_index = 7;
 	edge::add_lods(mesh, {{0.3f}, 300});
 	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
@@ -173,7 +173,7 @@ BOOST_AUTO_TEST_CASE(a_level_keeps_the_material_and_the_vertex_range_of_its_grou
 
 BOOST_AUTO_TEST_CASE(the_errors_are_in_the_meshs_units_grow_with_the_level_and_a_bumpy_surface_costs_more_than_a_flat_one)
 {
-	edge::SerializedMesh bumpy = grid(64, bump), flat = grid(64);
+	edge::MeshData bumpy = grid(64, bump), flat = grid(64);
 	edge::add_lods(bumpy, {{0.5f, 0.05f}, 300});
 	edge::add_lods(flat, {{0.5f, 0.05f}, 300});
 	BOOST_REQUIRE_EQUAL(bumpy.lods.size(), 2u);
@@ -190,7 +190,7 @@ BOOST_AUTO_TEST_CASE(the_errors_never_fall_from_one_level_to_the_next_whatever_t
 	// a noisy surface in two material groups, the way the meshes of the game are (a level that cannot shrink more can report less error than the one before)
 	for (unsigned seed = 1; seed <= 12; ++seed)
 	{
-		edge::SerializedMesh mesh = grid(40);
+		edge::MeshData mesh = grid(40);
 		unsigned state = seed * 2654435761u;
 		auto const random = [&state] { state = state * 1664525u + 1013904223u; return float(state >> 8) / float(1 << 24); };
 		for (auto &v : mesh.vertices)
@@ -199,7 +199,7 @@ BOOST_AUTO_TEST_CASE(the_errors_never_fall_from_one_level_to_the_next_whatever_t
 		size_t const half = mesh.indices.size() / 6 * 3;
 		for (int m = 0; m < 2; ++m)
 		{
-			edge::SerializedTriangles g;
+			edge::TrianglesData g;
 			g.material_index = m;
 			g.vertices_count = mesh.vertices.size();
 			g.first_index_offset = m == 0 ? 0 : half;
@@ -222,7 +222,7 @@ BOOST_AUTO_TEST_CASE(the_error_is_the_distance_the_surface_really_moved_not_what
 	// plane is where it was, and the error is the height of the spike
 	for (int spike : {17 * 33 + 9, 5 * 33 + 5, 30 * 33 + 20})
 	{
-		edge::SerializedMesh mesh = grid(32);
+		edge::MeshData mesh = grid(32);
 		mesh.vertices[size_t(spike)].position.z = 0.7f;
 		edge::add_lods(mesh, {{0.5f, 0.02f}, 300});
 		BOOST_REQUIRE_EQUAL(mesh.lods.size(), 2u);
@@ -242,9 +242,9 @@ BOOST_AUTO_TEST_CASE(the_error_is_the_distance_the_surface_really_moved_not_what
 
 /// A floor and a roof 3 m over it, each a flat grid of 10 m, and between them a wall of two triangles, 5.8 m long, of a material of its own (or the grids'): its corners
 /// are on the floor and the roof, between their vertices.
-edge::SerializedMesh room_with_a_wall(bool own_material)
+edge::MeshData room_with_a_wall(bool own_material)
 {
-	edge::SerializedMesh mesh = grid(12);
+	edge::MeshData mesh = grid(12);
 	unsigned const floor = unsigned(mesh.vertices.size());
 	for (unsigned v = 0; v < floor; ++v)
 	{
@@ -269,7 +269,7 @@ edge::SerializedMesh room_with_a_wall(bool own_material)
 	mesh.triangles[0].triangles_count = (own_material ? grids : mesh.indices.size()) / 3;
 	if (own_material)
 	{
-		edge::SerializedTriangles wall;
+		edge::TrianglesData wall;
 		wall.material_index = 1;
 		wall.minimal_vertex_index = first;
 		wall.vertices_count = 4;
@@ -281,10 +281,10 @@ edge::SerializedMesh room_with_a_wall(bool own_material)
 }
 
 /// Square metres of what stands upright in groups of `mesh`.
-float upright(edge::SerializedMesh const &mesh, std::vector<edge::SerializedTriangles> const &groups)
+float upright(edge::MeshData const &mesh, std::vector<edge::TrianglesData> const &groups)
 {
 	float area = 0;
-	for (edge::SerializedTriangles const &g : groups)
+	for (edge::TrianglesData const &g : groups)
 		for (size_t t = 0; t < g.triangles_count; ++t)
 		{
 			auto const p = [&](size_t k) { return mesh.vertices[mesh.indices[g.first_index_offset + 3 * t + k]].position; };
@@ -303,11 +303,11 @@ BOOST_AUTO_TEST_CASE(a_face_that_goes_while_its_corners_lie_on_the_faces_round_i
 	for (bool own_material : {true, false})
 		for (edge::LodOptions::Prune prune : {edge::LodOptions::Prune::None, edge::LodOptions::Prune::All})
 		{
-			edge::SerializedMesh mesh = room_with_a_wall(own_material);
+			edge::MeshData mesh = room_with_a_wall(own_material);
 			BOOST_REQUIRE_CLOSE(upright(mesh, mesh.triangles), 17.4f, 0.1f);
 			edge::add_lods(mesh, {{0.5f, 0.2f, 0.02f}, 300, false, prune});
 			BOOST_REQUIRE(!mesh.lods.empty());
-			for (edge::SerializedLod const &lod : mesh.lods)
+			for (edge::LodData const &lod : mesh.lods)
 			{
 				float const left = upright(mesh, lod.triangles);
 				if (left > 17)
@@ -324,7 +324,7 @@ BOOST_AUTO_TEST_CASE(a_sheet_a_level_takes_away_whole_counts_its_size_and_never_
 {
 	// two flat sheets, the second 3 m above the first, 2.4 m a side: it can shrink to nothing at a low level, and then what the picture lost is a
 	// sheet of 2.4 m, half its diagonal 1.7 m (not the 3 m between them)
-	edge::SerializedMesh mesh = grid(40);
+	edge::MeshData mesh = grid(40);
 	size_t const first_vertices = mesh.vertices.size();
 	std::vector<unsigned> top;
 	int const m = 12;
@@ -360,7 +360,7 @@ BOOST_AUTO_TEST_CASE(a_sheet_a_level_takes_away_whole_counts_its_size_and_never_
 
 BOOST_AUTO_TEST_CASE(a_flat_grid_keeps_its_four_corners_at_every_level)
 {
-	edge::SerializedMesh mesh = grid(32);
+	edge::MeshData mesh = grid(32);
 	edge::add_lods(mesh, {{0.05f}, 300});
 	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 1u);
 	std::set<unsigned> used;
@@ -373,19 +373,19 @@ BOOST_AUTO_TEST_CASE(a_flat_grid_keeps_its_four_corners_at_every_level)
 
 BOOST_AUTO_TEST_CASE(a_mesh_with_few_triangles_gets_no_levels)
 {
-	edge::SerializedMesh mesh = grid(8);        // 128 triangles
+	edge::MeshData mesh = grid(8);        // 128 triangles
 	edge::add_lods(mesh, {{0.5f}, 300});
 	BOOST_CHECK(mesh.lods.empty());
 }
 
 BOOST_AUTO_TEST_CASE(a_level_that_cannot_have_fewer_triangles_is_left_out)
 {
-	edge::SerializedMesh mesh = grid(1);       // one triangle: nothing to take away
+	edge::MeshData mesh = grid(1);       // one triangle: nothing to take away
 	mesh.indices.resize(3);
 	mesh.triangles[0].triangles_count = 1;
 	edge::add_lods(mesh, {{0.5f}, 0});
 	BOOST_CHECK(mesh.lods.empty());
-	edge::SerializedMesh big = grid(64, bump);
+	edge::MeshData big = grid(64, bump);
 	edge::add_lods(big, {{0.9f, 0.8f, 0.7f}, 300});
 	size_t previous = big.triangles[0].triangles_count;
 	for (auto const &lod : big.lods)
@@ -397,7 +397,7 @@ BOOST_AUTO_TEST_CASE(a_level_that_cannot_have_fewer_triangles_is_left_out)
 
 BOOST_AUTO_TEST_CASE(vertices_that_two_groups_share_stay_in_both_so_no_crack_opens_between_materials)
 {
-	edge::SerializedMesh mesh = grid(64, bump);
+	edge::MeshData mesh = grid(64, bump);
 	// the left half is material 0, the right half material 1; the column x = 32 is theirs both
 	std::vector<unsigned> left, right;
 	for (size_t t = 0; t < mesh.indices.size(); t += 3)
@@ -413,7 +413,7 @@ BOOST_AUTO_TEST_CASE(vertices_that_two_groups_share_stay_in_both_so_no_crack_ope
 	mesh.triangles.clear();
 	for (int m = 0; m < 2; ++m)
 	{
-		edge::SerializedTriangles g;
+		edge::TrianglesData g;
 		g.material_index = m;
 		g.vertices_count = mesh.vertices.size();
 		g.first_index_offset = m == 0 ? 0 : left.size();
@@ -446,7 +446,7 @@ BOOST_AUTO_TEST_CASE(vertices_that_two_groups_share_stay_in_both_so_no_crack_ope
 BOOST_AUTO_TEST_CASE(texture_seams_are_kept_where_the_picture_would_tear)
 {
 	// the left half and the right half of the flat grid show different parts of the texture: a step in the texcoords along x = 5
-	edge::SerializedMesh mesh = grid(32);
+	edge::MeshData mesh = grid(32);
 	for (auto &vertex : mesh.vertices)
 		if (vertex.position.x >= 5.0f)
 			vertex.texcoords.x += 0.5f;
@@ -469,7 +469,7 @@ BOOST_AUTO_TEST_CASE(texture_seams_are_kept_where_the_picture_would_tear)
 
 BOOST_AUTO_TEST_CASE(with_the_border_locked_every_vertex_on_the_meshs_edge_stays_in_every_level)
 {
-	edge::SerializedMesh mesh = grid(48, bump);
+	edge::MeshData mesh = grid(48, bump);
 	edge::LodOptions options{{0.3f, 0.05f}, 300};
 	options.lock_border = true;
 	edge::add_lods(mesh, options);
@@ -492,7 +492,7 @@ BOOST_AUTO_TEST_CASE(with_the_border_locked_every_vertex_on_the_meshs_edge_stays
 
 BOOST_AUTO_TEST_CASE(without_the_lock_a_border_vertex_of_a_bumpy_mesh_is_taken_away)
 {
-	edge::SerializedMesh mesh = grid(48, bump);
+	edge::MeshData mesh = grid(48, bump);
 	edge::add_lods(mesh, {{0.05f}, 300});
 	int const n = 48;
 	std::set<unsigned> used;
@@ -509,9 +509,9 @@ BOOST_AUTO_TEST_CASE(without_the_lock_a_border_vertex_of_a_bumpy_mesh_is_taken_a
 
 BOOST_AUTO_TEST_CASE(pruning_takes_away_whole_the_small_pieces_the_simplifier_cannot_shrink)
 {
-	edge::SerializedMesh plain = grid(16);           // 512 triangles of floor
+	edge::MeshData plain = grid(16);           // 512 triangles of floor
 	add_cubes(plain, 200, 0.1f, 0.5f);               // and 2400 of bolts over it
-	edge::SerializedMesh pruned = plain;
+	edge::MeshData pruned = plain;
 	edge::add_lods(plain, {{0.1f}, 300});
 	BOOST_REQUIRE_EQUAL(plain.lods.size(), 1u);
 	BOOST_CHECK_GT(triangles_of(plain.lods[0].triangles), 2000u);      // else the test proves nothing: the bolts stay
@@ -525,9 +525,9 @@ BOOST_AUTO_TEST_CASE(pruning_takes_away_whole_the_small_pieces_the_simplifier_ca
 /// Pruning kept for the levels that are stuck: those that shrink without it are those of a mesh not pruned, to the index, and the first that does not is pruned.
 BOOST_AUTO_TEST_CASE(pruning_the_stuck_levels_leaves_those_that_shrink_as_they_were)
 {
-	edge::SerializedMesh plain = grid(40, bump);      // 3200 triangles that shrink
+	edge::MeshData plain = grid(40, bump);      // 3200 triangles that shrink
 	add_cubes(plain, 60, 0.1f, 2.5f);                 // and 720 that do not
-	edge::SerializedMesh stuck = plain;
+	edge::MeshData stuck = plain;
 	edge::LodOptions options{{0.5f, 0.25f, 0.19f, 0.05f}, 300};
 	edge::add_lods(plain, options);
 	options.prune = edge::LodOptions::Prune::Stuck;
@@ -536,7 +536,7 @@ BOOST_AUTO_TEST_CASE(pruning_the_stuck_levels_leaves_those_that_shrink_as_they_w
 	BOOST_REQUIRE_EQUAL(stuck.lods.size(), 4u);
 	for (std::size_t k = 0; k < 2; ++k)
 	{
-		edge::SerializedTriangles const &a = plain.lods[k].triangles.at(0), &b = stuck.lods[k].triangles.at(0);
+		edge::TrianglesData const &a = plain.lods[k].triangles.at(0), &b = stuck.lods[k].triangles.at(0);
 		BOOST_REQUIRE_EQUAL(a.triangles_count, b.triangles_count);
 		BOOST_CHECK(std::equal(plain.indices.begin() + long(a.first_index_offset), plain.indices.begin() + long(a.first_index_offset + a.triangles_count * 3),
 			stuck.indices.begin() + long(b.first_index_offset)));
@@ -549,19 +549,19 @@ BOOST_AUTO_TEST_CASE(pruning_the_stuck_levels_leaves_those_that_shrink_as_they_w
 /// Asked for next to nothing, a level may take most of the pieces, never the last (a thing drawn as nothing).
 BOOST_AUTO_TEST_CASE(pruning_never_takes_away_the_whole_of_a_mesh)
 {
-	edge::SerializedMesh mesh = grid(16);      // 10 m across, and cubes as large that cannot shrink: the simplifier takes pieces of about one size together
+	edge::MeshData mesh = grid(16);      // 10 m across, and cubes as large that cannot shrink: the simplifier takes pieces of about one size together
 	add_cubes(mesh, 4, 8.0f, 2.5f);
 	edge::LodOptions options{{0.5f, 0.02f}, 1};
 	options.prune = edge::LodOptions::Prune::All;
 	edge::add_lods(mesh, options);
 	std::string levels;
-	for (edge::SerializedLod const &lod : mesh.lods)
+	for (edge::LodData const &lod : mesh.lods)
 	{
 		levels += " " + std::to_string(triangles_of(lod.triangles));
 	}
 	BOOST_TEST_MESSAGE("levels of" << levels << " triangles of " << triangles_of(mesh.triangles));
 	BOOST_REQUIRE_EQUAL(mesh.lods.size(), 2u);      // (the second is made all the same, of what can go)
-	for (edge::SerializedLod const &lod : mesh.lods)
+	for (edge::LodData const &lod : mesh.lods)
 	{
 		BOOST_CHECK_MESSAGE(triangles_of(lod.triangles) > 0, "a level of no triangles, of" << levels);
 	}
@@ -572,7 +572,7 @@ BOOST_AUTO_TEST_CASE(a_piece_taken_away_whole_far_from_the_rest_counts_its_own_s
 	// bolts of 10 cm 40 m over a floor of 10 m, pruned: what the picture loses is a bolt, half its diagonal (8.7 cm) at most from where it was seen,
 	// not the 40 m to the floor (its cells are 0.6 m: 67 rings away, the search that once found them stays fast).  A piece taken away counts the
 	// lesser of its size and its distance from what is left (below)
-	edge::SerializedMesh mesh = grid(16);
+	edge::MeshData mesh = grid(16);
 	add_cubes(mesh, 64, 0.1f, 40.0f);
 	edge::LodOptions options{{0.2f}, 300};
 	options.prune = edge::LodOptions::Prune::All;
@@ -592,7 +592,7 @@ BOOST_AUTO_TEST_CASE(a_piece_taken_away_from_against_a_surface_counts_how_far_it
 {
 	// plates of 40 x 40 cm and 1 cm thick lying 5 mm over the floor (a sign on a wall): taken away, the surface is 1.5 cm from where the picture had
 	// it, though a plate is 28 cm half across
-	edge::SerializedMesh mesh = grid(16);
+	edge::MeshData mesh = grid(16);
 	add_boxes(mesh, 64, 0.4f, 0.4f, 0.01f, 0.01f);
 	edge::LodOptions options{{0.2f}, 300};
 	options.prune = edge::LodOptions::Prune::All;
@@ -610,7 +610,7 @@ BOOST_AUTO_TEST_CASE(a_floor_a_level_shrinks_counts_how_far_its_corners_are_from
 {
 	// the same without the floor's edge kept: the simplifier, its bolts gone, may shrink the floor past its corners, and then a corner's distance
 	// from what is left counts (a piece kept in part is measured by distance), more than a bolt's size
-	edge::SerializedMesh mesh = grid(16);
+	edge::MeshData mesh = grid(16);
 	add_cubes(mesh, 64, 0.1f, 40.0f);
 	edge::LodOptions options{{0.2f}, 300};
 	options.prune = edge::LodOptions::Prune::All;
@@ -632,7 +632,7 @@ BOOST_AUTO_TEST_CASE(a_piece_partly_kept_counts_the_distance_its_vertices_moved)
 	// it, is 0.7 m from the floor left, which is more than the bolt's size: the error is the spike's
 	for (int spike : {17 * 33 + 9, 5 * 33 + 5, 30 * 33 + 20})
 	{
-		edge::SerializedMesh mesh = grid(32);
+		edge::MeshData mesh = grid(32);
 		mesh.vertices[size_t(spike)].position.z = 0.7f;
 		add_cubes(mesh, 1, 0.01f, 0.5f);
 		edge::LodOptions options{{0.5f, 0.02f}, 300};
@@ -652,7 +652,7 @@ BOOST_AUTO_TEST_CASE(a_piece_counts_whole_however_its_corners_are_split_by_seams
 {
 	// a bolt's faces are each four vertices of their own (add_cubes): the six faces are one piece by their corners' positions, so a level that kept
 	// a face of it and dropped the rest would be measured by distance, and a level that dropped all of it by the bolt's size; never by one face's
-	edge::SerializedMesh mesh = grid(16);
+	edge::MeshData mesh = grid(16);
 	add_cubes(mesh, 64, 0.2f, 30.0f);                // 20 cm bolts high over the floor: a face alone is 0.141 m half across, the bolt 0.173 m
 	edge::LodOptions options{{0.2f}, 300};
 	options.prune = edge::LodOptions::Prune::All;
@@ -671,7 +671,7 @@ BOOST_AUTO_TEST_CASE(a_level_bounded_in_error_stops_short_of_its_ratio_where_the
 {
 	// a bumpy grid (bumps of 0.8 m): at a twentieth of its triangles the surface moves by tens of centimetres; bounded to 2 cm, the level keeps more
 	// triangles and moves less
-	edge::SerializedMesh free = grid(40, bump), bounded = free;
+	edge::MeshData free = grid(40, bump), bounded = free;
 	edge::add_lods(free, {{0.05f}, 300});
 	edge::LodOptions options{{0.05f}, 300};
 	options.max_errors = {0.02f};
@@ -690,7 +690,7 @@ BOOST_AUTO_TEST_CASE(pruning_bounded_in_error_takes_away_only_the_pieces_smaller
 	// bolts of 10 cm (8.7 cm half across): a level bounded to 5 cm keeps them all, one bounded to 20 cm may take them
 	for (float bound : {0.05f, 0.2f})
 	{
-		edge::SerializedMesh mesh = grid(16);
+		edge::MeshData mesh = grid(16);
 		add_cubes(mesh, 200, 0.1f, 0.5f);
 		edge::LodOptions options{{0.1f}, 300};
 		options.prune = edge::LodOptions::Prune::All;
@@ -717,7 +717,7 @@ BOOST_AUTO_TEST_CASE(pruning_bounded_in_error_takes_away_only_the_pieces_smaller
 
 BOOST_AUTO_TEST_CASE(error_bounds_not_one_a_ratio_or_not_above_zero_are_refused)
 {
-	edge::SerializedMesh mesh = grid(16, bump);
+	edge::MeshData mesh = grid(16, bump);
 	edge::LodOptions options{{0.5f, 0.2f}, 300};
 	options.max_errors = {0.1f};
 	BOOST_CHECK_THROW(edge::add_lods(mesh, options), std::invalid_argument);
@@ -731,7 +731,7 @@ BOOST_AUTO_TEST_CASE(error_bounds_not_one_a_ratio_or_not_above_zero_are_refused)
 
 BOOST_AUTO_TEST_CASE(ratios_that_are_not_between_zero_and_one_or_not_falling_are_refused)
 {
-	edge::SerializedMesh mesh = grid(32);
+	edge::MeshData mesh = grid(32);
 	BOOST_CHECK_THROW(edge::add_lods(mesh, {{1.0f}, 300}), std::invalid_argument);
 	BOOST_CHECK_THROW(edge::add_lods(mesh, {{0.0f}, 300}), std::invalid_argument);
 	BOOST_CHECK_THROW(edge::add_lods(mesh, {{-0.5f}, 300}), std::invalid_argument);
@@ -743,14 +743,14 @@ BOOST_AUTO_TEST_CASE(ratios_that_are_not_between_zero_and_one_or_not_falling_are
 
 BOOST_AUTO_TEST_CASE(a_mesh_that_has_levels_already_is_refused)
 {
-	edge::SerializedMesh mesh = grid(64, bump);
+	edge::MeshData mesh = grid(64, bump);
 	edge::add_lods(mesh, {{0.5f}, 300});
 	BOOST_CHECK_THROW(edge::add_lods(mesh, {{0.5f}, 300}), std::logic_error);
 }
 
 BOOST_AUTO_TEST_CASE(a_mesh_with_a_group_that_runs_past_its_indices_is_refused)
 {
-	edge::SerializedMesh mesh = grid(64);
+	edge::MeshData mesh = grid(64);
 	mesh.triangles[0].triangles_count += 5;
 	BOOST_CHECK_THROW(edge::add_lods(mesh, {{0.5f}, 300}), std::runtime_error);
 }

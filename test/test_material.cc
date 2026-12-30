@@ -8,7 +8,7 @@
 
 #include "material.h"
 #include "null_renderer.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "shader_interface.h"
 #include "vertex.h"
 #include "vertex_traits.h"
@@ -27,14 +27,14 @@ std::shared_ptr<edge::Material> make_material()
 
 BOOST_AUTO_TEST_SUITE(material)
 
-/// What a material is before it is set (a glTF material is made from it, field by field) is what SerializedMaterial is before it is filled.
+/// What a material is before it is set (a glTF material is made from it, field by field) is what MaterialData is before it is filled.
 BOOST_AUTO_TEST_CASE(a_new_material_saves_as_a_serialized_material_that_was_not_filled)
 {
 	std::shared_ptr<edge::Material> const fresh = make_material();
 	fresh->set_name("m");
 	edge::TextureTable textures;
-	edge::SerializedMaterial const saved = edge::export_material(*fresh, textures);
-	edge::SerializedMaterial const blank;
+	edge::MaterialData const saved = edge::export_material(*fresh, textures);
+	edge::MaterialData const blank;
 	BOOST_CHECK_EQUAL(saved.cull_mode, blank.cull_mode);
 	BOOST_CHECK_EQUAL(saved.zwrite_enabled, blank.zwrite_enabled);
 	BOOST_CHECK_EQUAL(saved.alpha_blend_enabled, blank.alpha_blend_enabled);

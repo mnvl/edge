@@ -77,7 +77,7 @@ without moving the model; `blend_poses(a, b, weight)` mixes two, and with `joint
 
 ## .edge File Format
 
-Binary format using cereal serialization (the structures of `src/serialized_model.h`, laid out by `src/serialized_model_archive.h`,
+Binary format using cereal serialization (the structures of `src/model_data.h`, laid out by `src/model_file.h`,
 which is edge's own: a program reads and writes a file with `Model::read_file()` and `Model::write_file()`). A file is read by the
 edge that wrote it: version `MODEL_BINARY_VERSION` (14) only, and a file of another version is refused with a message to convert it
 again from its glTF. So is a damaged
@@ -90,7 +90,7 @@ except what the renderer owns, and what made it:
   emissive)
 - Meshes: vertex and index data (a vertex as the components of the mesh's vertex type and no more, packed; a compact mesh's, 13, a
   column at a time, every float but the joint weights in 16 bits over its range in the mesh, joint indices and indices as narrow as they
-  fit: `compact_vertices()`, `pack_compact_vertices()` in `src/serialized_model.h`), morph targets (data: below), triangle groups with material indices, skin (inverse bind matrices), custom attributes (any glTF vertex attribute whose name starts with an underscore, kept as floats for the application), and for a
+  fit: `compact_vertices()`, `pack_compact_vertices()` in `src/model_data.h`), morph targets (data: below), triangle groups with material indices, skin (inverse bind matrices), custom attributes (any glTF vertex attribute whose name starts with an underscore, kept as floats for the application), and for a
   skinned mesh its pose box
 - Joints: hierarchy (parent and the order of the children), matrices, transforms
 - Animations: the clips and their joint samplers, a sampler's keys as two arrays (14): the times, then ten numbers a key (translation,

@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "serialized_model.h"
+#include "model_data.h"
 
 namespace edge
 {
@@ -58,6 +58,6 @@ struct LodOptions
 /// taken off a wall moves the surface by its thickness, however wide it was.  Throws std::invalid_argument for
 /// ratios that are not in (0, 1) and falling, std::logic_error for a mesh that has levels already, std::runtime_error for a group that
 /// lies outside the mesh's indices or an index outside its vertices.
-void add_lods(SerializedMesh &mesh, LodOptions const &options);
+void add_lods(MeshData &mesh, LodOptions const &options);
 
 }

@@ -16,7 +16,7 @@
 #include "stb_image_write.h"
 
 #include "renderer.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "texture.h"
 #include "texture_io.h"
 

@@ -32,8 +32,8 @@
 #include "null_renderer.h"
 #include "pipeline.h"
 #include "scheduler.h"
-#include "serialized_model.h"
-#include "serialized_model_archive.h"
+#include "model_data.h"
+#include "model_file.h"
 #include "static_model.h"
 #include "test_fixture.h"
 #include "texture.h"
@@ -90,16 +90,16 @@ struct Fixture
 	}
 
 	/// The file as its structures, to be damaged in one place and written back.
-	edge::SerializedModel serialized() const
+	edge::ModelData serialized() const
 	{
 		std::ifstream in(file, std::ios::binary);
 		cereal::BinaryInputArchive archive(in);
-		edge::SerializedModel model;
+		edge::ModelData model;
 		archive(model);
 		return model;
 	}
 
-	void write(edge::SerializedModel const &model) const
+	void write(edge::ModelData const &model) const
 	{
 		std::ofstream out(file, std::ios::binary | std::ios::trunc);
 		cereal::BinaryOutputArchive archive(out);
@@ -143,9 +143,9 @@ struct Fixture
 };
 
 /// The mesh's vertices, indices, morph targets, pose box and flags as the file has them.
-edge::SerializedMesh geometry(edge::Mesh const &mesh)
+edge::MeshData geometry(edge::Mesh const &mesh)
 {
-	edge::SerializedMesh serialized;
+	edge::MeshData serialized;
 	mesh.save_geometry(serialized);
 	return serialized;
 }
@@ -157,7 +157,7 @@ bool same_vertices(std::vector<edge::GenericVertex> const &a, std::vector<edge::
 
 void same_geometry(edge::Mesh const &a, edge::Mesh const &b, std::string const &what)
 {
-	edge::SerializedMesh const ga = geometry(a), gb = geometry(b);
+	edge::MeshData const ga = geometry(a), gb = geometry(b);
 	BOOST_CHECK_MESSAGE(same_vertices(ga.vertices, gb.vertices), what << ": vertices");
 	BOOST_CHECK_MESSAGE(ga.indices == gb.indices, what << ": indices");
 	BOOST_REQUIRE_EQUAL(ga.morph_target_deltas.size(), gb.morph_target_deltas.size());
@@ -363,7 +363,7 @@ BOOST_AUTO_TEST_CASE(a_saved_model_says_the_pipeline_that_wrote_it_and_no_conver
 {
 	auto const model = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_plane.glb");
 	model->save_to_file(file.string());
-	edge::SerializedModel const saved = edge::Model::read_file(file.string());
+	edge::ModelData const saved = edge::Model::read_file(file.string());
 	BOOST_TEST(saved.pipeline == std::string(edge::pipeline_hash()));
 	BOOST_TEST(saved.options.empty());
 }
@@ -392,8 +392,8 @@ BOOST_AUTO_TEST_CASE(read_file_refuses_a_byte_after_the_model_and_a_file_cut_sho
 BOOST_AUTO_TEST_CASE(read_file_reads_a_file_of_many_megabytes_whole)
 {
 	from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
-	edge::SerializedModel large = edge::Model::read_file(file.string());
-	edge::SerializedTexture noise;
+	edge::ModelData large = edge::Model::read_file(file.string());
+	edge::TextureData noise;
 	noise.filename = "noise";
 	noise.width = noise.height = 1601;
 	noise.pixel_format = edge::PixelFormat::A8R8G8B8;
@@ -406,7 +406,7 @@ BOOST_AUTO_TEST_CASE(read_file_reads_a_file_of_many_megabytes_whole)
 	large.textures.push_back(noise);
 	edge::Model::write_file(large, file.string());
 	BOOST_REQUIRE_GT(std::filesystem::file_size(file), 10'000'000u);
-	edge::SerializedModel const back = edge::Model::read_file(file.string());
+	edge::ModelData const back = edge::Model::read_file(file.string());
 	BOOST_REQUIRE_EQUAL(back.textures.size(), large.textures.size());
 	BOOST_TEST((back.textures.back().pixels == noise.pixels));
 	BOOST_TEST(back.meshes.size() == large.meshes.size());
@@ -709,8 +709,8 @@ BOOST_AUTO_TEST_CASE(a_custom_attribute_of_another_length_than_the_vertices_is_r
 {
 	auto original = from_gltf<edge::StaticModelPTBNT>("test_attributes.glb");
 	original->save_to_file(file.string());
-	edge::SerializedModel model = serialized();
-	edge::SerializedCustomAttribute &attribute = model.meshes.at(0).custom_attributes.at(0);
+	edge::ModelData model = serialized();
+	edge::CustomAttributeData &attribute = model.meshes.at(0).custom_attributes.at(0);
 	attribute.values.resize(attribute.values.size() - attribute.components);
 	write(model);
 	refused<edge::StaticModelPTBNT>(attribute.name);
@@ -731,11 +731,11 @@ BOOST_AUTO_TEST_CASE(a_rotation_key_that_is_no_rotation_is_refused)
 {
 	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
 	original->save_to_file(file.string());
-	edge::SerializedModel model = serialized();
+	edge::ModelData model = serialized();
 	BOOST_REQUIRE(!model.animations.empty() && !model.animations.at(0).samplers.empty());
-	edge::SerializedSampler &sampler = model.animations.at(0).samplers.at(0);
-	BOOST_REQUIRE(sampler.times.size() >= 2 && sampler.values.size() == sampler.times.size() * edge::SERIALIZED_KEY_VALUES);
-	std::fill_n(sampler.values.begin() + edge::SERIALIZED_KEY_VALUES + 3, 4, 0.0f);      // the second key's rotation
+	edge::SamplerData &sampler = model.animations.at(0).samplers.at(0);
+	BOOST_REQUIRE(sampler.times.size() >= 2 && sampler.values.size() == sampler.times.size() * edge::SAMPLER_KEY_VALUES);
+	std::fill_n(sampler.values.begin() + edge::SAMPLER_KEY_VALUES + 3, 4, 0.0f);      // the second key's rotation
 	write(model);
 	refused<edge::StaticModelPTBNT>("rotation keyframe");
 }
@@ -746,12 +746,12 @@ BOOST_AUTO_TEST_CASE(a_sampler_whose_numbers_are_not_ten_a_key_is_refused)
 {
 	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
 	original->save_to_file(file.string());
-	edge::SerializedModel const whole = serialized();
+	edge::ModelData const whole = serialized();
 	BOOST_REQUIRE(!whole.animations.empty() && !whole.animations.at(0).samplers.empty());
 	std::string const clip = whole.animations.at(0).name;
-	for (int const off : {-1, +1, -int(edge::SERIALIZED_KEY_VALUES), +int(edge::SERIALIZED_KEY_VALUES)})
+	for (int const off : {-1, +1, -int(edge::SAMPLER_KEY_VALUES), +int(edge::SAMPLER_KEY_VALUES)})
 	{
-		edge::SerializedModel model = whole;
+		edge::ModelData model = whole;
 		std::vector<float> &values = model.animations.at(0).samplers.at(0).values;
 		values.resize(std::size_t(int(values.size()) + off), 1.0f);
 		write(model);
@@ -765,15 +765,15 @@ BOOST_AUTO_TEST_CASE(a_key_costs_the_file_its_time_and_ten_numbers)
 {
 	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
 	original->save_to_file(file.string());
-	edge::SerializedModel const whole = serialized();
-	edge::SerializedSampler const &sampler = whole.animations.at(0).samplers.at(0);
+	edge::ModelData const whole = serialized();
+	edge::SamplerData const &sampler = whole.animations.at(0).samplers.at(0);
 	BOOST_REQUIRE(sampler.times.size() >= 4);
 	auto const size_with = [&](std::size_t keys)
 	{
-		edge::SerializedModel model = whole;
-		edge::SerializedSampler &cut = model.animations.at(0).samplers.at(0);
+		edge::ModelData model = whole;
+		edge::SamplerData &cut = model.animations.at(0).samplers.at(0);
 		cut.times.resize(keys);
-		cut.values.resize(keys * edge::SERIALIZED_KEY_VALUES);
+		cut.values.resize(keys * edge::SAMPLER_KEY_VALUES);
 		write(model);
 		return std::filesystem::file_size(file);
 	};
@@ -789,11 +789,11 @@ BOOST_AUTO_TEST_CASE(a_key_costs_the_file_its_time_and_ten_numbers)
 /// Byte for byte: the joint, the sid, the times' count and the times, the numbers' count and the numbers.
 BOOST_AUTO_TEST_CASE(a_samplers_bytes_are_its_joint_sid_times_and_numbers)
 {
-	edge::SerializedSampler sampler;
+	edge::SamplerData sampler;
 	sampler.joint_index = 3;
 	sampler.sid = "s";
 	sampler.times = {0.5f, 2.0f};
-	for (std::size_t i = 0; i < 2 * edge::SERIALIZED_KEY_VALUES; ++i)
+	for (std::size_t i = 0; i < 2 * edge::SAMPLER_KEY_VALUES; ++i)
 		sampler.values.push_back(float(i) + 0.25f);
 	std::ostringstream stream;
 	{
@@ -817,7 +817,7 @@ BOOST_AUTO_TEST_CASE(a_samplers_bytes_are_its_joint_sid_times_and_numbers)
 	// and back
 	std::istringstream in(got);
 	cereal::BinaryInputArchive archive(in);
-	edge::SerializedSampler again;
+	edge::SamplerData again;
 	archive(again);
 	BOOST_TEST(again.joint_index == 3);
 	BOOST_TEST(again.sid == "s");
@@ -830,7 +830,7 @@ BOOST_AUTO_TEST_CASE(a_damaged_length_is_refused_before_it_is_allocated)
 {
 	auto original = from_gltf<edge::StaticModelPTBNT>("test_attributes.glb");
 	original->save_to_file(file.string());
-	edge::SerializedModel model = serialized();
+	edge::ModelData model = serialized();
 	std::string const marker = "_DAMAGED_LENGTH_FOLLOWS";
 	model.meshes.at(0).custom_attributes.at(0).name = marker;
 	write(model);
@@ -879,7 +879,7 @@ BOOST_AUTO_TEST_CASE(the_file_s_numbers_are_as_wide_on_every_machine)
 			out.push_back(static_cast<unsigned char>(v >> (8 * i)));
 		return out;
 	};
-	edge::SerializedTriangles triangles;
+	edge::TrianglesData triangles;
 	triangles.material_index = -1;
 	triangles.minimal_vertex_index = 1;
 	triangles.vertices_count = 2;
@@ -893,7 +893,7 @@ BOOST_AUTO_TEST_CASE(the_file_s_numbers_are_as_wide_on_every_machine)
 	}
 	BOOST_TEST(bytes(triangles) == expected, boost::test_tools::per_element());
 
-	edge::SerializedJoint joint;
+	edge::JointData joint;
 	joint.index = 5;
 	joint.id = "j";
 	std::vector<unsigned char> const joint_bytes = bytes(joint);
@@ -907,7 +907,7 @@ BOOST_AUTO_TEST_CASE(the_file_s_numbers_are_as_wide_on_every_machine)
 
 	// a skinned mesh's joints (each a joint of the model), after its kind, id, name and matrices: 8 bytes each, as their count (they were
 	// size_t's: a file converted on a 64-bit desktop read as damaged in a 32-bit browser build)
-	edge::SerializedMesh mesh;
+	edge::MeshData mesh;
 	mesh.serialization_type = "animated_mesh:1";          // (positions alone)
 	mesh.joint_index_transform = {7, 0x0102030405ULL};
 	std::vector<unsigned char> const mesh_bytes = bytes(mesh);

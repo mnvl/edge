@@ -231,7 +231,7 @@ EDGE_FETCH_EXCLUDED(fastgltf
 # (installed with edge as edge::fastgltf, libedge_fastgltf: not a fastgltf of the system's, which is not patched)
 SET_TARGET_PROPERTIES(fastgltf PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME edge_fastgltf)
 
-# cereal: the .edge file's serialization (serialized_model_archive.h, edge's own: no public header includes it).  Header-only: fetched,
+# cereal: the .edge file's serialization (model_file.h, edge's own: no public header includes it).  Header-only: fetched,
 # not built, not installed.  edge links edge_cereal privately, and so do its tests.
 IF(EDGE_SYSTEM_DEPS)
   FIND_PACKAGE(cereal CONFIG REQUIRED)
@@ -471,14 +471,14 @@ endif()
 INCLUDE(EdgeShaders)
 INCLUDE(EdgeRuntime)
 INCLUDE(EdgeModels)
-# the version of the .edge files this edge writes and reads (src/serialized_model.h), for a build that keeps models it made
-FILE(STRINGS ${EDGE_ROOT}/src/serialized_model.h EDGE_MODEL_BINARY_VERSION REGEX "MODEL_BINARY_VERSION = [0-9]+U")
+# the version of the .edge files this edge writes and reads (src/model_data.h), for a build that keeps models it made
+FILE(STRINGS ${EDGE_ROOT}/src/model_data.h EDGE_MODEL_BINARY_VERSION REGEX "MODEL_BINARY_VERSION = [0-9]+U")
 STRING(REGEX REPLACE ".*MODEL_BINARY_VERSION = ([0-9]+)U.*" "\\1" EDGE_MODEL_BINARY_VERSION "${EDGE_MODEL_BINARY_VERSION}")
 IF(NOT EDGE_MODEL_BINARY_VERSION MATCHES "^[0-9]+$")
-  MESSAGE(FATAL_ERROR "no MODEL_BINARY_VERSION in src/serialized_model.h")
+  MESSAGE(FATAL_ERROR "no MODEL_BINARY_VERSION in src/model_data.h")
 ENDIF()
 SET(EDGE_MODEL_BINARY_VERSION ${EDGE_MODEL_BINARY_VERSION} CACHE INTERNAL "the .edge format version")
-SET_PROPERTY(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDGE_ROOT}/src/serialized_model.h)
+SET_PROPERTY(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDGE_ROOT}/src/model_data.h)
 # the light of edge_shot and of Python model viewers, beside pyedge's module (lib/view_shaders); both find it with edge::view_shader_dir()
 IF(EDGE_USE_VULKAN OR EDGE_USE_METAL)
   SET(EDGE_VIEW_SHADER_BUILD_DIR ${LIBRARY_OUTPUT_PATH}/view_shaders)

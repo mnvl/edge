@@ -82,7 +82,7 @@ GltfReader::GltfReader(std::string const &filename, GltfOptions const &options, 
 	}
 }
 
-SerializedModel GltfReader::read()
+ModelData GltfReader::read()
 {
 	if (read_)
 	{
@@ -276,12 +276,12 @@ void GltfReader::build_joints()
 
 		fastgltf::Node const &node = asset_.nodes[node_index];
 
-		SerializedJoint joint;
+		JointData joint;
 		joint.index = model_.joints.size();
 		joint.id = "gltf_node_" + std::to_string(node_index);
 		joint.name = node.name.empty() ? joint.id : std::string(node.name.c_str());
 		rove::matrix<4,4> const local_matrix = convert_matrix(fastgltf::getTransformMatrix(node));
-		joint.transforms.push_back(SerializedJointTransform{"gltf_node_transform", local_matrix});
+		joint.transforms.push_back(JointTransformData{"gltf_node_transform", local_matrix});
 		joint.matrix = local_matrix;
 
 		node_to_joint_[node_index] = std::int64_t(model_.joints.size());
@@ -303,7 +303,7 @@ void GltfReader::link_joint_hierarchy()
 		{
 			// (an imported node's children are imported: mark_node_recursive)
 			std::int64_t const child = node_to_joint_.at(child_node_index);
-			SerializedJoint &child_joint = model_.joints[std::size_t(child)];
+			JointData &child_joint = model_.joints[std::size_t(child)];
 			if (child_joint.parent_index >= 0)
 			{
 				throw load_error("glTF '" + filename_ + "': node " + std::to_string(child_node_index) + " is the child of two nodes");

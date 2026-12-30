@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2004-2026 Manvel Avetisian
 
-#include "serialized_model.h"
+#include "model_data.h"
 
 #include <algorithm>
 #include <charconv>
@@ -388,7 +388,7 @@ std::vector<unsigned> unpack_compact_indices(std::vector<std::uint8_t> const &by
 	return indices;
 }
 
-void compact_vertices(SerializedMesh &mesh)
+void compact_vertices(MeshData &mesh)
 {
 	GenericVertex::format_type const format = serialized_vertex_format(mesh.serialization_type);
 	std::vector<GenericVertex> vertices = unpack_compact_vertices(pack_compact_vertices(mesh.vertices, format), format);
@@ -406,9 +406,9 @@ void compact_vertices(SerializedMesh &mesh)
 	mesh.compact = true;
 }
 
-SerializedTexture export_texture(Texture &texture)
+TextureData export_texture(Texture &texture)
 {
-	SerializedTexture result;
+	TextureData result;
 	result.filename = texture.filename();
 	result.width = texture.width();
 	result.height = texture.height();
@@ -433,7 +433,7 @@ SerializedTexture export_texture(Texture &texture)
 	return result;
 }
 
-std::shared_ptr<Texture> import_texture(SerializedTexture const &serialized, std::shared_ptr<Renderer> const &renderer_ptr, bool keep_cpu_copy, bool send)
+std::shared_ptr<Texture> import_texture(TextureData const &serialized, std::shared_ptr<Renderer> const &renderer_ptr, bool keep_cpu_copy, bool send)
 {
 	if (serialized.width <= 0 || serialized.height <= 0)
 	{
@@ -484,9 +484,9 @@ std::int64_t TextureTable::add(Texture *texture)
 	return at->second;
 }
 
-SerializedMaterial export_material(Material const &material, TextureTable &textures)
+MaterialData export_material(Material const &material, TextureTable &textures)
 {
-	SerializedMaterial result;
+	MaterialData result;
 	result.name = material.name();
 	result.cull_mode = static_cast<int>(material.cull_mode());
 	result.zwrite_enabled = material.zwrite_enabled();
@@ -517,7 +517,7 @@ SerializedMaterial export_material(Material const &material, TextureTable &textu
 	return result;
 }
 
-std::shared_ptr<Material> import_material(SerializedMaterial const &serialized, std::vector<std::shared_ptr<Texture>> const &textures, std::shared_ptr<Renderer> const &renderer_ptr)
+std::shared_ptr<Material> import_material(MaterialData const &serialized, std::vector<std::shared_ptr<Texture>> const &textures, std::shared_ptr<Renderer> const &renderer_ptr)
 {
 	auto const texture = [&](std::int64_t index) -> std::shared_ptr<Texture> {
 		if (index < 0)

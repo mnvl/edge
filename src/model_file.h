@@ -3,7 +3,7 @@
 
 #pragma once
 
-// How a .edge file is laid out: cereal's binary archive over the structures of serialized_model.h.  edge's own, and its tests':
+// How a .edge file is laid out: cereal's binary archive over the structures of model_data.h.  edge's own, and its tests':
 // no public header includes this, so cereal is no business of a program built against edge (Model::read_file() and write_file()
 // read and write the file).  The order of the fields is the file's; a change is a new MODEL_BINARY_VERSION.
 
@@ -23,7 +23,7 @@
 #include <cereal/types/string.hpp>
 #include <cereal/types/vector.hpp>
 
-#include "serialized_model.h"
+#include "model_data.h"
 
 namespace edge {
 
@@ -94,13 +94,13 @@ void CEREAL_LOAD_FUNCTION_NAME(BoundedInputArchive &archive, cereal::BinaryData<
 // The structures, field by field (found by cereal through ADL)
 
 template <class Archive>
-void serialize(Archive &archive, SerializedTexture &t)
+void serialize(Archive &archive, TextureData &t)
 {
 	archive(t.filename, t.width, t.height, t.pixel_format, t.srgb, t.mipmaps, t.provided_mip_levels, t.pixels);
 }
 
 template <class Archive>
-void serialize(Archive &archive, SerializedMaterial &m)
+void serialize(Archive &archive, MaterialData &m)
 {
 	archive(m.name, m.cull_mode, m.zwrite_enabled, m.alpha_blend_enabled, m.preserve_destination_alpha, m.src_blend_mode,
 		m.dest_blend_mode, m.extra_parameters, m.base_color_factor, m.metallic_factor, m.roughness_factor, m.emissive_factor,
@@ -109,19 +109,19 @@ void serialize(Archive &archive, SerializedMaterial &m)
 }
 
 template <class Archive>
-void serialize(Archive &archive, SerializedTriangles &t)
+void serialize(Archive &archive, TrianglesData &t)
 {
 	archive(t.material_index, t.minimal_vertex_index, t.vertices_count, t.first_index_offset, t.triangles_count);
 }
 
 template <class Archive>
-void serialize(Archive &archive, SerializedLod &lod)
+void serialize(Archive &archive, LodData &lod)
 {
 	archive(lod.error, lod.triangles);
 }
 
 template <class Archive>
-void serialize(Archive &archive, SerializedCustomAttribute &a)
+void serialize(Archive &archive, CustomAttributeData &a)
 {
 	archive(a.name, a.components, a.values);
 }
@@ -129,7 +129,7 @@ void serialize(Archive &archive, SerializedCustomAttribute &a)
 // (a mesh's vertices and morph targets as the components its vertex format names, packed: pack_vertices(); a compact mesh's vertices and
 // indices pack_compact_vertices() and pack_compact_indices())
 template <class Archive>
-void save(Archive &archive, SerializedMesh const &m)
+void save(Archive &archive, MeshData const &m)
 {
 	GenericVertex::format_type const format = serialized_vertex_format(m.serialization_type);
 	std::vector<std::vector<std::uint8_t>> deltas;
@@ -151,7 +151,7 @@ void save(Archive &archive, SerializedMesh const &m)
 }
 
 template <class Archive>
-void load(Archive &archive, SerializedMesh &m)
+void load(Archive &archive, MeshData &m)
 {
 	std::vector<std::uint8_t> packed, packed_indices;
 	std::vector<std::vector<std::uint8_t>> deltas;
@@ -180,37 +180,37 @@ void load(Archive &archive, SerializedMesh &m)
 }
 
 template <class Archive>
-void serialize(Archive &archive, SerializedJointTransform &t)
+void serialize(Archive &archive, JointTransformData &t)
 {
 	archive(t.sid, t.matrix);
 }
 
 template <class Archive>
-void serialize(Archive &archive, SerializedJoint &j)
+void serialize(Archive &archive, JointData &j)
 {
 	archive(j.index, j.id, j.name, j.parent_index, j.child_indices, j.mesh_index, j.matrix, j.transforms);
 }
 
 template <class Archive>
-void serialize(Archive &archive, SerializedSampler &s)
+void serialize(Archive &archive, SamplerData &s)
 {
 	archive(s.joint_index, s.sid, s.times, s.values);
 }
 
 template <class Archive>
-void serialize(Archive &archive, SerializedAnimation &a)
+void serialize(Archive &archive, AnimationData &a)
 {
 	archive(a.name, a.samplers);
 }
 
 template <class Archive>
-void save(Archive &archive, SerializedModel const &m)
+void save(Archive &archive, ModelData const &m)
 {
 	archive(m.magic, m.version, m.pipeline, m.options, m.textures, m.materials, m.meshes, m.joints, m.animations);
 }
 
 template <class Archive>
-void load(Archive &archive, SerializedModel &m)
+void load(Archive &archive, ModelData &m)
 {
 	archive(m.magic, m.version);
 	if (m.magic != MODEL_BINARY_MAGIC)

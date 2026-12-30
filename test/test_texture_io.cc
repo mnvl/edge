@@ -18,7 +18,7 @@
 
 #include "image.h"
 #include "pixel.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "test_fixture.h"
 #include "texture.h"
 #include "texture_io.h"
@@ -59,7 +59,7 @@ template <class F> std::vector<char> png_of(int width, int height, F f)
 	return bytes;
 }
 
-SerializedTexture decode(std::vector<char> const &bytes, TextureDecoding const &how = TextureDecoding())
+TextureData decode(std::vector<char> const &bytes, TextureDecoding const &how = TextureDecoding())
 {
 	return decode_texture(bytes.data(), bytes.size(), how);
 }
@@ -75,7 +75,7 @@ BOOST_AUTO_TEST_SUITE(texture_io)
 
 BOOST_AUTO_TEST_CASE(a_picture_s_texels_are_b_g_r_a_row_0_first)
 {
-	SerializedTexture const t = decode(png_of(5, 3, colour));
+	TextureData const t = decode(png_of(5, 3, colour));
 	BOOST_TEST(t.width == 5);
 	BOOST_TEST(t.height == 3);
 	BOOST_TEST(t.provided_mip_levels == 0);
@@ -123,7 +123,7 @@ BOOST_AUTO_TEST_CASE(a_picture_see_through_somewhere_keeps_its_alpha_however_it_
 	gpu_only.keep_cpu_copy = false;
 	for (TextureDecoding const &how : {plain, srgb, mips, gpu_only})
 	{
-		SerializedTexture const t = decode(png, how);
+		TextureData const t = decode(png, how);
 		BOOST_TEST(t.pixel_format == A8R8G8B8);
 		BOOST_REQUIRE_EQUAL(t.pixels.size(), 4u * 4u * 4u);
 		for (int y = 0; y < 4; ++y)
@@ -136,14 +136,14 @@ BOOST_AUTO_TEST_CASE(compressed_a_picture_is_bc1_when_opaque_and_bc3_when_it_has
 {
 	TextureDecoding compress;
 	compress.compress = true;
-	SerializedTexture const opaque = decode(png_of(8, 4, colour), compress);
+	TextureData const opaque = decode(png_of(8, 4, colour), compress);
 	BOOST_TEST(opaque.pixel_format == BC1);
 	BOOST_TEST(opaque.pixels.size() == Texture::level_size(8, 4, BC1, 0));
-	SerializedTexture const clear = decode(png_of(8, 4, [](int x, int y) { bgra8 c = colour(x, y); c.a = x < 4 ? 255 : 30; return c; }), compress);
+	TextureData const clear = decode(png_of(8, 4, [](int x, int y) { bgra8 c = colour(x, y); c.a = x < 4 ? 255 : 30; return c; }), compress);
 	BOOST_TEST(clear.pixel_format == BC3);
 	BOOST_TEST(clear.pixels.size() == Texture::level_size(8, 4, BC3, 0));
 	// a side that is not a whole block: left 8-bit
-	SerializedTexture const odd = decode(png_of(6, 4, colour), compress);
+	TextureData const odd = decode(png_of(6, 4, colour), compress);
 	BOOST_TEST(is_block_compressed(odd.pixel_format) == false);
 	BOOST_TEST(odd.pixels.size() == 6u * 4u * 4u);
 }
@@ -159,7 +159,7 @@ BOOST_AUTO_TEST_CASE(a_compressed_texture_cannot_have_the_gpu_make_its_mips)
 BOOST_AUTO_TEST_CASE(a_dds_brings_its_blocks_and_levels_as_they_are_and_its_own_srgb)
 {
 	std::vector<char> const dds = bytes_of(asset("test_dds_bc7_mips.dds"));
-	SerializedTexture const t = decode(dds);
+	TextureData const t = decode(dds);
 	BOOST_TEST(t.pixel_format == BC7);
 	BOOST_TEST(t.provided_mip_levels > 1);
 	BOOST_TEST(!t.mipmaps);

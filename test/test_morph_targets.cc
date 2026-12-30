@@ -25,7 +25,7 @@
 #include "model_builder.h"
 #include "model_cache.h"
 #include "null_renderer.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "static_mesh.h"
 #include "static_model.h"
 #include "test_fixture.h"
@@ -176,7 +176,7 @@ BOOST_AUTO_TEST_CASE(they_go_through_a_file)
 	builder->save_to_file(out("builder.edge"));
 	for (std::string const name : {"static.edge", "builder.edge"})
 	{
-		SerializedModel const file = Model::read_file(out(name));
+		ModelData const file = Model::read_file(out(name));
 		BOOST_TEST(file.version == MODEL_BINARY_VERSION);
 		BOOST_TEST(file.version >= 12u);
 		check_targets(mesh_of(loaded(out(name))));
@@ -260,7 +260,7 @@ BOOST_AUTO_TEST_CASE(a_target_of_another_count_than_the_vertices_is_refused)
 	loaded(gltf("targets.gltf"))->save_to_file(out("ok.edge"));
 	for (int change : {-1, 1})
 	{
-		SerializedModel model = Model::read_file(out("ok.edge"));
+		ModelData model = Model::read_file(out("ok.edge"));
 		auto &target = model.meshes.at(0).morph_target_deltas.at(0);
 		target.resize(std::size_t(int(target.size()) + change));
 		Model::write_file(model, out("bad.edge"));

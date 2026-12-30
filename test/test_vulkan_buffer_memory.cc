@@ -25,7 +25,7 @@
 #include "material.h"
 #include "pixel.h"
 #include "render_target.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "static_model.h"
 #include "test_vulkan_fixture.h"
 #include "texture.h"
@@ -781,11 +781,11 @@ BOOST_AUTO_TEST_CASE(batch_upload_sends_the_written_textures_in_one_submit)
 BOOST_AUTO_TEST_CASE(a_model_s_textures_are_sent_in_one_submit)
 {
 	BOOST_REQUIRE_MESSAGE(renderer, "Vulkan renderer unavailable: " << error);
-	SerializedModel serialized;
+	ModelData serialized;
 	std::shared_ptr<Material> const plain = std::make_shared<Material>(renderer);
 	for (int i = 0; i < 5; ++i)
 	{
-		SerializedTexture texture;
+		TextureData texture;
 		texture.filename = "texture " + std::to_string(i);
 		texture.width = texture.height = 4 << (i % 3);
 		texture.pixel_format = PixelFormat::A8R8G8B8;
@@ -794,7 +794,7 @@ BOOST_AUTO_TEST_CASE(a_model_s_textures_are_sent_in_one_submit)
 		texture.pixels.assign(std::size_t(texture.width) * std::size_t(texture.height) * 4, std::uint8_t(40 + 30 * i));
 		serialized.textures.push_back(texture);
 		TextureTable none;
-		SerializedMaterial material = export_material(*plain, none);
+		MaterialData material = export_material(*plain, none);
 		material.name = "material " + std::to_string(i);
 		material.diffuse_textures = {i};
 		serialized.materials.push_back(material);

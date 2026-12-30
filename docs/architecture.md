@@ -3,7 +3,7 @@
 ## Conventions
 
 - **A struct is data, a class keeps something.** A `struct`'s members are all public, named plainly, given defaults, and read and written
-  directly (`Joint`, `Animation`, `GenericVertex`, the `VERTEX_*`, `TextureUsage`, `RenderTargetFormat`, the `Serialized*` records, the
+  directly (`Joint`, `Animation`, `GenericVertex`, the `VERTEX_*`, `TextureUsage`, `RenderTargetFormat`, the `*Data` records (`model_data.h`), the
   options); it may have functions that work on its data where any values of the members are valid (`Joint::build_frame_transforms()`,
   `Animation::pose(t)`). A `class` keeps an invariant, owns a resource or keeps what is worked out from its data up to date: its data
   is private (protected where a derived class builds it), named with a trailing `_`, and reached through accessors. No class has public

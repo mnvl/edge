@@ -170,13 +170,13 @@ def test_the_log_header_reads_nothing_of_spdlog_or_fmt(prefix, tmp_path):
 
 MODEL_CONSUMER = """\
 #include <edge/model.h>
-#include <edge/serialized_model.h>
+#include <edge/model_data.h>
 
 #include <string>
 
 std::size_t meshes_of(std::string const &file)
 {
-	edge::SerializedModel const model = edge::Model::read_file(file);
+	edge::ModelData const model = edge::Model::read_file(file);
 	return model.meshes.size() + model.materials.size();
 }
 """
@@ -188,7 +188,7 @@ def test_the_model_file_headers_compile_from_the_prefix_and_read_no_cereal(prefi
     result = _compile(source, prefix / "include", "/showIncludes" if CXX_ID == "MSVC" else "-H")
     assert result.returncode == 0, result.stdout + result.stderr
     read = (result.stdout + result.stderr).replace("\\", "/")
-    assert "serialized_model.h" in read, read
+    assert "model_data.h" in read, read
     assert "/cereal/" not in read, read
 
 

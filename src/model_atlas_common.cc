@@ -18,7 +18,7 @@ void fail(std::string const &what)
 	throw std::runtime_error("atlas: " + what);
 }
 
-TextureSet texture_set(SerializedMaterial const &m)
+TextureSet texture_set(MaterialData const &m)
 {
 	return {m.diffuse_textures.empty() ? -1 : m.diffuse_textures[0], m.metallic_roughness, m.normal_map, m.emissive};
 }
@@ -35,10 +35,10 @@ MipKind kind_of(Role role, bool srgb)
 	return (role == COLOUR || role == EMISSIVE) && srgb ? MipKind::Srgb : MipKind::Linear;
 }
 
-void validate(SerializedModel const &model)
+void validate(ModelData const &model)
 {
 	std::int64_t const textures_count = std::int64_t(model.textures.size());
-	for (SerializedMaterial const &m : model.materials)
+	for (MaterialData const &m : model.materials)
 	{
 		for (std::int64_t t : {m.texture_blending_weights, m.normal_map, m.metallic_roughness, m.emissive})
 			if (t < -1 || t >= textures_count)
@@ -48,11 +48,11 @@ void validate(SerializedModel const &model)
 				fail("material '" + m.name + "' names texture " + std::to_string(t) + " of " + std::to_string(textures_count));
 	}
 	std::int64_t const materials_count = std::int64_t(model.materials.size());
-	for (SerializedMesh const &mesh : model.meshes)
+	for (MeshData const &mesh : model.meshes)
 	{
 		if (!mesh.lods.empty())
 			fail("mesh '" + mesh.name + "' has levels of detail: pack the textures first");
-		for (SerializedTriangles const &group : mesh.triangles)
+		for (TrianglesData const &group : mesh.triangles)
 		{
 			if (group.material_index < -1 || group.material_index >= materials_count)
 				fail("a group of mesh '" + mesh.name + "' has material " + std::to_string(group.material_index) + " of " + std::to_string(materials_count));
@@ -65,12 +65,12 @@ void validate(SerializedModel const &model)
 	}
 }
 
-std::vector<bool> find_packable(SerializedModel const &model)
+std::vector<bool> find_packable(ModelData const &model)
 {
 	std::vector<bool> packable(model.materials.size(), false);
 	for (size_t i = 0; i < model.materials.size(); ++i)
 	{
-		SerializedMaterial const &m = model.materials[i];
+		MaterialData const &m = model.materials[i];
 		TextureSet const set = texture_set(m);
 		if (!has_texture(set) || m.diffuse_textures.size() > 1 || m.texture_blending_weights >= 0)
 			continue;
@@ -79,7 +79,7 @@ std::vector<bool> find_packable(SerializedModel const &model)
 		{
 			if (t < 0)
 				continue;
-			SerializedTexture const &texture = model.textures[size_t(t)];
+			TextureData const &texture = model.textures[size_t(t)];
 			if (is_block_compressed(texture.pixel_format))
 			{
 				compressed = true;
@@ -97,7 +97,7 @@ std::vector<bool> find_packable(SerializedModel const &model)
 	return packable;
 }
 
-Image<bgra8> picture_of(SerializedTexture const &texture)
+Image<bgra8> picture_of(TextureData const &texture)
 {
 	Image<bgra8> image(texture.width, texture.height);
 	std::memcpy(static_cast<void *>(image.pixels()), texture.pixels.data(), image.count() * sizeof(bgra8));
@@ -110,7 +110,7 @@ Image<bgra8> picture_of(SerializedTexture const &texture)
 	return image;
 }
 
-Roles roles_of(SerializedModel const &model, std::vector<TextureSet> const &sets)
+Roles roles_of(ModelData const &model, std::vector<TextureSet> const &sets)
 {
 	Roles roles;
 	std::array<int, ROLES> seen;
@@ -132,7 +132,7 @@ Roles roles_of(SerializedModel const &model, std::vector<TextureSet> const &sets
 	return roles;
 }
 
-std::array<std::int64_t, ROLES> add_atlas_textures(SerializedModel &model, std::array<Image<bgra8>, ROLES> const &images, Roles const &roles)
+std::array<std::int64_t, ROLES> add_atlas_textures(ModelData &model, std::array<Image<bgra8>, ROLES> const &images, Roles const &roles)
 {
 	static char const *const NAMES[ROLES] = {"atlas.colour", "atlas.metallic_roughness", "atlas.normal", "atlas.emissive"};
 	std::array<std::int64_t, ROLES> index;
@@ -142,7 +142,7 @@ std::array<std::int64_t, ROLES> add_atlas_textures(SerializedModel &model, std::
 		if (!roles.present[size_t(r)])
 			continue;
 		Image<bgra8> const &image = images[size_t(r)];
-		SerializedTexture t;
+		TextureData t;
 		t.filename = NAMES[r];
 		t.width = image.width();
 		t.height = image.height();
@@ -156,13 +156,13 @@ std::array<std::int64_t, ROLES> add_atlas_textures(SerializedModel &model, std::
 	return index;
 }
 
-void repoint_materials(SerializedModel &model, std::vector<bool> const &packed, std::array<std::int64_t, ROLES> const &atlas)
+void repoint_materials(ModelData &model, std::vector<bool> const &packed, std::array<std::int64_t, ROLES> const &atlas)
 {
 	for (size_t i = 0; i < model.materials.size(); ++i)
 	{
 		if (!packed[i])
 			continue;
-		SerializedMaterial &m = model.materials[i];
+		MaterialData &m = model.materials[i];
 		TextureSet const set = texture_set(m);
 		if (!m.diffuse_textures.empty())
 			m.diffuse_textures[0] = atlas[COLOUR];

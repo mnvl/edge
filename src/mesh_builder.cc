@@ -11,7 +11,7 @@
 #include "renderer.h"
 #include "model_builder.h"
 #include "mesh_builder.h"
-#include "serialized_model.h"
+#include "model_data.h"
 
 namespace edge {
 
@@ -249,7 +249,7 @@ std::string MeshBuilder::class_serialization_type()
 	return std::string("static_mesh:") + std::to_string(static_cast<unsigned>(vertex_type::FORMAT));
 }
 
-void MeshBuilder::save_geometry(SerializedMesh &serialized) const
+void MeshBuilder::save_geometry(MeshData &serialized) const
 {
 	// as a BasicStaticMesh<VERTEX_PTBNT> keeps its own, so that StaticModelPTBNT loads what a ModelBuilder saves
 	serialized.always_visible = false;
@@ -275,7 +275,7 @@ void MeshBuilder::save_geometry(SerializedMesh &serialized) const
 	serialized.pose_bounds.reset();
 }
 
-void MeshBuilder::load_geometry(SerializedMesh const &serialized, bool)
+void MeshBuilder::load_geometry(MeshData const &serialized, bool)
 {
 	if (serialized.pose_bounds)
 	{

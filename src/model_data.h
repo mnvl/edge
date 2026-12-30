@@ -26,7 +26,7 @@ namespace edge {
 
 constexpr std::uint32_t MODEL_BINARY_MAGIC = 0x4544424dU;  // "EDBM"
 /// The version written, and the only one read: a .edge file is read by the edge that wrote it (convert the model again from its glTF).
-/// 14: a sampler's keys are two arrays (SerializedSampler); 13: a mesh may be compact (SerializedMesh::compact).
+/// 14: a sampler's keys are two arrays (SamplerData); 13: a mesh may be compact (MeshData::compact).
 constexpr std::uint32_t MODEL_BINARY_VERSION = 14U;
 
 /// The vertex format a mesh's serialization type names (`static_mesh:<format>`, Mesh::serialization_type()).  Throws
@@ -38,7 +38,7 @@ std::vector<std::uint8_t> pack_vertices(std::vector<GenericVertex> const &vertic
 /// a whole number of vertices.
 std::vector<GenericVertex> unpack_vertices(std::vector<std::uint8_t> const &bytes, GenericVertex::format_type format);
 
-/// The vertices of @p format as a compact mesh's file has them (SerializedMesh::compact): their count (u32), then for each component
+/// The vertices of @p format as a compact mesh's file has them (MeshData::compact): their count (u32), then for each component
 /// @p format names, in the order of their bits, a column at a time: the joint indices' width (u8: 1, 2 or 4 bytes, the least that holds
 /// them all), then each of the eight as wide; the joint weights' each as a float, as they are; every other float of a component
 /// the least and the most it is in the mesh (floats), then each vertex's (u16: 0 the least, 65535 the most, the rest evenly
@@ -58,7 +58,7 @@ std::vector<unsigned> unpack_compact_indices(std::vector<std::uint8_t> const &by
 /// A texture as the GPU has it, with the CPU's copy of what it holds: `pixels` is the texels of level 0, or of all
 /// `provided_mip_levels` levels one after the other when the file brought its own (a DDS).  The mip chain of a texture with
 /// `mipmaps` is made again from level 0 when it is uploaded.
-struct SerializedTexture
+struct TextureData
 {
 	std::string filename;                 // where the loader took it from, for messages
 	int width = 0;
@@ -72,7 +72,7 @@ struct SerializedTexture
 
 /// A material: every setting a material has except its shader programs, which are the renderer's.  Textures are indices into
 /// the model's table of textures, -1 for none.
-struct SerializedMaterial
+struct MaterialData
 {
 	std::string name;
 	int cull_mode = static_cast<int>(Material::CullMode::NONE);
@@ -98,7 +98,7 @@ struct SerializedMaterial
 };
 
 // (the file's numbers are of fixed widths, never size_t's: a browser's WebAssembly reads with a size_t of 4 bytes what a desktop wrote with 8)
-struct SerializedTriangles
+struct TrianglesData
 {
 	std::int64_t material_index = -1;
 	std::uint64_t minimal_vertex_index = 0;
@@ -108,13 +108,13 @@ struct SerializedTriangles
 };
 
 /// A level of detail of a mesh (add_lods()): groups over the mesh's own vertices and indices, in the order of the mesh's `triangles`.
-struct SerializedLod
+struct LodData
 {
 	float error = 0;                               // how far the level's surface may be from level 0's, in the mesh's units
-	std::vector<SerializedTriangles> triangles;
+	std::vector<TrianglesData> triangles;
 };
 
-struct SerializedCustomAttribute
+struct CustomAttributeData
 {
 	std::string name;
 	unsigned components = 1;
@@ -123,7 +123,7 @@ struct SerializedCustomAttribute
 
 /// A mesh.  Its vertices are kept as the components its vertex format names (the one its serialization type names) and no
 /// more, packed (pack_vertices()); so are its morph targets'.
-struct SerializedMesh
+struct MeshData
 {
 	std::string serialization_type;       // Mesh::serialization_type(): "<kind>:<vertex format>"
 	std::string id;
@@ -131,8 +131,8 @@ struct SerializedMesh
 	rove::matrix<4,4> bind_shape_matrix{};
 	std::vector<rove::matrix<4,4>> inverted_bind_matrices;
 	std::vector<std::uint64_t> joint_index_transform;      // (Mesh::joint_index_transform, as wide on every machine)
-	std::vector<SerializedTriangles> triangles;
-	std::vector<SerializedCustomAttribute> custom_attributes;
+	std::vector<TrianglesData> triangles;
+	std::vector<CustomAttributeData> custom_attributes;
 	std::optional<rove::aabb<3>> pose_bounds;    // a skinned mesh's (BasicAnimatedMesh::pose_bounds()), none for the others
 	bool always_visible = false;
 	/// The file has its vertices in 16 bits (pack_compact_vertices(): every float but the joint weights within half a step of its
@@ -142,21 +142,21 @@ struct SerializedMesh
 	std::vector<GenericVertex> vertices;
 	std::vector<unsigned> indices;
 	std::vector<std::vector<GenericVertex>> morph_target_deltas;      // as many as the vertices, each
-	std::vector<SerializedLod> lods;      // levels 1, 2, ... (level 0 is `triangles`); their indices follow the others' in `indices`
+	std::vector<LodData> lods;      // levels 1, 2, ... (level 0 is `triangles`); their indices follow the others' in `indices`
 };
 
-/// Makes @p mesh compact (SerializedMesh::compact): its vertices as reading its file gives them back (pack_compact_vertices(), unpacked),
+/// Makes @p mesh compact (MeshData::compact): its vertices as reading its file gives them back (pack_compact_vertices(), unpacked),
 /// its pose box (a skinned mesh's) grown by the most any vertex moved.  Once is as twice.  Throws std::invalid_argument for a float
 /// that is not a number or is infinite, the mesh as it was.
-void compact_vertices(SerializedMesh &mesh);
+void compact_vertices(MeshData &mesh);
 
-struct SerializedJointTransform
+struct JointTransformData
 {
 	std::string sid;
 	rove::matrix<4,4> matrix{};
 };
 
-struct SerializedJoint
+struct JointData
 {
 	std::uint64_t index = 0;
 	std::string id;
@@ -165,28 +165,28 @@ struct SerializedJoint
 	std::vector<std::int64_t> child_indices;      // in the order Joint::childs has them
 	std::int64_t mesh_index = -1;
 	rove::matrix<4,4> matrix{};
-	std::vector<SerializedJointTransform> transforms;
+	std::vector<JointTransformData> transforms;
 };
 
 /// The numbers of a key: translation xyz, rotation xyzw, scale xyz.
-constexpr std::size_t SERIALIZED_KEY_VALUES = 10;
+constexpr std::size_t SAMPLER_KEY_VALUES = 10;
 
 /// What a clip writes to a joint's transform with this sid: its keys as two arrays, each read in one copy.
-struct SerializedSampler
+struct SamplerData
 {
 	std::int64_t joint_index = -1;
 	std::string sid;
 	std::vector<float> times;             // a key's time each
-	std::vector<float> values;            // SERIALIZED_KEY_VALUES a key, one key after another: as many as the times hold keys
+	std::vector<float> values;            // SAMPLER_KEY_VALUES a key, one key after another: as many as the times hold keys
 };
 
-struct SerializedAnimation
+struct AnimationData
 {
 	std::string name;
-	std::vector<SerializedSampler> samplers;
+	std::vector<SamplerData> samplers;
 };
 
-struct SerializedModel
+struct ModelData
 {
 	std::uint32_t magic = MODEL_BINARY_MAGIC;
 	std::uint32_t version = MODEL_BINARY_VERSION;
@@ -194,11 +194,11 @@ struct SerializedModel
 	/// convert_gltf_to_edge() spells them (none for a model saved by Model::save_to_file()).
 	std::string pipeline;
 	std::string options;
-	std::vector<SerializedTexture> textures;
-	std::vector<SerializedMaterial> materials;
-	std::vector<SerializedMesh> meshes;
-	std::vector<SerializedJoint> joints;
-	std::vector<SerializedAnimation> animations;
+	std::vector<TextureData> textures;
+	std::vector<MaterialData> materials;
+	std::vector<MeshData> meshes;
+	std::vector<JointData> joints;
+	std::vector<AnimationData> animations;
 };
 
 /// The textures of a model, each once however many materials use it.
@@ -208,20 +208,20 @@ public:
 	/// The index of @p texture in the table, which it is added to on first sight; -1 for no texture.  Throws
 	/// std::runtime_error for a texture that has no CPU copy to save.
 	std::int64_t add(Texture *texture);
-	std::vector<SerializedTexture> const &textures() const { return textures_; }
+	std::vector<TextureData> const &textures() const { return textures_; }
 
 private:
-	std::vector<SerializedTexture> textures_;
+	std::vector<TextureData> textures_;
 	std::unordered_map<Texture const *, std::int64_t> index_;
 };
 
-SerializedTexture export_texture(Texture &texture);
+TextureData export_texture(Texture &texture);
 /// A texture on @p renderer_ptr as @p serialized describes it; its CPU copy is kept when @p keep_cpu_copy.  Throws
 /// std::runtime_error when the texels are not as many as the size, format and levels need.  Not @p send: written and not sent, for
 /// Renderer::batch_upload_textures() to send with others.
-std::shared_ptr<Texture> import_texture(SerializedTexture const &serialized, std::shared_ptr<Renderer> const &renderer_ptr, bool keep_cpu_copy,
+std::shared_ptr<Texture> import_texture(TextureData const &serialized, std::shared_ptr<Renderer> const &renderer_ptr, bool keep_cpu_copy,
 	bool send = true);
-SerializedMaterial export_material(Material const &material, TextureTable &textures);
-std::shared_ptr<Material> import_material(SerializedMaterial const &serialized, std::vector<std::shared_ptr<Texture>> const &textures, std::shared_ptr<Renderer> const &renderer_ptr);
+MaterialData export_material(Material const &material, TextureTable &textures);
+std::shared_ptr<Material> import_material(MaterialData const &serialized, std::vector<std::shared_ptr<Texture>> const &textures, std::shared_ptr<Renderer> const &renderer_ptr);
 
 }  // namespace edge

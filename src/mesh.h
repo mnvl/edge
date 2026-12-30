@@ -23,7 +23,7 @@
 
 namespace edge {
 
-struct SerializedMesh;
+struct MeshData;
 
 static size_t constexpr MAX_JOINT_MATRICES = 256;
 
@@ -148,11 +148,11 @@ public:
 	/// Puts what a .edge file keeps of the mesh's own into @p serialized: its vertices, indices, morph targets, the
 	/// always-visible flag and a skinned mesh's pose box (the rest is the model's to fill).  Throws std::logic_error for a
 	/// skinned mesh whose pose box was never worked out, std::runtime_error for a mesh of a type that is not saved.
-	virtual void save_geometry(SerializedMesh &serialized) const;
+	virtual void save_geometry(MeshData &serialized) const;
 	/// save_geometry() undone, the pose box of a skinned mesh the one @p serialized has where @p pose_box_given, and none (to be worked
 	/// out, Model::compute_pose_bounds()) otherwise.  Throws std::runtime_error when what it has is not what the mesh needs: a pose box
 	/// for a mesh that has no use for one, none for a skinned mesh that is given one or one that is not.
-	virtual void load_geometry(SerializedMesh const &serialized, bool pose_box_given);
+	virtual void load_geometry(MeshData const &serialized, bool pose_box_given);
 
 protected:
 	Model *model_;

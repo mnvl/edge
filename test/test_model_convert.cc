@@ -24,7 +24,7 @@
 #include "null_renderer.h"
 #include "pipeline.h"
 #include "pixel.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "scheduler.h"
 #include "static_model.h"
 #include "test_fixture.h"
@@ -247,10 +247,10 @@ BOOST_AUTO_TEST_CASE(a_see_through_texture_keeps_its_alpha_in_its_blocks_with_or
 			edge::GltfOptions options;          // (as edge_convert's: BC7, made here)
 			options.srgb_color = srgb;
 			edge::convert_gltf_to_edge((dir / "clear.gltf").string(), out("clear.edge"), options);
-			edge::SerializedModel const model = edge::Model::read_file(out("clear.edge"));
+			edge::ModelData const model = edge::Model::read_file(out("clear.edge"));
 			BOOST_REQUIRE_EQUAL(model.materials.size(), 1u);
 			BOOST_REQUIRE_EQUAL(model.materials[0].diffuse_textures.size(), 1u);
-			edge::SerializedTexture const &t = model.textures.at(std::size_t(model.materials[0].diffuse_textures[0]));
+			edge::TextureData const &t = model.textures.at(std::size_t(model.materials[0].diffuse_textures[0]));
 			BOOST_REQUIRE(t.pixel_format == edge::PixelFormat::BC7);
 			auto const level0 = edge::decode_bc7(t.pixels.data(), 4 * 16, 8, 8);          // (the first level: 2 x 2 blocks)
 			for (int y = 0; y < 8; ++y)
@@ -305,7 +305,7 @@ BOOST_AUTO_TEST_CASE(a_converted_file_says_the_pipeline_and_the_options_that_mad
 
 	edge::GltfOptions plain;
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("plain.edge"), plain);
-	edge::SerializedModel const a = edge::Model::read_file(out("plain.edge"));
+	edge::ModelData const a = edge::Model::read_file(out("plain.edge"));
 	BOOST_TEST(a.pipeline == hash);
 	BOOST_TEST(!a.options.empty());
 
@@ -335,7 +335,7 @@ BOOST_AUTO_TEST_CASE(a_converted_file_says_the_pipeline_and_the_options_that_mad
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("compact.edge"), plain, edge::LodOptions(), 0, edge::TextureOptions(), compact);
 	for (char const *name : {"srgb.edge", "lods.edge", "bounded.edge", "phone.edge", "small.edge", "reduced.edge", "compact.edge"})
 	{
-		edge::SerializedModel const b = edge::Model::read_file(out(name));
+		edge::ModelData const b = edge::Model::read_file(out(name));
 		BOOST_TEST(b.pipeline == hash, name);
 		BOOST_TEST(seen.insert(b.options).second, name << ": " << b.options);
 	}
@@ -355,7 +355,7 @@ BOOST_AUTO_TEST_CASE(a_size_limit_makes_every_texture_that_size_or_less_compress
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("full.edge"), edge::GltfOptions());
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("bc7.edge"), edge::GltfOptions(), edge::LodOptions(), 0, small);
 	edge::convert_gltf_to_edge(asset("test_gltf_loader_pbr.glb"), out("gpu.edge"), gpu, edge::LodOptions(), 0, small);
-	edge::SerializedModel const full = edge::Model::read_file(out("full.edge"));
+	edge::ModelData const full = edge::Model::read_file(out("full.edge"));
 	BOOST_REQUIRE(!full.textures.empty());
 	bool larger = false;
 	for (auto const &t : full.textures)
@@ -363,7 +363,7 @@ BOOST_AUTO_TEST_CASE(a_size_limit_makes_every_texture_that_size_or_less_compress
 	BOOST_REQUIRE_MESSAGE(larger, "the test model has a texture over the limit");
 	for (char const *name : {"bc7.edge", "gpu.edge"})
 	{
-		edge::SerializedModel const m = edge::Model::read_file(out(name));
+		edge::ModelData const m = edge::Model::read_file(out(name));
 		BOOST_TEST(m.textures.size() == full.textures.size(), name);
 		for (auto const &t : m.textures)
 			BOOST_TEST(std::max(t.width, t.height) <= 2, name << ": " << t.filename << " is " << t.width << " x " << t.height);
@@ -414,11 +414,11 @@ BOOST_AUTO_TEST_CASE(compact_vertices_make_every_mesh_compact_near_the_whole_one
 		{
 			edge::convert_gltf_to_edge(asset(gltf), out("whole.edge"), edge::GltfOptions(), lods);
 			edge::convert_gltf_to_edge(asset(gltf), out("compact.edge"), edge::GltfOptions(), lods, 0, edge::TextureOptions(), compact);
-			edge::SerializedModel const whole = edge::Model::read_file(out("whole.edge")), small = edge::Model::read_file(out("compact.edge"));
+			edge::ModelData const whole = edge::Model::read_file(out("whole.edge")), small = edge::Model::read_file(out("compact.edge"));
 			BOOST_REQUIRE_EQUAL(small.meshes.size(), whole.meshes.size());
 			for (std::size_t m = 0; m < whole.meshes.size(); ++m)
 			{
-				edge::SerializedMesh const &a = whole.meshes[m], &b = small.meshes[m];
+				edge::MeshData const &a = whole.meshes[m], &b = small.meshes[m];
 				BOOST_CHECK(!a.compact && b.compact);
 				BOOST_CHECK(a.indices == b.indices);          // (the levels too)
 				BOOST_REQUIRE_EQUAL(a.vertices.size(), b.vertices.size());

@@ -95,8 +95,8 @@ SET(EDGE_CORE_SOURCES
   sampler.h
   scheduler.cc
   scheduler.h
-  serialized_model.cc
-  serialized_model.h
+  model_data.cc
+  model_data.h
   shader_dirs.cc
   shader_dirs.h
   shader_program.cc
@@ -449,7 +449,7 @@ SET_TARGET_PROPERTIES(edge PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # What a C++ program built against edge needs to compile its headers the way edge was compiled: the include path, the
 # definitions that change what the headers declare, and the libraries whose headers they include (rove, Vulkan,
 # GLES).  The rest is edge's own business: the log (log.h) is edge's own, on the standard library, and the .edge file's cereal
-# is inside edge (serialized_model_archive.h).
+# is inside edge (model_file.h).
 # include/: the public headers as <edge/x.h> (one-line shims to src/).  src/ stays on the path as well, for code that includes
 # "x.h" directly.
 # Installed, the headers themselves are include/edge/*.h, and only include/ is on the path.

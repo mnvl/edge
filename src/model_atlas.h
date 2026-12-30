@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "serialized_model.h"
+#include "model_data.h"
 
 namespace edge
 {
@@ -50,6 +50,6 @@ struct AtlasOptions
 /// packed use (it cannot be in two cells), a mesh with levels of detail, colour textures that are not all sRGB or all not, a texture
 /// that is not 8 bits a texel or whose texels are not as many as its size, a material that names a texture that is not there, a
 /// mesh whose morph targets move texture coordinates of packed materials, and more materials than cells of 4 x 4 texels fit in `size`.
-std::size_t atlas_materials(SerializedModel &model, AtlasOptions const &options);
+std::size_t atlas_materials(ModelData &model, AtlasOptions const &options);
 
 }

@@ -17,7 +17,7 @@
 #include "model_builder.h"
 #include "null_renderer.h"
 #include "scheduler.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "static_model.h"
 #include "test_fixture.h"
 

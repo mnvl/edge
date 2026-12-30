@@ -27,8 +27,8 @@
 #include "model.h"
 #include "null_renderer.h"
 #include "scheduler.h"
-#include "serialized_model.h"
-#include "serialized_model_archive.h"
+#include "model_data.h"
+#include "model_file.h"
 #include "static_model.h"
 #include "test_fixture.h"
 #include "texture.h"
@@ -68,7 +68,7 @@ struct Files
 
 	/// A load of the serialized model, then a frame that draws it: an exception from either is what a damaged file may do.
 	template <class M>
-	bool loads_and_draws(edge::SerializedModel const &serialized)
+	bool loads_and_draws(edge::ModelData const &serialized)
 	{
 		auto model = std::make_shared<M>(renderer);
 		model->load(serialized, false);
@@ -88,7 +88,7 @@ struct Files
 
 	/// What a load of the serialized model throws: a std::runtime_error that names @p expected.
 	template <class M>
-	void refused(edge::SerializedModel const &serialized, std::string const &expected)
+	void refused(edge::ModelData const &serialized, std::string const &expected)
 	{
 		auto model = std::make_shared<M>(renderer);
 		try
@@ -103,9 +103,9 @@ struct Files
 	}
 };
 
-edge::SerializedMesh &first_skinned(edge::SerializedModel &model)
+edge::MeshData &first_skinned(edge::ModelData &model)
 {
-	for (edge::SerializedMesh &mesh : model.meshes)
+	for (edge::MeshData &mesh : model.meshes)
 		if (!mesh.joint_index_transform.empty())
 			return mesh;
 	throw std::logic_error("the test model has no skinned mesh");
@@ -131,22 +131,22 @@ BOOST_AUTO_TEST_SUITE(untrusted_files)
 
 BOOST_FIXTURE_TEST_CASE(a_skin_joint_that_is_not_there_is_refused, Files)
 {
-	edge::SerializedModel model = from_gltf<Animated>("test_figure.glb")->serialize();
+	edge::ModelData model = from_gltf<Animated>("test_figure.glb")->serialize();
 	first_skinned(model).joint_index_transform[0] = 1000000;
 	refused<Animated>(model, "joint");
 }
 
 BOOST_FIXTURE_TEST_CASE(a_skin_with_no_bind_matrices_is_refused, Files)
 {
-	edge::SerializedModel model = from_gltf<Animated>("test_figure.glb")->serialize();
+	edge::ModelData model = from_gltf<Animated>("test_figure.glb")->serialize();
 	first_skinned(model).inverted_bind_matrices.clear();
 	refused<Animated>(model, "bind");
 }
 
 BOOST_FIXTURE_TEST_CASE(a_vertex_that_names_a_skin_joint_that_is_not_there_is_refused, Files)
 {
-	edge::SerializedModel model = from_gltf<Animated>("test_figure.glb")->serialize();
-	edge::SerializedMesh &mesh = first_skinned(model);
+	edge::ModelData model = from_gltf<Animated>("test_figure.glb")->serialize();
+	edge::MeshData &mesh = first_skinned(model);
 	mesh.vertices.at(0).joints.i[0] = 1000000;
 	mesh.vertices.at(0).weights.i[0] = 1;
 	refused<Animated>(model, "joint");
@@ -156,44 +156,44 @@ BOOST_FIXTURE_TEST_CASE(a_vertex_that_names_a_skin_joint_that_is_not_there_is_re
 
 BOOST_FIXTURE_TEST_CASE(a_mesh_with_triangles_and_no_indices_or_no_vertices_is_refused, Files)
 {
-	edge::SerializedModel const valid = from_gltf<Static>("cone.glb")->serialize();
-	edge::SerializedModel no_indices = valid;
+	edge::ModelData const valid = from_gltf<Static>("cone.glb")->serialize();
+	edge::ModelData no_indices = valid;
 	no_indices.meshes.at(0).indices.clear();
 	refused<Static>(no_indices, "indices");
-	edge::SerializedModel no_vertices = valid;
+	edge::ModelData no_vertices = valid;
 	no_vertices.meshes.at(0).vertices.clear();
 	refused<Static>(no_vertices, "vert");
 }
 
 BOOST_FIXTURE_TEST_CASE(triangles_past_the_indices_are_refused, Files)
 {
-	edge::SerializedModel const valid = from_gltf<Static>("cone.glb")->serialize();
-	edge::SerializedModel too_many = valid;
+	edge::ModelData const valid = from_gltf<Static>("cone.glb")->serialize();
+	edge::ModelData too_many = valid;
 	too_many.meshes.at(0).triangles.at(0).triangles_count = 1000000000;
 	refused<Static>(too_many, "indices");
-	edge::SerializedModel too_far = valid;
+	edge::ModelData too_far = valid;
 	too_far.meshes.at(0).triangles.at(0).first_index_offset = 1000000000;
 	refused<Static>(too_far, "indices");
 	// (past 2^64 in the sum, the check itself would wrap)
-	edge::SerializedModel wraps = valid;
+	edge::ModelData wraps = valid;
 	wraps.meshes.at(0).triangles.at(0).first_index_offset = std::numeric_limits<std::uint64_t>::max() - 2;
 	wraps.meshes.at(0).triangles.at(0).triangles_count = 1;
 	refused<Static>(wraps, "indices");
-	edge::SerializedModel wraps_by_count = valid;
+	edge::ModelData wraps_by_count = valid;
 	wraps_by_count.meshes.at(0).triangles.at(0).triangles_count = std::numeric_limits<std::uint64_t>::max() / 3 + 1;
 	refused<Static>(wraps_by_count, "indices");
 }
 
 BOOST_FIXTURE_TEST_CASE(an_index_past_the_vertices_is_refused, Files)
 {
-	edge::SerializedModel model = from_gltf<Static>("cone.glb")->serialize();
+	edge::ModelData model = from_gltf<Static>("cone.glb")->serialize();
 	model.meshes.at(0).indices.at(0) = 0x7fffffff;
 	refused<Static>(model, "index");
 }
 
 BOOST_FIXTURE_TEST_CASE(a_vertex_offset_past_the_vertices_is_refused, Files)
 {
-	edge::SerializedModel model = from_gltf<Static>("cone.glb")->serialize();
+	edge::ModelData model = from_gltf<Static>("cone.glb")->serialize();
 	model.meshes.at(0).triangles.at(0).minimal_vertex_index = 1000000000;
 	refused<Static>(model, "vert");
 }
@@ -207,7 +207,7 @@ BOOST_FIXTURE_TEST_CASE(what_is_valid_still_loads_and_draws, Files)
 // A NaN is a number nobody can place: an octree over it ends, whether the bounds are refused or the tree is built
 BOOST_FIXTURE_TEST_CASE(an_octree_of_nan_positions_ends, Files)
 {
-	edge::SerializedModel model = from_gltf<Static>("cone.glb")->serialize();
+	edge::ModelData model = from_gltf<Static>("cone.glb")->serialize();
 	float const nan = std::numeric_limits<float>::quiet_NaN();
 	for (edge::GenericVertex &vertex : model.meshes.at(0).vertices)
 		vertex.position.set(nan, nan, nan);
@@ -216,12 +216,12 @@ BOOST_FIXTURE_TEST_CASE(an_octree_of_nan_positions_ends, Files)
 
 BOOST_FIXTURE_TEST_CASE(a_material_of_a_mode_that_is_not_one_is_refused, Files)
 {
-	edge::SerializedModel const valid = from_gltf<Static>("cone.glb")->serialize();
+	edge::ModelData const valid = from_gltf<Static>("cone.glb")->serialize();
 	BOOST_REQUIRE(!valid.materials.empty());
-	edge::SerializedModel blend = valid;
+	edge::ModelData blend = valid;
 	blend.materials.at(0).src_blend_mode = 99;
 	refused<Static>(blend, "blend");
-	edge::SerializedModel cull = valid;
+	edge::ModelData cull = valid;
 	cull.materials.at(0).cull_mode = -3;
 	refused<Static>(cull, "cull");
 }
@@ -241,7 +241,7 @@ BOOST_AUTO_TEST_CASE(a_byte_that_is_neither_true_nor_false_is_refused)
 
 BOOST_FIXTURE_TEST_CASE(a_texture_of_more_mip_levels_than_its_size_has_is_refused_at_once, Files)
 {
-	edge::SerializedTexture texture;
+	edge::TextureData texture;
 	texture.filename = "t";
 	texture.width = 4;
 	texture.height = 4;

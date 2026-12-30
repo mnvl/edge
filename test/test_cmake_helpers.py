@@ -370,7 +370,7 @@ def test_the_pipeline_hash_refuses_a_source_that_is_not_there(tmp_path):
 
 def test_the_pipeline_is_what_makes_a_file_and_not_what_draws_it():
     sources = [Path(line).name for line in Path(os.environ["EDGE_PIPELINE_SOURCES"]).read_text().split()]
-    for made_by in ["gltf_reader.cc", "gltf_meshes.cc", "model.cc", "serialized_model.h", "model_textures.cc", "image_compress.cc",
+    for made_by in ["gltf_reader.cc", "gltf_meshes.cc", "model.cc", "model_data.h", "model_textures.cc", "image_compress.cc",
                     "texture_io.cc", "static_mesh.cc", "animated_mesh.cc", "edge_convert.cc", "CMakeLists.txt", "vec.h"]:
         assert made_by in sources, made_by
     assert not [s for s in sources if s.startswith(("vulkan_", "gles_", "bind_"))]

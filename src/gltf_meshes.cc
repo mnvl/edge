@@ -37,7 +37,7 @@ fastgltf::Accessor const &GltfReader::attribute_accessor(std::size_t accessor_in
 
 void GltfReader::build_primitive(fastgltf::Primitive const &primitive, std::vector<GenericVertex> &vertices, std::vector<unsigned> &indices,
 	GenericVertex::format_type &vertex_format, PreparedSkin const *prepared_skin_ptr, std::vector<std::vector<GenericVertex>> &morph_target_deltas,
-	std::map<std::string, SerializedCustomAttribute> &custom_attributes)
+	std::map<std::string, CustomAttributeData> &custom_attributes)
 {
 	if (primitive.type != fastgltf::PrimitiveType::Triangles)
 	{
@@ -138,7 +138,7 @@ void GltfReader::build_primitive(fastgltf::Primitive const &primitive, std::vect
 			continue;
 		}
 		fastgltf::Accessor const &accessor = attribute_accessor(attribute_accessor_index(attribute, 0), name, vertices.size());
-		SerializedCustomAttribute custom;
+		CustomAttributeData custom;
 		custom.name = std::string(name);
 		switch (accessor.type)
 		{
@@ -379,9 +379,9 @@ std::int64_t GltfReader::build_mesh(std::size_t mesh_index, std::optional<std::s
 	fastgltf::Mesh const &gltf_mesh = asset_.meshes[mesh_index];
 	PreparedSkin const *prepared_skin_ptr = skin_index ? prepare_skin(*skin_index) : nullptr;
 
-	SerializedMesh mesh;
+	MeshData mesh;
 	GenericVertex::format_type mesh_vertex_format = 0;
-	std::map<std::string, SerializedCustomAttribute> mesh_custom;
+	std::map<std::string, CustomAttributeData> mesh_custom;
 
 	for (std::size_t primitive_index = 0; primitive_index < gltf_mesh.primitives.size(); ++primitive_index)
 	{
@@ -389,7 +389,7 @@ std::int64_t GltfReader::build_mesh(std::size_t mesh_index, std::optional<std::s
 		std::vector<unsigned> primitive_indices;
 		GenericVertex::format_type primitive_vertex_format = 0;
 		std::vector<std::vector<GenericVertex>> primitive_morph_target_deltas;
-		std::map<std::string, SerializedCustomAttribute> primitive_custom;
+		std::map<std::string, CustomAttributeData> primitive_custom;
 
 		build_primitive(gltf_mesh.primitives[primitive_index], primitive_vertices, primitive_indices, primitive_vertex_format, prepared_skin_ptr,
 			primitive_morph_target_deltas, primitive_custom);
@@ -465,7 +465,7 @@ std::int64_t GltfReader::build_mesh(std::size_t mesh_index, std::optional<std::s
 			mesh.indices.push_back(static_cast<unsigned>(vertex_base) + index);
 		}
 
-		SerializedTriangles triangles;
+		TrianglesData triangles;
 		triangles.material_index = material_for_primitive(gltf_mesh.primitives[primitive_index]);
 		triangles.minimal_vertex_index = vertex_base + primitive_min_index;
 		triangles.vertices_count = static_cast<std::size_t>(primitive_max_index - primitive_min_index + 1);
@@ -555,7 +555,7 @@ std::size_t GltfReader::build_meshes_for_nodes()
 	return imported_primitives;
 }
 
-void GltfReader::refuse_morph_weights(std::size_t node_index, SerializedMesh const &mesh) const
+void GltfReader::refuse_morph_weights(std::size_t node_index, MeshData const &mesh) const
 {
 	fastgltf::Node const &node = asset_.nodes[node_index];
 	// a node's weights stand in for its mesh's

@@ -53,8 +53,8 @@ public:
 	std::string serialization_type() const override;
 	/// What serialization_type() says of every MeshBuilder.
 	static std::string class_serialization_type();
-	void save_geometry(SerializedMesh &serialized) const override;
-	void load_geometry(SerializedMesh const &serialized, bool pose_box_given) override;
+	void save_geometry(MeshData &serialized) const override;
+	void load_geometry(MeshData const &serialized, bool pose_box_given) override;
 
 
 private:

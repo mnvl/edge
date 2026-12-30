@@ -41,7 +41,7 @@
 #include "gltf_loader.h"
 #include "model_convert.h"
 #include "pipeline.h"
-#include "serialized_model.h"
+#include "model_data.h"
 
 int main(int argc, char **argv)
 {

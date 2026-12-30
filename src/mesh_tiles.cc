@@ -13,7 +13,7 @@
 namespace edge
 {
 
-void split_into_tiles(SerializedModel &model, float tile_metres)
+void split_into_tiles(ModelData &model, float tile_metres)
 {
 	if (!(tile_metres > 0) || !std::isfinite(tile_metres))
 	{
@@ -23,8 +23,8 @@ void split_into_tiles(SerializedModel &model, float tile_metres)
 	{
 		throw std::invalid_argument("only a model of one mesh on one joint can be cut into tiles");
 	}
-	SerializedMesh const &mesh = model.meshes[0];
-	SerializedJoint const &joint = model.joints[0];
+	MeshData const &mesh = model.meshes[0];
+	JointData const &joint = model.joints[0];
 	if (mesh.serialization_type.rfind("static_mesh", 0) != 0 || mesh.pose_bounds || !mesh.joint_index_transform.empty())
 	{
 		throw std::invalid_argument("mesh '" + mesh.name + "' is skinned: only a static mesh can be cut into tiles");
@@ -47,7 +47,7 @@ void split_into_tiles(SerializedModel &model, float tile_metres)
 	std::map<Square, Tile> tiles;
 	for (std::size_t g = 0; g < mesh.triangles.size(); ++g)
 	{
-		SerializedTriangles const &group = mesh.triangles[g];
+		TrianglesData const &group = mesh.triangles[g];
 		for (std::size_t i = group.first_index_offset; i < group.first_index_offset + group.triangles_count * 3; i += 3)
 		{
 			float cx = 0, cz = 0;
@@ -71,18 +71,18 @@ void split_into_tiles(SerializedModel &model, float tile_metres)
 		any = true;
 	}
 
-	std::vector<SerializedMesh> meshes;
-	std::vector<SerializedJoint> joints;
+	std::vector<MeshData> meshes;
+	std::vector<JointData> joints;
 	for (auto const &[square, tile] : tiles)
 	{
-		SerializedMesh part;
+		MeshData part;
 		part.serialization_type = mesh.serialization_type;
 		part.id = mesh.id;
 		part.name = mesh.name + "." + std::to_string(square.first - first_column) + "." + std::to_string(square.second - first_row);
 		part.bind_shape_matrix = mesh.bind_shape_matrix;
 		part.inverted_bind_matrices = mesh.inverted_bind_matrices;
 		part.always_visible = mesh.always_visible;
-		for (SerializedCustomAttribute const &attribute : mesh.custom_attributes)
+		for (CustomAttributeData const &attribute : mesh.custom_attributes)
 		{
 			part.custom_attributes.push_back({attribute.name, attribute.components, {}});
 		}
@@ -106,7 +106,7 @@ void split_into_tiles(SerializedModel &model, float tile_metres)
 			part.vertices.push_back(mesh.vertices[v]);
 			for (std::size_t a = 0; a < mesh.custom_attributes.size(); ++a)
 			{
-				SerializedCustomAttribute const &attribute = mesh.custom_attributes[a];
+				CustomAttributeData const &attribute = mesh.custom_attributes[a];
 				part.custom_attributes[a].values.insert(part.custom_attributes[a].values.end(),
 					attribute.values.begin() + static_cast<long>(v * attribute.components), attribute.values.begin() + static_cast<long>((v + 1) * attribute.components));
 			}
@@ -117,7 +117,7 @@ void split_into_tiles(SerializedModel &model, float tile_metres)
 			{
 				continue;
 			}
-			SerializedTriangles made;
+			TrianglesData made;
 			made.material_index = mesh.triangles[g].material_index;
 			made.minimal_vertex_index = 0;
 			made.vertices_count = part.vertices.size();
@@ -129,7 +129,7 @@ void split_into_tiles(SerializedModel &model, float tile_metres)
 			}
 			part.triangles.push_back(made);
 		}
-		SerializedJoint tile_joint = joint;
+		JointData tile_joint = joint;
 		tile_joint.index = joints.size();
 		tile_joint.id = joint.id + "." + std::to_string(joints.size());
 		tile_joint.name = part.name;
