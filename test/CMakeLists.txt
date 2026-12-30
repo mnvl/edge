@@ -338,7 +338,8 @@ IF(EDGE_PYTHON)
     COMMAND ${Python_EXECUTABLE} -m pytest -q -p no:cacheprovider test/test_cmake_helpers.py
     WORKING_DIRECTORY ${EDGE_ROOT})
   # shader_cross --msl: edge's shaders to Metal for macOS, iphoneos and the Simulator; fails where Xcode's metal is not, it is not skipped
-  IF(APPLE AND NOT IOS AND EDGE_SPIRV_DIR)
+  # (none in a build without Metal: it does not make shader_cross)
+  IF(APPLE AND NOT IOS AND EDGE_USE_METAL AND EDGE_SPIRV_DIR)
     ADD_TEST(NAME shader_cross_msl_py
       COMMAND ${Python_EXECUTABLE} -m pytest -q -p no:cacheprovider test/test_shader_cross_msl.py
       WORKING_DIRECTORY ${EDGE_ROOT})
