@@ -331,5 +331,7 @@ def test_wheels_are_built_for_linux_and_macos_and_not_windows():
 def test_the_backends_say_what_this_build_has():
     backends = pyedge.available_renderer_backends()
     assert "auto" in backends and "null" in backends
-    assert ("metal" in backends) == (sys.platform == "darwin")
-    assert ("vulkan" in backends) == (sys.platform != "darwin")
+    # a GPU backend at least; Metal only on a Mac, where a build may have Vulkan (MoltenVK) beside it
+    assert {"metal", "vulkan"} & set(backends)
+    assert "metal" not in backends or sys.platform == "darwin"
+    assert backends.index("auto") == 0 and backends.index("null") == len(backends) - 1

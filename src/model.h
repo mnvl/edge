@@ -88,8 +88,8 @@ public:
 
 	virtual std::shared_ptr<Joint> add_joint();
 	virtual std::shared_ptr<Mesh> add_mesh() = 0;
-	/// What serialization_type() says of the meshes add_mesh() makes: the type a .edge file's meshes must be of for this model.
-	virtual std::string mesh_serialization_type() const = 0;
+	/// What type() says of the meshes add_mesh() makes: the type a .edge file's meshes must be of for this model.
+	virtual MeshType mesh_type() const = 0;
 	virtual void clear();
 
 	void load_from_gltf(std::string const &filename, GltfOptions const &options = GltfOptions());

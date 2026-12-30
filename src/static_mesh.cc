@@ -371,15 +371,15 @@ std::size_t BasicStaticMesh<T>::morph_targets_count() const
 }
 
 template <vertex_layout T>
-std::string BasicStaticMesh<T>::serialization_type() const
+MeshType BasicStaticMesh<T>::type() const
 {
-	return class_serialization_type();
+	return class_type();
 }
 
 template <vertex_layout T>
-std::string BasicStaticMesh<T>::class_serialization_type()
+MeshType BasicStaticMesh<T>::class_type()
 {
-	return static_mesh_type(vertex_type::FORMAT);
+	return MeshType{false, vertex_type::FORMAT};
 }
 
 template <vertex_layout T>

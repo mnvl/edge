@@ -29,14 +29,17 @@ std::string make_asset_path(std::string const &asset_name)
 
 BOOST_AUTO_TEST_SUITE(static_mesh)
 
-BOOST_AUTO_TEST_CASE(serialization_type_contains_format)
+BOOST_AUTO_TEST_CASE(the_type_of_a_static_mesh_is_not_skinned_and_of_its_vertices_format)
 {
 	auto model = make_model();
 	std::shared_ptr<edge::Mesh> mesh = model->add_mesh();
-	std::string type = mesh->serialization_type();
-	// Should contain the vertex format number
-	BOOST_CHECK(type.find("static_mesh:") == 0);
-	BOOST_CHECK(type.size() > std::string("static_mesh:").size());
+	BOOST_CHECK(!mesh->type().skinned);
+	BOOST_CHECK_EQUAL(mesh->type().format, edge::vertex_format_of(model->mesh_type()));
+	BOOST_CHECK_EQUAL(edge::describe(mesh->type()), "static mesh of position|tangent|binormal|normal|texcoords");
+	BOOST_CHECK_EQUAL(edge::describe(edge::MeshType{true, edge::GenericVertex::FORMAT_POSITION}), "skinned mesh of position");
+	// a format of no component, and one of a component edge does not have
+	BOOST_CHECK_THROW(edge::vertex_format_of(edge::MeshType{false, 0}), std::runtime_error);
+	BOOST_CHECK_THROW(edge::vertex_format_of(edge::MeshType{false, 1u << 30}), std::runtime_error);
 }
 
 BOOST_AUTO_TEST_CASE(loaded_model_mesh_has_bounds)

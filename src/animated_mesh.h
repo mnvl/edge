@@ -29,9 +29,9 @@ public:
     BasicAnimatedModel<V> *model();
 
 	void check() override;
-	std::string serialization_type() const override;
-	/// What serialization_type() says of every mesh of this type.
-	static std::string class_serialization_type();
+	MeshType type() const override;
+	/// What type() says of every mesh of this class.
+	static MeshType class_type();
 
     void draw(Scheduler &scheduler, Joint *joint_ptr, std::shared_ptr<Camera> const &camera, rove::matrix<4,4> const &world_matrix, unsigned lod = 0) override;
 	/// One instanced draw for each triangle group: every instance in the pose the model is in (a crowd in step, as a cached pose

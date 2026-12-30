@@ -36,13 +36,13 @@ BOOST_AUTO_TEST_CASE(triangles_list_initially_empty)
 	BOOST_CHECK(mesh->triangles().empty());
 }
 
-BOOST_AUTO_TEST_CASE(serialization_type)
+BOOST_AUTO_TEST_CASE(a_mesh_says_what_it_is_and_it_is_what_its_model_takes)
 {
 	auto model = make_model();
 	std::shared_ptr<edge::Mesh> mesh = model->add_mesh();
-	std::string const type = mesh->serialization_type();
-	BOOST_CHECK(!type.empty());
-	BOOST_CHECK(type.find("static_mesh:") == 0);
+	BOOST_CHECK(!mesh->type().skinned);
+	BOOST_CHECK(mesh->type() == model->mesh_type());
+	BOOST_CHECK(mesh->type().format != 0);
 }
 
 BOOST_AUTO_TEST_CASE(name_settable)

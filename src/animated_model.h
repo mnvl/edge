@@ -22,7 +22,7 @@ public:
 	~BasicAnimatedModel() override;
 
 	std::shared_ptr<Mesh> add_mesh() override;
-	std::string mesh_serialization_type() const override { return BasicAnimatedMesh<V>::class_serialization_type(); }
+	MeshType mesh_type() const override { return BasicAnimatedMesh<V>::class_type(); }
 
 	/// The pose box of every skinned mesh (BasicAnimatedMesh::pose_bounds()): the union of its vertices in the bind pose and at
 	/// 60 samples a second of every clip from time 0 to its last key (the joints are left as they were), grown by half the farthest

@@ -78,7 +78,7 @@ rove::vec<2> const PLACES[8] = {{0.25f, 0.25f}, {0.75f, 0.25f}, {0.25f, 0.75f}, 
 edge::MeshData mesh_of(std::vector<std::int64_t> const &materials)
 {
 	edge::MeshData mesh;
-	mesh.serialization_type = "static_mesh:test";
+	mesh.type = edge::MeshType{false, edge::VERTEX_PTBNT::FORMAT};
 	for (long material : materials)
 	{
 		edge::TrianglesData group;
@@ -541,7 +541,7 @@ struct Quad
 edge::MeshData quads_mesh(std::vector<Quad> const &quads)
 {
 	edge::MeshData mesh;
-	mesh.serialization_type = "static_mesh:test";
+	mesh.type = edge::MeshType{false, edge::VERTEX_PTBNT::FORMAT};
 	for (Quad const &q : quads)
 	{
 		edge::TrianglesData group;
@@ -947,7 +947,7 @@ BOOST_AUTO_TEST_CASE(a_cube_comes_out_with_its_sides_looking_as_they_did)
 	TextureData pictures[6] = {quarters(32, 32, RED, GREEN, BLUE, YELLOW), quarters(32, 32, WHITE, GREY, CYAN, MAGENTA), quarters(32, 32, GREEN, RED, YELLOW, BLUE),
 		quarters(32, 32, GREY, WHITE, MAGENTA, CYAN), quarters(32, 32, BLUE, YELLOW, RED, GREEN), quarters(32, 32, CYAN, MAGENTA, WHITE, GREY)};
 	edge::MeshData mesh;
-	mesh.serialization_type = "static_mesh:test";
+	mesh.type = edge::MeshType{false, edge::VERTEX_PTBNT::FORMAT};
 	rove::vec<3> const normals[6] = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 	rove::vec<3> const us[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, -1}, {0, 0, 1}, {1, 0, 0}, {1, 0, 0}};
 	rove::vec<3> const vs[6] = {{0, 1, 0}, {0, 1, 0}, {0, 1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};

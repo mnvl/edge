@@ -19,19 +19,19 @@ namespace
 {
 
 /// A model of the type whose meshes are @p mesh_type; none for a type nothing loads.
-std::shared_ptr<Model> model_of_type(std::string const &mesh_type, std::shared_ptr<Renderer> const &renderer)
+std::shared_ptr<Model> model_of_type(MeshType const &mesh_type, std::shared_ptr<Renderer> const &renderer)
 {
-	if (mesh_type == BasicStaticMesh<VERTEX_PTBNT>::class_serialization_type())
+	if (mesh_type == BasicStaticMesh<VERTEX_PTBNT>::class_type())
 		return std::make_shared<StaticModelPTBNT>(renderer);
-	if (mesh_type == BasicStaticMesh<VERTEX_PTBNTC>::class_serialization_type())
+	if (mesh_type == BasicStaticMesh<VERTEX_PTBNTC>::class_type())
 		return std::make_shared<StaticModelPTBNTC>(renderer);
-	if (mesh_type == BasicStaticMesh<VERTEX_PNT>::class_serialization_type())
+	if (mesh_type == BasicStaticMesh<VERTEX_PNT>::class_type())
 		return std::make_shared<StaticModelPNT>(renderer);
-	if (mesh_type == BasicAnimatedMesh<VERTEX_PTBNJWT>::class_serialization_type())
+	if (mesh_type == BasicAnimatedMesh<VERTEX_PTBNJWT>::class_type())
 		return std::make_shared<AnimatedModelPTBNJWT>(renderer);
-	if (mesh_type == BasicAnimatedMesh<VERTEX_PTBNJWTC>::class_serialization_type())
+	if (mesh_type == BasicAnimatedMesh<VERTEX_PTBNJWTC>::class_type())
 		return std::make_shared<AnimatedModelPTBNJWTC>(renderer);
-	if (mesh_type == BasicAnimatedMesh<VERTEX_PNJWT>::class_serialization_type())
+	if (mesh_type == BasicAnimatedMesh<VERTEX_PNJWT>::class_type())
 		return std::make_shared<AnimatedModelPNJWT>(renderer);
 	return std::shared_ptr<Model>();
 }
@@ -44,20 +44,20 @@ std::shared_ptr<Model> load_model(std::shared_ptr<Renderer> const &renderer, std
 	if (extension == ".edge")
 	{
 		ModelData const serialized = Model::read_file(filename);
-		std::set<std::string> types;
+		std::set<MeshType> types;
 		for (MeshData const &mesh : serialized.meshes)
-			types.insert(mesh.serialization_type);
+			types.insert(mesh.type);
 		if (types.size() != 1)
 		{
 			std::string names;
-			for (std::string const &type : types)
-				names += (names.empty() ? "" : ", ") + type;
+			for (MeshType const &type : types)
+				names += (names.empty() ? "" : ", ") + describe(type);
 			throw std::runtime_error("model file " + filename + " has meshes of " + std::to_string(types.size()) + " types (" + names +
 				"): a model is of one");
 		}
 		std::shared_ptr<Model> const model = model_of_type(*types.begin(), renderer);
 		if (!model)
-			throw std::runtime_error("model file " + filename + " has meshes of type " + *types.begin() + ", which no model of edge's loads");
+			throw std::runtime_error("model file " + filename + " has meshes that are a " + describe(*types.begin()) + ", which no model of edge's loads");
 		try
 		{
 			model->load(serialized, options.keep_cpu_copy);

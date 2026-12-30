@@ -48,11 +48,6 @@ void Mesh::draw_instances(Scheduler &scheduler, Joint *joint_ptr, std::shared_pt
 		draw(scheduler, joint_ptr, camera, world_matrix, lod);
 }
 
-std::string Mesh::serialization_type() const
-{
-	return "mesh";
-}
-
 void Mesh::save_geometry(MeshData &) const
 {
 	throw std::runtime_error("mesh '" + name() + "' is of a type that is not saved");

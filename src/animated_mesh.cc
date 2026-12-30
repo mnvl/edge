@@ -85,15 +85,15 @@ void BasicAnimatedMesh<V>::check()
 }
 
 template <skinned_vertex_layout V>
-std::string BasicAnimatedMesh<V>::serialization_type() const
+MeshType BasicAnimatedMesh<V>::type() const
 {
-	return class_serialization_type();
+	return class_type();
 }
 
 template <skinned_vertex_layout V>
-std::string BasicAnimatedMesh<V>::class_serialization_type()
+MeshType BasicAnimatedMesh<V>::class_type()
 {
-	return std::string("animated_mesh:") + std::to_string(static_cast<unsigned>(V::FORMAT));
+	return MeshType{true, V::FORMAT};
 }
 
 template <skinned_vertex_layout V>

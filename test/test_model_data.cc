@@ -103,7 +103,7 @@ BOOST_AUTO_TEST_CASE(geometry_added_goes_through_a_file)
 	std::filesystem::remove(file);
 	BOOST_REQUIRE_EQUAL(back.meshes.size(), 1u);
 	BOOST_CHECK_EQUAL(back.meshes[0].name, "floor");
-	BOOST_CHECK_EQUAL(back.meshes[0].serialization_type, edge::StaticMeshPTBNT::class_serialization_type());
+	BOOST_CHECK(back.meshes[0].type == edge::StaticMeshPTBNT::class_type());
 	BOOST_REQUIRE_EQUAL(back.meshes[0].vertices.size(), 4u);
 	BOOST_CHECK_EQUAL(back.meshes[0].vertices[1].position.x, 1.0f);
 	BOOST_TEST(back.meshes[0].indices == QUAD_INDICES, boost::test_tools::per_element());
@@ -115,7 +115,7 @@ BOOST_AUTO_TEST_CASE(the_components_a_mesh_is_made_of_decide_the_model_that_load
 {
 	edge::ModelData data;
 	edge::add_geometry(data, "floor", edge::VERTEX_PNT::FORMAT, quad(0), QUAD_INDICES);
-	BOOST_CHECK_EQUAL(data.meshes[0].serialization_type, edge::StaticMeshPNT::class_serialization_type());
+	BOOST_CHECK(data.meshes[0].type == edge::StaticMeshPNT::class_type());
 	auto const pnt_ptr = std::make_shared<edge::StaticModelPNT>(renderer());
 	edge::StaticModelPNT &pnt = *pnt_ptr;
 	pnt.load(data, true);

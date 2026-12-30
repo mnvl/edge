@@ -20,6 +20,7 @@
 #include "material.h"
 #include "generic_vertex.h"
 #include "triangle_iterator.h"
+#include "mesh_type.h"
 
 namespace edge {
 
@@ -138,7 +139,8 @@ public:
 	virtual void draw_instances(Scheduler &scheduler, Joint *joint_ptr, std::shared_ptr<Camera> const &camera, std::vector<rove::matrix<4,4>> const &world_matrices,
 		unsigned lod = 0);
 
-	virtual std::string serialization_type() const;
+	/// What the mesh is (MeshData::type): what a file's mesh must be for a model of these meshes to load it.
+	virtual MeshType type() const = 0;
 	/// Puts what a .edge file keeps of the mesh's own into @p serialized: its vertices, indices, morph targets, the
 	/// always-visible flag and a skinned mesh's pose box (the rest is the model's to fill).  Throws std::logic_error for a
 	/// skinned mesh whose pose box was never worked out, std::runtime_error for a mesh of a type that is not saved.

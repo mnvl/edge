@@ -116,7 +116,7 @@ BOOST_AUTO_TEST_CASE(a_file_of_no_known_type_or_of_two_is_refused_naming_them)
 	std::string const file = converted("test_gltf_loder_plane.glb");
 	edge::ModelData model = edge::Model::read_file(file);
 	// a static mesh of skinned vertices: a type the format holds and no model loads
-	model.meshes.at(0).serialization_type = edge::BasicStaticMesh<edge::VERTEX_PTBNJWT>::class_serialization_type();
+	model.meshes.at(0).type = edge::BasicStaticMesh<edge::VERTEX_PTBNJWT>::class_type();
 	edge::Model::write_file(model, out("unknown.edge"));
 	try
 	{
@@ -125,7 +125,7 @@ BOOST_AUTO_TEST_CASE(a_file_of_no_known_type_or_of_two_is_refused_naming_them)
 	}
 	catch (std::runtime_error const &e)
 	{
-		BOOST_CHECK_MESSAGE(std::string(e.what()).find(edge::BasicStaticMesh<edge::VERTEX_PTBNJWT>::class_serialization_type()) != std::string::npos,
+		BOOST_CHECK_MESSAGE(std::string(e.what()).find(edge::describe(edge::BasicStaticMesh<edge::VERTEX_PTBNJWT>::class_type())) != std::string::npos,
 			e.what());
 	}
 	edge::ModelData two = edge::Model::read_file(converted("test_gltf_loder_plane.glb"));

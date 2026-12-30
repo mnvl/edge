@@ -257,7 +257,7 @@ void same_model(edge::Model const &a, edge::Model const &b)
 		edge::Mesh const &ma = *a.meshes()[i], &mb = *b.meshes()[i];
 		std::string const what = "mesh " + std::to_string(i) + " '" + ma.name() + "'";
 		BOOST_CHECK_MESSAGE(ma.name() == mb.name(), what);
-		BOOST_CHECK_MESSAGE(ma.serialization_type() == mb.serialization_type(), what << ": type");
+		BOOST_CHECK_MESSAGE(ma.type() == mb.type(), what << ": type");
 		BOOST_REQUIRE_EQUAL(ma.inverted_bind_matrices().size(), mb.inverted_bind_matrices().size());
 		for (size_t k = 0; k < ma.inverted_bind_matrices().size(); ++k)
 			same_matrix(ma.inverted_bind_matrices()[k], mb.inverted_bind_matrices()[k], 0, what + " inverse bind " + std::to_string(k));
@@ -879,10 +879,10 @@ BOOST_AUTO_TEST_CASE(the_file_s_numbers_are_as_wide_on_every_machine)
 	BOOST_TEST(std::vector<unsigned char>(joint_bytes.begin(), joint_bytes.begin() + std::ptrdiff_t(start.size())) == start,
 		boost::test_tools::per_element());
 
-	// a skinned mesh's joints (each a joint of the model), after its kind, name and matrices: 8 bytes each, as their count (they were
+	// a skinned mesh's joints (each a joint of the model), after its type, name and matrices: 8 bytes each, as their count (they were
 	// size_t's: a file converted on a 64-bit desktop read as damaged in a 32-bit browser build)
 	edge::MeshData mesh;
-	mesh.serialization_type = "animated_mesh:1";          // (positions alone)
+	mesh.type = edge::MeshType{true, edge::GenericVertex::FORMAT_POSITION};          // (positions alone)
 	mesh.joint_index_transform = {7, 0x0102030405ULL};
 	std::vector<unsigned char> const mesh_bytes = bytes(mesh);
 	std::vector<unsigned char> joints = le64(2);
@@ -891,7 +891,7 @@ BOOST_AUTO_TEST_CASE(the_file_s_numbers_are_as_wide_on_every_machine)
 		auto const b = le64(v);
 		joints.insert(joints.end(), b.begin(), b.end());
 	}
-	std::size_t const before = 8 + mesh.serialization_type.size() + 8 + 8;          // kind, name, no inverse binds
+	std::size_t const before = 1 + sizeof(edge::GenericVertex::format_type) + 8 + 8;          // skinned, format, name, no inverse binds
 	BOOST_REQUIRE(mesh_bytes.size() > before + joints.size());
 	BOOST_TEST(std::vector<unsigned char>(mesh_bytes.begin() + std::ptrdiff_t(before), mesh_bytes.begin() + std::ptrdiff_t(before + joints.size())) ==
 		joints, boost::test_tools::per_element());

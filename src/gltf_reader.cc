@@ -66,7 +66,7 @@ fastgltf::Asset read_gltf_json(std::string const &filename)
 	return std::move(asset.get());
 }
 
-GltfReader::GltfReader(std::string const &filename, GltfOptions const &options, std::string const &mesh_type):
+GltfReader::GltfReader(std::string const &filename, GltfOptions const &options, MeshType const &mesh_type):
 	filename_(filename),
 	options_(options),
 	mesh_type_(mesh_type),

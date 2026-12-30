@@ -51,9 +51,9 @@ public:
 	void set_indices(unsigned *indices, size_t count) override;
 	void set_always_visible(bool flag) override;
 	std::size_t morph_targets_count() const override;
-	std::string serialization_type() const override;
-	/// What serialization_type() says of every mesh of this type.
-	static std::string class_serialization_type();
+	MeshType type() const override;
+	/// What type() says of every mesh of this class.
+	static MeshType class_type();
 	void save_geometry(MeshData &serialized) const override;
 	void load_geometry(MeshData const &serialized, bool pose_box_given) override;
 

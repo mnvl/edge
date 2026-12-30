@@ -19,7 +19,7 @@ public:
 	~BasicStaticModel() override;
 
 	std::shared_ptr<Mesh> add_mesh() override;
-	std::string mesh_serialization_type() const override { return BasicStaticMesh<V>::class_serialization_type(); }
+	MeshType mesh_type() const override { return BasicStaticMesh<V>::class_type(); }
 
 };
 

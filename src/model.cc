@@ -232,7 +232,7 @@ void Model::share_animations_of(Model const &other)
 
 void Model::load_from_gltf(std::string const &filename, GltfOptions const &options)
 {
-	load(GltfLoader::read(filename, options, mesh_serialization_type()), options.keep_cpu_copy, false);
+	load(GltfLoader::read(filename, options, mesh_type()), options.keep_cpu_copy, false);
 	// the boxes of the poses its clips make, which a .edge file has worked out already: they pose the model, and leave it as the
 	// glTF has it
 	compute_pose_bounds(options.pose_margin);
@@ -296,11 +296,7 @@ ModelData Model::serialize() const
 	for (std::shared_ptr<Mesh> const &mesh_ptr : meshes())
 	{
 		MeshData serialized_mesh;
-		serialized_mesh.serialization_type = mesh_ptr->serialization_type();
-		if (serialized_mesh.serialization_type.empty())
-		{
-			throw std::runtime_error("mesh returned empty serialization type");
-		}
+		serialized_mesh.type = mesh_ptr->type();
 
 		serialized_mesh.name = mesh_ptr->name();
 		serialized_mesh.joint_index_transform.assign(mesh_ptr->joint_index_transform().begin(), mesh_ptr->joint_index_transform().end());
@@ -547,7 +543,7 @@ void validate_mesh(MeshData const &mesh, std::size_t joints_count)
 			throw fail("a skin of joint " + std::to_string(joint) + " and " + std::to_string(mesh.inverted_bind_matrices.size()) + " bind matrices");
 	}
 
-	GenericVertex::format_type const format = serialized_vertex_format(mesh.serialization_type);
+	GenericVertex::format_type const format = vertex_format_of(mesh.type);
 	bool const weighted = (format & GenericVertex::FORMAT_JOINT_INDICES) != 0 && (format & GenericVertex::FORMAT_JOINT_WEIGHTS) != 0;
 	for (GenericVertex const &vertex : mesh.vertices)
 	{
@@ -594,14 +590,10 @@ void Model::load(ModelData const &serialized, bool keep_cpu_copy, bool pose_boxe
 			throw std::runtime_error("add_mesh returned null while loading model");
 		}
 
-		std::string const loaded_type = mesh_ptr->serialization_type();
-		if (serialized_mesh.serialization_type != loaded_type)
+		if (serialized_mesh.type != mesh_ptr->type())
 		{
-			auto describe = [](std::string const &type_str) -> std::string {
-				return type_str.substr(0, type_str.rfind(':') + 1) + format_components_string(serialized_vertex_format(type_str));
-			};
-			throw std::runtime_error("serialized mesh type mismatch: expected " + describe(loaded_type) +
-				", got " + describe(serialized_mesh.serialization_type));
+			throw std::runtime_error("mesh type mismatch: this model's meshes are a " + describe(mesh_ptr->type()) +
+				", the data's '" + serialized_mesh.name + "' is a " + describe(serialized_mesh.type));
 		}
 
 		mesh_ptr->set_name(serialized_mesh.name);

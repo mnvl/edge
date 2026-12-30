@@ -27,6 +27,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A mesh's type is `MeshType` (`mesh_type.h`): whether it is skinned and its vertex format, two fields. It was a string,
+  `"static_mesh:<number>"`, made and parsed back. `MeshData::type`, `Mesh::type()`, `Model::mesh_type()`,
+  `BasicStaticMesh<V>::class_type()` and `GltfLoader::read(file, options, type)` take the place of `serialization_type`,
+  `serialization_type()`, `mesh_serialization_type()`, `class_serialization_type()`, `static_mesh_type()` and
+  `serialized_vertex_format()`; `describe(type)` says it in an error ("static mesh of position|normal|texcoords").
 - A joint has one matrix in its parent, `Joint::local`, which a clip's sampler and `apply_pose()` write; `Joint::matrix` is still where it
   is in the model. It had a list of transforms named by a `sid`, of which glTF made exactly one, and a sampler found its target by the
   string. `Sampler::set_target(joint)` takes the joint alone. `.edge` is version 16.

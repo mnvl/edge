@@ -19,6 +19,7 @@
 #include <rove/vec.h>
 
 #include "generic_vertex.h"
+#include "mesh_type.h"
 #include "mesh.h"
 #include "material.h"
 
@@ -26,14 +27,11 @@ namespace edge {
 
 constexpr std::uint32_t MODEL_BINARY_MAGIC = 0x4544424dU;  // "EDBM"
 /// The version written, and the only one read: a .edge file is read by the edge that wrote it (convert the model again from its glTF).
-/// 16: a joint has one local matrix and a sampler writes it (no transforms by sid), and meshes and joints are known by name alone (no
+/// 16: a mesh's type is two fields (MeshType), not a string; a joint has one local matrix and a sampler writes it (no transforms by sid), and meshes and joints are known by name alone (no
 /// id, no bind shape matrix); 15: the file is laid out by edge itself (model_file.h); 14: a sampler's keys are two arrays
 /// (SamplerData); 13: a mesh may be compact (MeshData::compact).
 constexpr std::uint32_t MODEL_BINARY_VERSION = 16U;
 
-/// The vertex format a mesh's serialization type names (`static_mesh:<format>`, Mesh::serialization_type()).  Throws
-/// std::runtime_error for a type that names none.
-GenericVertex::format_type serialized_vertex_format(std::string const &serialization_type);
 /// The components of @p vertices that @p format names, in the order of their bits, packed, vertex after vertex.
 std::vector<std::uint8_t> pack_vertices(std::vector<GenericVertex> const &vertices, GenericVertex::format_type format);
 /// pack_vertices() undone; the components @p format does not name are zero.  Throws std::runtime_error for bytes that are not
@@ -123,11 +121,11 @@ struct CustomAttributeData
 	std::vector<float> values;
 };
 
-/// A mesh.  Its vertices are kept as the components its vertex format names (the one its serialization type names) and no
+/// A mesh.  Its vertices are kept as the components its vertex format names (its type's) and no
 /// more, packed (pack_vertices()); so are its morph targets'.
 struct MeshData
 {
-	std::string serialization_type;       // Mesh::serialization_type(): "<kind>:<vertex format>"
+	MeshType type;       // Mesh::type()
 	std::string name;
 	std::vector<rove::matrix<4,4>> inverted_bind_matrices;
 	std::vector<std::uint64_t> joint_index_transform;      // (Mesh::joint_index_transform, as wide on every machine)
@@ -192,10 +190,6 @@ struct ModelData
 	std::vector<JointData> joints;
 	std::vector<AnimationData> animations;
 };
-
-/// The serialization type of a static mesh of @p format's components (BasicStaticMesh<V>::class_serialization_type() of the V that has
-/// them): what a mesh made by hand is, and so which model loads it (VERTEX_PTBNT::FORMAT: a StaticModelPTBNT).
-std::string static_mesh_type(GenericVertex::format_type format);
 
 /// A model made by hand: adds to @p model a static mesh named @p name, of @p format's components of @p vertices and the triangles
 /// @p indices list, in one group of the material @p material (an index into model.materials; -1: none), and a joint of that name that
