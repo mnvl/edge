@@ -46,7 +46,7 @@ void Sampler::add_sample(Key const &key)
 
 Sampler::Key Sampler::key_at(rove::scalar time) const {
 	if (samples_->empty())
-		throw std::logic_error("a sampler of no keyframes (sid '" + sid_ + "')");
+		throw std::logic_error("a sampler of no keyframes");
 	Key key;
 	if (time <= samples_->front().key.time)
 		key = samples_->front().key;
@@ -67,7 +67,7 @@ Sampler::Key Sampler::key_at(rove::scalar time) const {
 
 rove::matrix<4,4> Sampler::get(rove::scalar time) const {
 	if (samples_->empty())
-		throw std::logic_error("a sampler of no keyframes (sid '" + sid_ + "')");
+		throw std::logic_error("a sampler of no keyframes");
 	// (the ends as they were composed when added)
 	if (time <= samples_->front().key.time) return samples_->front().transform;
 	if (time >= samples_->back().key.time) return samples_->back().transform;

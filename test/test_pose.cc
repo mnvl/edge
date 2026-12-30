@@ -43,7 +43,7 @@ std::shared_ptr<AnimatedModelPTBNJWT> skeleton()
 	{
 		std::shared_ptr<Joint> const joint = model->add_joint();
 		joint->name = names[i];
-		joint->transforms.push_back({"t", rove::translation_matrix(i == 2 ? vec3(1, 0, 0) : vec3(0, 1, 0))});
+		joint->local = rove::translation_matrix(i == 2 ? vec3(1, 0, 0) : vec3(0, 1, 0));
 		if (parents[i] >= 0)
 		{
 			joint->parent = model->joints()[parents[i]];
@@ -59,7 +59,7 @@ Animation turn_of(std::shared_ptr<Joint> const &joint)
 {
 	Animation clip;
 	Sampler sampler;
-	sampler.set_target(joint, "t");
+	sampler.set_target(joint);
 	sampler.add_sample({0, vec3(0, 1, 0), rove::quaternion<>(), vec3(1, 1, 1)});
 	sampler.add_sample({1, vec3(0, 1, 0), about_z(PI / 2), vec3(1, 1, 1)});
 	clip.samplers.push_back(sampler);

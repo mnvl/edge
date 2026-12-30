@@ -34,14 +34,14 @@ private:
 
 	using samples_type = std::vector<Sample>;
 
-	std::string sid_;
 	std::weak_ptr<Joint> joint_;
 	/// The keyframes, shared by every copy of the sampler (an instance of a model holds its clips' keys once with every other instance);
 	/// add_sample copies them first when they are shared.
 	std::shared_ptr<samples_type> samples_ = std::make_shared<samples_type>();
 
 public:
-	void set_target(std::shared_ptr<Joint> joint_ptr, std::string const &sid) { joint_ = joint_ptr; sid_ = sid; }
+	/// The joint whose local matrix apply() writes.
+	void set_target(std::shared_ptr<Joint> joint_ptr) { joint_ = joint_ptr; }
 
 	/// Appends a keyframe; std::invalid_argument for one not after the last.
 	void add_sample(Key const &key);
@@ -54,7 +54,7 @@ public:
 
 	void apply(rove::scalar t) const {
 		if (std::shared_ptr<Joint> joint_ptr = joint_.lock())
-			joint_ptr->transform_by_sid(sid_) = get(t);
+			joint_ptr->local = get(t);
 	}
 
 	/// How long the clip runs: from time 0 (before the first key, its pose) to the last key; 0 without keys.
@@ -63,8 +63,6 @@ public:
 		return samples_->back().key.time;
 	}
 
-	/// The transform this sampler writes: the joint's transform with this sid.
-	std::string const &sid() const { return sid_; }
 	/// The keyframes, in time order.
 	std::size_t samples_count() const { return samples_->size(); }
 	Key const &sample(std::size_t index) const { return samples_->at(index).key; }

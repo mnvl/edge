@@ -483,13 +483,9 @@ std::int64_t GltfReader::build_mesh(std::size_t mesh_index, std::optional<std::s
 	}
 
 	mesh.serialization_type = mesh_type_;
-	mesh.id = "gltf_mesh_" + std::to_string(mesh_index);
-	if (skin_index)
-	{
-		mesh.id += "_skin_" + std::to_string(*skin_index);
-	}
-	mesh.name = gltf_mesh.name.empty() ? mesh.id : std::string(gltf_mesh.name.c_str());
-	mesh.bind_shape_matrix.identity();
+	// (a mesh the file does not name is named by where it is in the file)
+	mesh.name = !gltf_mesh.name.empty() ? std::string(gltf_mesh.name.c_str())
+		: "gltf_mesh_" + std::to_string(mesh_index) + (skin_index ? "_skin_" + std::to_string(*skin_index) : std::string());
 	for (auto &entry : mesh_custom)
 	{
 		mesh.custom_attributes.push_back(std::move(entry.second));

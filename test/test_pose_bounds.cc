@@ -195,11 +195,9 @@ BOOST_AUTO_TEST_CASE(working_the_box_out_leaves_the_joints_where_they_were)
 	auto again = load("test_figure.glb");
 	for (size_t j = 0; j < model->joints().size(); ++j)
 	{
-		BOOST_REQUIRE_EQUAL(model->joints()[j]->transforms.size(), again->joints()[j]->transforms.size());
-		for (size_t t = 0; t < model->joints()[j]->transforms.size(); ++t)
-			for (int c = 0; c < 4; ++c)
-				for (int r = 0; r < 4; ++r)
-					BOOST_REQUIRE_EQUAL(model->joints()[j]->transforms[t].matrix.ij[c][r], again->joints()[j]->transforms[t].matrix.ij[c][r]);
+		for (int c = 0; c < 4; ++c)
+			for (int r = 0; r < 4; ++r)
+				BOOST_REQUIRE_EQUAL(model->joints()[j]->local.ij[c][r], again->joints()[j]->local.ij[c][r]);
 	}
 	// and the pose it was in is the bind pose: a mesh skinned now is inside the box
 	for (Mesh const *mesh : skinned(*model))

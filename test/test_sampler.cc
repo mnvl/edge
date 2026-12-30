@@ -152,15 +152,14 @@ BOOST_AUTO_TEST_CASE(three_keyframes)
 BOOST_AUTO_TEST_CASE(apply_updates_joint)
 {
 	std::shared_ptr<edge::Joint> joint(new edge::Joint(0));
-	joint->transforms.push_back(edge::Joint::Transform{"translate", make_translation(0.0f, 0.0f, 0.0f)});
 
 	edge::Sampler s;
-	s.set_target(joint, "translate");
+	s.set_target(joint);
 	s.add_sample(translation_key(0.0f, 1.0f, 2.0f, 3.0f));
 	s.add_sample(translation_key(1.0f, 5.0f, 6.0f, 7.0f));
 
 	s.apply(0.0f);
-	rove::matrix<4,4> const &t = joint->transform_by_sid("translate");
+	rove::matrix<4,4> const &t = joint->local;
 	BOOST_CHECK_SMALL(std::abs(t.ij[3][0] - 1.0f), 1e-4f);
 	BOOST_CHECK_SMALL(std::abs(t.ij[3][1] - 2.0f), 1e-4f);
 	BOOST_CHECK_SMALL(std::abs(t.ij[3][2] - 3.0f), 1e-4f);

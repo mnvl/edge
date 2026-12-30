@@ -60,20 +60,6 @@ BOOST_AUTO_TEST_CASE(joint_model_has_skin_data)
 	BOOST_CHECK(!mesh->inverted_bind_matrices().empty());
 }
 
-BOOST_AUTO_TEST_CASE(bind_shape_matrix_is_identity_for_joint_model)
-{
-	auto model = load_model("test_gltf_loder_joint.glb");
-	BOOST_REQUIRE(!model->meshes().empty());
-
-	edge::AnimatedMeshPTBNJWT const *mesh = dynamic_cast<edge::AnimatedMeshPTBNJWT const *>(model->meshes()[0].get());
-	BOOST_REQUIRE(mesh);
-
-	rove::matrix<4,4> identity;
-	identity.identity();
-
-	BOOST_CHECK_SMALL(matrix_max_delta(mesh->bind_shape_matrix(), identity), 1e-4f);
-}
-
 BOOST_AUTO_TEST_CASE(vertex_weights_normalized)
 {
 	auto model = load_model("test_gltf_loder_joint.glb");

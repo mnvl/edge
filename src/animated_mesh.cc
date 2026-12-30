@@ -57,10 +57,6 @@ void BasicAnimatedMesh<V>::check()
 
 	if (this->vertex_array_->size())
 	{
-		if (rove::abs(this->bind_shape_matrix().determinant()) < ZERO_DETERMINANT)
-		{
-			EDGE_LOG_WARN("bind shape matrix is zero");
-		}
 
 		size_t vertices_with_zero_joins = 0;
 		size_t vertices_with_zero_weights = 0;
@@ -80,8 +76,8 @@ void BasicAnimatedMesh<V>::check()
 		}
 
 		if (vertices_with_zero_joins > 0 || vertices_with_zero_weights > 0) {
-			EDGE_LOG_WARN("mesh id = {}, name = {}: vertices with zero joints = {}, zero weights = {}, total = {}",
-				this->id(), this->name(),
+			EDGE_LOG_WARN("mesh {}: vertices with zero joints = {}, zero weights = {}, total = {}",
+				this->name(),
 				vertices_with_zero_joins, vertices_with_zero_weights,
 				this->vertex_array_->count());
 		}
@@ -209,9 +205,7 @@ std::vector<rove::matrix<4,4>> BasicAnimatedMesh<V>::skin_matrices(std::vector<s
 	result.reserve(this->joint_index_transform().size());
 	for (std::size_t const joint_index : this->joint_index_transform())
 	{
-		result.push_back(joints[joint_index]->matrix *
-			this->inverted_bind_matrices()[joint_index] *
-			this->bind_shape_matrix());
+		result.push_back(joints[joint_index]->matrix * this->inverted_bind_matrices()[joint_index]);
 	}
 	return result;
 }

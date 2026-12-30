@@ -67,7 +67,7 @@ palette fresh(model_type const &model, mesh_type const &mesh)
 {
 	palette out;
 	for (std::size_t j : mesh.joint_index_transform())
-		out.push_back(model.joints()[j]->matrix * mesh.inverted_bind_matrices()[j] * mesh.bind_shape_matrix());
+		out.push_back(model.joints()[j]->matrix * mesh.inverted_bind_matrices()[j]);
 	return out;
 }
 

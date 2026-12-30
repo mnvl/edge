@@ -302,9 +302,7 @@ ModelData Model::serialize() const
 			throw std::runtime_error("mesh returned empty serialization type");
 		}
 
-		serialized_mesh.id = mesh_ptr->id();
 		serialized_mesh.name = mesh_ptr->name();
-		serialized_mesh.bind_shape_matrix = mesh_ptr->bind_shape_matrix();
 		serialized_mesh.joint_index_transform.assign(mesh_ptr->joint_index_transform().begin(), mesh_ptr->joint_index_transform().end());
 		serialized_mesh.inverted_bind_matrices = mesh_ptr->inverted_bind_matrices();
 		mesh_ptr->save_geometry(serialized_mesh);
@@ -360,7 +358,6 @@ ModelData Model::serialize() const
 	{
 		JointData serialized_joint;
 		serialized_joint.index = joint_ptr->index;
-		serialized_joint.id = joint_ptr->id;
 		serialized_joint.name = joint_ptr->name;
 		serialized_joint.matrix = joint_ptr->matrix;
 
@@ -386,10 +383,7 @@ ModelData Model::serialize() const
 			serialized_joint.mesh_index = mesh_index_by_ptr.at(mesh_ptr.get());
 		}
 
-		for (Joint::Transform const &transform : joint_ptr->transforms)
-		{
-			serialized_joint.transforms.push_back(JointTransformData{transform.sid, transform.matrix});
-		}
+		serialized_joint.local = joint_ptr->local;
 
 		serialized.joints.push_back(serialized_joint);
 	}
@@ -408,7 +402,6 @@ ModelData Model::serialize() const
 				throw std::logic_error("clip '" + animation->name + "' moves a joint that is not in the model");
 			}
 			serialized_sampler.joint_index = found->second;
-			serialized_sampler.sid = sampler.sid();
 			serialized_sampler.times.reserve(sampler.samples_count());
 			serialized_sampler.values.reserve(sampler.samples_count() * SAMPLER_KEY_VALUES);
 			for (std::size_t k = 0; k < sampler.samples_count(); ++k)
@@ -611,9 +604,7 @@ void Model::load(ModelData const &serialized, bool keep_cpu_copy, bool pose_boxe
 				", got " + describe(serialized_mesh.serialization_type));
 		}
 
-		mesh_ptr->set_id(serialized_mesh.id);
 		mesh_ptr->set_name(serialized_mesh.name);
-		mesh_ptr->set_bind_shape_matrix(serialized_mesh.bind_shape_matrix);
 		mesh_ptr->set_joint_index_transform(Mesh::joint_index_transform_type(serialized_mesh.joint_index_transform.begin(),
 			serialized_mesh.joint_index_transform.end()));
 		mesh_ptr->set_inverted_bind_matrices(serialized_mesh.inverted_bind_matrices);
@@ -692,18 +683,12 @@ void Model::load(ModelData const &serialized, bool keep_cpu_copy, bool pose_boxe
 		JointData const &serialized_joint = serialized.joints[i];
 		std::shared_ptr<Joint> const &joint_ptr = loaded_joints[i];
 		joint_ptr->index = serialized_joint.index;
-		joint_ptr->id = serialized_joint.id;
 		joint_ptr->name = serialized_joint.name;
 		joint_ptr->matrix = serialized_joint.matrix;
 		joint_ptr->parent.reset();
 		joint_ptr->children.clear();
 		joint_ptr->mesh.reset();
-		joint_ptr->transforms.clear();
-		joint_ptr->transforms.reserve(serialized_joint.transforms.size());
-		for (JointTransformData const &serialized_transform : serialized_joint.transforms)
-		{
-			joint_ptr->transforms.push_back(Joint::Transform{serialized_transform.sid, serialized_transform.matrix});
-		}
+		joint_ptr->local = serialized_joint.local;
 	}
 
 	for (std::size_t i = 0; i < serialized.joints.size(); ++i)
@@ -753,7 +738,7 @@ void Model::load(ModelData const &serialized, bool keep_cpu_copy, bool pose_boxe
 				throw std::runtime_error("clip '" + animation->name + "' in the model file moves a joint that is not there");
 			}
 			Sampler sampler;
-			sampler.set_target(loaded_joints[static_cast<std::size_t>(serialized_sampler.joint_index)], serialized_sampler.sid);
+			sampler.set_target(loaded_joints[static_cast<std::size_t>(serialized_sampler.joint_index)]);
 			std::vector<float> const &times = serialized_sampler.times;
 			if (serialized_sampler.values.size() != times.size() * SAMPLER_KEY_VALUES)
 			{
@@ -793,16 +778,6 @@ void Model::check()
 	}
 }
 
-std::shared_ptr<Joint> Model::joint_by_id(std::string const &id)
-{
-	ensure_joints();
-	for (auto &joint : joints()) {
-		if (joint->id == id) return joint;
-	}
-
-	throw std::runtime_error("joint with id = " + id + " not found in model");
-}
-
 std::shared_ptr<Joint> Model::joint_by_name(std::string const &name)
 {
 	ensure_joints();
@@ -811,15 +786,6 @@ std::shared_ptr<Joint> Model::joint_by_name(std::string const &name)
 	}
 
 	throw std::runtime_error("joint with name = " + name + " not found");
-}
-
-std::shared_ptr<Mesh> Model::mesh_by_id(std::string const &id)
-{
-	for (auto &mesh : meshes()) {
-		if (mesh->id() == id) return mesh;
-	}
-
-	throw std::runtime_error("mesh with id = " + id + " not found");
 }
 
 std::shared_ptr<Mesh> Model::mesh_by_name(std::string const &name)

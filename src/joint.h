@@ -12,24 +12,18 @@
 
 namespace edge {
 
-/// A node of a model's skeleton: plain data (whoever builds the model fills it), and the walk that turns its local transforms into
-/// world matrices.
+/// A node of a model's skeleton: plain data (whoever builds the model fills it), and the walk that turns the joints' local matrices
+/// into world ones.
 struct Joint {
-	/// A local transform, named (glTF's node transform is "gltf_node_transform"; a sampler finds its target by the name).
-	struct Transform {
-		std::string sid;
-		rove::matrix<4,4> matrix;
-	};
-
 	using children_type = std::vector<std::weak_ptr<Joint>>;
 
 	std::size_t index;
-	std::string id, name;
+	std::string name;
 	std::weak_ptr<Joint> parent;
 	children_type children;
-	/// Applied in order, after the parent's matrix.
-	std::vector<Transform> transforms;
-	/// The world matrix build_frame_transforms() made of them.
+	/// Where the joint is in its parent (in the model, for a root): what a clip's sampler and apply_pose() write.
+	rove::matrix<4,4> local;
+	/// Where it is in the model: build_frame_transforms() makes it of `local` and the parent's.
 	mutable rove::matrix<4,4> matrix;
 	/// The mesh the joint places, if any.
 	std::weak_ptr<Mesh> mesh;
@@ -37,25 +31,13 @@ struct Joint {
 	explicit Joint(std::size_t i):
 		index(i)
 	{
+		local.identity();
 	}
 
-	/// The transform of @p sid; std::logic_error for none.
-	rove::matrix<4,4> &transform_by_sid(std::string const &sid)
-	{
-		for (Transform &t : transforms)
-			if (t.sid == sid) return t.matrix;
-		throw std::logic_error("transform sid = " + sid + " not found");
-	}
-
-	/// The world matrix of this joint and those under it, from their transforms and their parents'.
+	/// The world matrix of this joint and those under it, from their local matrices and their parents'.
 	void build_frame_transforms()
 	{
-		matrix.identity();
-		for (Transform const &t : transforms)
-		{
-			matrix *= t.matrix;
-		}
-
+		matrix = local;
 		if (std::shared_ptr<Joint> p = parent.lock()) matrix = p->matrix * matrix;
 
 		for (std::weak_ptr<Joint> const &child_ptr : children)

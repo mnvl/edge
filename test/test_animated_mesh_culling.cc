@@ -72,7 +72,7 @@ struct CullingFixture
 		for (std::size_t joint_index : mesh.joint_index_transform())
 		{
 			skin_matrices.push_back(model->joints()[joint_index]->matrix *
-				mesh.inverted_bind_matrices()[joint_index] * mesh.bind_shape_matrix());
+				mesh.inverted_bind_matrices()[joint_index]);
 		}
 
 		std::vector<rove::vec<3>> result;
@@ -274,13 +274,13 @@ BOOST_AUTO_TEST_CASE(a_model_posed_by_hand_is_culled_by_the_pose_it_is_in)
 	model->pose(0.0f);
 	std::shared_ptr<edge::Joint> root;
 	for (auto const &joint : model->joints())
-		if (!joint->parent.lock() && !joint->transforms.empty())
+		if (!joint->parent.lock())
 			root = joint;
 	BOOST_REQUIRE(root);
 	rove::matrix<4,4> carried;
 	carried.identity();
 	carried.ij[3][0] = 6.0f;
-	root->transforms[0].matrix = carried * root->transforms[0].matrix;
+	root->local = carried * root->local;
 	model->rebuild_joints();
 
 	rove::aabb<3> figure;

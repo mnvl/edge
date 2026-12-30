@@ -91,7 +91,7 @@ except what the renderer owns, and what made it:
   column at a time, every float but the joint weights in 16 bits over its range in the mesh, joint indices and indices as narrow as they
   fit: `compact_vertices()`, `pack_compact_vertices()` in `src/model_data.h`), morph targets (data: below), triangle groups with material indices, skin (inverse bind matrices), custom attributes (any glTF vertex attribute whose name starts with an underscore, kept as floats for the application), and for a
   skinned mesh its pose box
-- Joints: hierarchy (parent and the order of the children), matrices, transforms
+- Joints: hierarchy (parent and the order of the children), and each one's matrix in its parent and in the model
 - Animations: the clips and their joint samplers, a sampler's keys as two arrays (14): the times, then ten numbers a key (translation,
   rotation, scale), each read in one copy
 

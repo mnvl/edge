@@ -38,11 +38,7 @@ Pose capture_pose(Model const &model)
 	pose.joints.reserve(model.joints().size());
 	for (auto const &joint : model.joints())
 	{
-		rove::matrix<4, 4> local;
-		local.identity();
-		for (Joint::Transform const &transform : joint->transforms)
-			local *= transform.matrix;
-		pose.joints.push_back(rove::to_trs(local));
+		pose.joints.push_back(rove::to_trs(joint->local));
 	}
 	return pose;
 }
@@ -112,12 +108,8 @@ void apply_pose(Model &model, Pose const &pose)
 {
 	check_size(pose, model.joints().size());
 	model.ensure_joints();
-	for (auto const &joint : model.joints())
-		if (joint->transforms.size() != 1)
-			throw std::logic_error("apply_pose: joint '" + joint->name + "' has " + std::to_string(joint->transforms.size()) +
-				" transforms, not one");
 	for (std::size_t i = 0; i < pose.joints.size(); ++i)
-		model.joints()[i]->transforms.front().matrix = pose.joints[i].to_matrix();
+		model.joints()[i]->local = pose.joints[i].to_matrix();
 	model.rebuild_joints();
 }
 

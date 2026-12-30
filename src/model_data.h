@@ -26,9 +26,10 @@ namespace edge {
 
 constexpr std::uint32_t MODEL_BINARY_MAGIC = 0x4544424dU;  // "EDBM"
 /// The version written, and the only one read: a .edge file is read by the edge that wrote it (convert the model again from its glTF).
-/// 15: the file is laid out by edge itself (model_file.h); 14: a sampler's keys are two arrays
+/// 16: a joint has one local matrix and a sampler writes it (no transforms by sid), and meshes and joints are known by name alone (no
+/// id, no bind shape matrix); 15: the file is laid out by edge itself (model_file.h); 14: a sampler's keys are two arrays
 /// (SamplerData); 13: a mesh may be compact (MeshData::compact).
-constexpr std::uint32_t MODEL_BINARY_VERSION = 15U;
+constexpr std::uint32_t MODEL_BINARY_VERSION = 16U;
 
 /// The vertex format a mesh's serialization type names (`static_mesh:<format>`, Mesh::serialization_type()).  Throws
 /// std::runtime_error for a type that names none.
@@ -127,9 +128,7 @@ struct CustomAttributeData
 struct MeshData
 {
 	std::string serialization_type;       // Mesh::serialization_type(): "<kind>:<vertex format>"
-	std::string id;
 	std::string name;
-	rove::matrix<4,4> bind_shape_matrix{};
 	std::vector<rove::matrix<4,4>> inverted_bind_matrices;
 	std::vector<std::uint64_t> joint_index_transform;      // (Mesh::joint_index_transform, as wide on every machine)
 	std::vector<TrianglesData> triangles;
@@ -151,32 +150,24 @@ struct MeshData
 /// that is not a number or is infinite, the mesh as it was.
 void compact_vertices(MeshData &mesh);
 
-struct JointTransformData
-{
-	std::string sid;
-	rove::matrix<4,4> matrix{};
-};
-
 struct JointData
 {
 	std::uint64_t index = 0;
-	std::string id;
 	std::string name;
 	std::int64_t parent_index = -1;
 	std::vector<std::int64_t> child_indices;      // in the order Joint::childs has them
 	std::int64_t mesh_index = -1;
-	rove::matrix<4,4> matrix{};
-	std::vector<JointTransformData> transforms;
+	rove::matrix<4,4> matrix{};      // in the model (Joint::matrix)
+	rove::matrix<4,4> local{};       // in its parent (Joint::local)
 };
 
 /// The numbers of a key: translation xyz, rotation xyzw, scale xyz.
 constexpr std::size_t SAMPLER_KEY_VALUES = 10;
 
-/// What a clip writes to a joint's transform with this sid: its keys as two arrays, each read in one copy.
+/// What a clip writes to a joint's local matrix: its keys as two arrays, each read in one copy.
 struct SamplerData
 {
 	std::int64_t joint_index = -1;
-	std::string sid;
 	std::vector<float> times;             // a key's time each
 	std::vector<float> values;            // SAMPLER_KEY_VALUES a key, one key after another: as many as the times hold keys
 };

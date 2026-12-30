@@ -51,8 +51,6 @@ public:
 		triangles_list_type triangles;
 	};
 
-	std::string const &id() const { return id_; }
-	void set_id(std::string id) { id_ = std::move(id); }
 	std::string const &name() const { return name_; }
 	void set_name(std::string name) { name_ = std::move(name); }
 
@@ -73,10 +71,7 @@ public:
 		return lod == 0 || lods_.empty() ? triangles_ : lods_[std::min<std::size_t>(lod, lods_.size()) - 1].triangles;
 	}
 
-	/// A skinned mesh's: the matrix its vertices are given in (glTF's is the identity), the inverse bind matrix of each joint of its
-	/// skin, and the index among the model's joints of each joint of its skin.
-	rove::matrix<4,4> const &bind_shape_matrix() const { return bind_shape_matrix_; }
-	void set_bind_shape_matrix(rove::matrix<4,4> const &matrix) { bind_shape_matrix_ = matrix; }
+	/// A skinned mesh's: the inverse bind matrix of each joint of its skin, and the index among the model's joints of each joint of its skin.
 	inverted_bind_matrices_type const &inverted_bind_matrices() const { return inverted_bind_matrices_; }
 	void set_inverted_bind_matrices(inverted_bind_matrices_type matrices) { inverted_bind_matrices_ = std::move(matrices); }
 	joint_index_transform_type const &joint_index_transform() const { return joint_index_transform_; }
@@ -157,10 +152,9 @@ public:
 protected:
 	Model *model_;
 
-	std::string id_, name_;
+	std::string name_;
 	triangles_list_type triangles_;
 	std::vector<Lod> lods_;
-	rove::matrix<4,4> bind_shape_matrix_;
 	inverted_bind_matrices_type inverted_bind_matrices_;
 	joint_index_transform_type joint_index_transform_;
 	std::map<std::string, CustomAttribute> custom_attributes_;

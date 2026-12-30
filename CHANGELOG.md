@@ -24,6 +24,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A joint has one matrix in its parent, `Joint::local`, which a clip's sampler and `apply_pose()` write; `Joint::matrix` is still where it
+  is in the model. It had a list of transforms named by a `sid`, of which glTF made exactly one, and a sampler found its target by the
+  string. `Sampler::set_target(joint)` takes the joint alone. `.edge` is version 16.
 - `.edge` version 15, and only it is read (convert models again): the file is laid out by edge itself (`src/model_file.h`, which says
   the layout in a dozen lines), not by cereal's binary archive, and cereal is no longer a dependency (fetched, Conan's or vcpkg's).
   The bytes are what they were but for an optional (a skinned mesh's pose box), which is now "whether it is there, then it". Reading is as
@@ -118,6 +121,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
+- What a model kept from COLLADA and glTF filled with constants: `Joint::transforms`, `Joint::transform_by_sid()`, `Sampler::sid()` and
+  `JointTransformData`; the `id` of a mesh and of a joint (`Mesh::id()`, `Joint::id`, `Model::mesh_by_id()`, `Model::joint_by_id()`,
+  pyedge's `Mesh.id` and `Joint.id`): they are known by name (`mesh_by_name()`, `joint_by_name()`; one the file does not name is still
+  `gltf_mesh_<n>` or `gltf_node_<n>`); and a mesh's bind shape matrix (`Mesh::bind_shape_matrix()`), which was always the identity.
 - `ModelBuilder` and `MeshBuilder` (`model_builder.h`, `mesh_builder.h`; `pyedge.ModelBuilder`, `pyedge.MeshBuilder`): a second model in
   memory beside `ModelData`, which needed a renderer and drew nothing. Make a model with `add_geometry()` on a `ModelData`; to read a
   glTF's vertices without a GPU, load it into a `StaticModelPTBNT` on a `NullRenderer` (`vertices()`, `indices()`) or read it with

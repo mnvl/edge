@@ -176,7 +176,6 @@ void bind_model(nb::module_ &m)
 
     nb::class_<edge::Joint>(m, "Joint")
         .def_prop_ro("index", [](edge::Joint const &self) { return self.index; })
-        .def_prop_ro("id", [](edge::Joint const &self) { return self.id; })
         .def_prop_ro("name", [](edge::Joint const &self) { return self.name; })
         .def_prop_ro("mesh", [](edge::Joint const &self) { return self.mesh.lock(); })
         .def_prop_ro("parent", [](edge::Joint const &self) { return self.parent.lock(); },
@@ -186,7 +185,6 @@ void bind_model(nb::module_ &m)
             "(or the load) left it: where draw() puts a mesh hanging off this joint.");
 
     nb::class_<edge::Mesh>(m, "Mesh")
-        .def_prop_ro("id", [](edge::Mesh const &self) { return self.id(); })
         .def_prop_ro("name", [](edge::Mesh const &self) { return self.name(); })
         .def_prop_ro("materials", [](edge::Mesh const &self) {
             std::vector<std::shared_ptr<edge::Material>> result;

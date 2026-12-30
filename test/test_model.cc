@@ -41,16 +41,6 @@ std::shared_ptr<edge::StaticModelPTBNT> load_model(std::string const &asset_name
 
 BOOST_AUTO_TEST_SUITE(model)
 
-BOOST_AUTO_TEST_CASE(joint_by_id)
-{
-	auto model = load_model("test_gltf_loder_joint.glb");
-	BOOST_REQUIRE(!model->joints().empty());
-
-	std::string const &id = model->joints()[0]->id;
-	std::shared_ptr<edge::Joint> found = model->joint_by_id(id);
-	BOOST_CHECK_EQUAL(found.get(), model->joints()[0].get());
-}
-
 BOOST_AUTO_TEST_CASE(joint_by_name)
 {
 	auto model = load_model("test_gltf_loder_joint.glb");
@@ -64,20 +54,10 @@ BOOST_AUTO_TEST_CASE(joint_by_name)
 	}
 }
 
-BOOST_AUTO_TEST_CASE(joint_by_id_throws_for_missing)
+BOOST_AUTO_TEST_CASE(joint_by_name_throws_for_missing)
 {
 	auto model = load_model("test_gltf_loder_plane.glb");
-	BOOST_CHECK_THROW(model->joint_by_id("nonexistent_id"), std::runtime_error);
-}
-
-BOOST_AUTO_TEST_CASE(mesh_by_id)
-{
-	auto model = load_model("test_gltf_loder_plane.glb");
-	BOOST_REQUIRE(!model->meshes().empty());
-
-	std::string const &id = model->meshes()[0]->id();
-	std::shared_ptr<edge::Mesh> found = model->mesh_by_id(id);
-	BOOST_CHECK_EQUAL(found.get(), model->meshes()[0].get());
+	BOOST_CHECK_THROW(model->joint_by_name("nonexistent"), std::runtime_error);
 }
 
 BOOST_AUTO_TEST_CASE(mesh_by_name)

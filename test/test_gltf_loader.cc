@@ -326,8 +326,7 @@ BOOST_AUTO_TEST_CASE(plane)
 
 	std::shared_ptr<edge::Joint> const &joint_ptr = model->joints()[0];
 	BOOST_REQUIRE(joint_ptr);
-	BOOST_REQUIRE_EQUAL(joint_ptr->transforms.size(), 1u);
-	BOOST_CHECK_EQUAL(joint_ptr->transforms[0].sid, "gltf_node_transform");
+	BOOST_CHECK_SMALL(std::abs(joint_ptr->local.ij[3][0] - 1.0f), 1e-6f);
 	BOOST_CHECK_SMALL(std::abs(joint_ptr->matrix.ij[3][0] - 1.0f), 1e-6f);
 	BOOST_CHECK_SMALL(std::abs(joint_ptr->matrix.ij[3][1] - 3.0f), 1e-6f);
 	BOOST_CHECK_SMALL(std::abs(joint_ptr->matrix.ij[3][2] - 0.5f), 1e-6f);

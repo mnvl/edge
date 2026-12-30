@@ -494,9 +494,9 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(skinned_draws_of_one_frame_keep_their_own_joint_ma
 		model->pose(time);
 		int roots = 0;
 		for (std::shared_ptr<Joint> const &joint : model->joints())
-			if (!joint->parent.lock() && !joint->transforms.empty())
+			if (!joint->parent.lock())
 			{
-				joint->transforms[0].matrix = moved(carried, 0) * joint->transforms[0].matrix;
+				joint->local = moved(carried, 0) * joint->local;
 				++roots;
 			}
 		BOOST_REQUIRE_GT(roots, 0);

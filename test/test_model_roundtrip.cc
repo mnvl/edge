@@ -142,7 +142,6 @@ std::ptrdiff_t find_mesh_index(edge::StaticModelPTBNT const &model, std::shared_
 
 void check_mesh_equal(edge::StaticMeshPTBNT const &lhs, edge::StaticMeshPTBNT const &rhs)
 {
-	BOOST_CHECK_EQUAL(lhs.id(), rhs.id());
 	BOOST_CHECK_EQUAL(lhs.name(), rhs.name());
 	BOOST_REQUIRE_EQUAL(lhs.vertices().size(), rhs.vertices().size());
 	BOOST_REQUIRE_EQUAL(lhs.indices().size(), rhs.indices().size());
@@ -197,16 +196,10 @@ void check_joint_equal(edge::StaticModelPTBNT const &lhs_model, edge::StaticMode
 	BOOST_REQUIRE(lhs);
 	BOOST_REQUIRE(rhs);
 	BOOST_CHECK_EQUAL(lhs->index, rhs->index);
-	BOOST_CHECK_EQUAL(lhs->id, rhs->id);
 	BOOST_CHECK_EQUAL(lhs->name, rhs->name);
 	check_mat4_close(lhs->matrix, rhs->matrix);
 
-	BOOST_REQUIRE_EQUAL(lhs->transforms.size(), rhs->transforms.size());
-	for (std::size_t i = 0; i < lhs->transforms.size(); ++i)
-	{
-		BOOST_CHECK_EQUAL(lhs->transforms[i].sid, rhs->transforms[i].sid);
-		check_mat4_close(lhs->transforms[i].matrix, rhs->transforms[i].matrix);
-	}
+	check_mat4_close(lhs->local, rhs->local);
 
 	std::ptrdiff_t const lhs_parent_index = find_joint_index(lhs_model, lhs->parent.lock());
 	std::ptrdiff_t const rhs_parent_index = find_joint_index(rhs_model, rhs->parent.lock());
@@ -305,14 +298,12 @@ BOOST_AUTO_TEST_CASE(save_load_roundtrip_static_model)
 	{
 		BOOST_CHECK(dynamic_cast<edge::StaticMeshPTBNT const *>(source->meshes()[i].get()));
 		BOOST_CHECK(dynamic_cast<edge::StaticMeshPTBNT const *>(loaded->meshes()[i].get()));
-		BOOST_CHECK_EQUAL(source->meshes()[i]->id(), loaded->meshes()[i]->id());
 		BOOST_CHECK_EQUAL(source->meshes()[i]->name(), loaded->meshes()[i]->name());
 		BOOST_CHECK_EQUAL(source->meshes()[i]->triangles().size(), loaded->meshes()[i]->triangles().size());
 	}
 
 	for (std::size_t i = 0; i < source->joints().size(); ++i)
 	{
-		BOOST_CHECK_EQUAL(source->joints()[i]->id, loaded->joints()[i]->id);
 		BOOST_CHECK_EQUAL(source->joints()[i]->name, loaded->joints()[i]->name);
 	}
 }

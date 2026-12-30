@@ -636,19 +636,17 @@ std::size_t add_geometry(ModelData &model, std::string const &name, GenericVerte
 
 	MeshData mesh;
 	mesh.serialization_type = static_mesh_type(format);
-	mesh.id = name;
 	mesh.name = name;
-	mesh.bind_shape_matrix.identity();
 	mesh.vertices = vertices;
 	mesh.indices = indices;
 	mesh.triangles.push_back(triangles_group(0, 0, indices, material));
 
 	JointData joint;
 	joint.index = model.joints.size();
-	joint.id = name;
 	joint.name = name;
 	joint.mesh_index = static_cast<std::int64_t>(model.meshes.size());
 	joint.matrix.identity();
+	joint.local.identity();
 
 	model.meshes.push_back(std::move(mesh));
 	model.joints.push_back(std::move(joint));

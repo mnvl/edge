@@ -14,7 +14,6 @@ namespace edge {
 Mesh::Mesh(Model *model_ptr):
 	model_(model_ptr)
 {
-	bind_shape_matrix_.identity();
 }
 
 Mesh::~Mesh() = default;
@@ -31,7 +30,7 @@ Model *Mesh::model() const
 
 void Mesh::check()
 {
-	EDGE_LOG_INFO("checking mesh id = {}, name = {}...", id_, name_);
+	EDGE_LOG_INFO("checking mesh {}...", name_);
 }
 
 std::size_t Mesh::morph_targets_count() const

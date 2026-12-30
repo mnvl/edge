@@ -68,7 +68,6 @@ edge::ModelData ground(int w, int d)
 	}
 	model.meshes.push_back(mesh);
 	edge::JointData joint;
-	joint.id = "root";
 	joint.name = "ground";
 	joint.mesh_index = 0;
 	joint.matrix.identity();

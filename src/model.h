@@ -72,9 +72,7 @@ public:
 	virtual rove::aabb<3> bounds(rove::matrix<4,4> const &world_matrix) const;
 
 	/// (Both build the joints of a cached pose first: see ensure_joints().)
-	std::shared_ptr<Joint> joint_by_id(std::string const &name);
 	std::shared_ptr<Joint> joint_by_name(std::string const &name);
-	std::shared_ptr<Mesh> mesh_by_id(std::string const &id);
 	std::shared_ptr<Mesh> mesh_by_name(std::string const &name);
 	std::shared_ptr<Material> material_by_name(std::string const &name);
 

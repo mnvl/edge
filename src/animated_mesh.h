@@ -119,8 +119,7 @@ private:
 	rove::obb<3> placed_pose_bounds(rove::matrix<4,4> const &world_matrix) const;
 
 	/// The matrices draw() hands vertex_skin.glsl, one per skin joint:
-	/// joints[j]->matrix * inverted_bind_matrices[j] * bind_shape_matrix for
-	/// every j in joint_index_transform.
+	/// joints[j]->matrix * inverted_bind_matrices[j] for every j in joint_index_transform.
 	std::vector<rove::matrix<4,4>> skin_matrices(std::vector<std::shared_ptr<Joint>> const &joints) const;
 
 	struct SkinnedVertex

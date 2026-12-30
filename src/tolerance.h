@@ -8,7 +8,6 @@
 namespace edge
 {
 
-inline constexpr float ZERO_DETERMINANT = 1.0e-6f;     // a bind shape matrix whose determinant is this small flattens the mesh
 inline constexpr float SAME_TIME = 1.0e-6f;            // seconds: two samples this close are at one moment
 
 }
