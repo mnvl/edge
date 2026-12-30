@@ -24,7 +24,7 @@ namespace edge
 {
 
 class Camera;
-struct SerializedModel;
+struct ModelData;
 class Renderer;
 class Scheduler;
 
@@ -101,26 +101,26 @@ public:
 	/// skinned mesh whose pose box was never computed.
 	void save_to_file(std::string const &filename) const;
 	/// What save_to_file() writes, as structures (to be changed, as add_lods() does, before write_file()).  Throws what save_to_file() does.
-	SerializedModel serialize() const;
+	ModelData serialize() const;
 	/// Writes @p serialized as a .edge file.  Throws std::runtime_error when the file cannot be opened.
-	static void write_file(SerializedModel const &serialized, std::string const &filename);
+	static void write_file(ModelData const &serialized, std::string const &filename);
 	/// Replaces the model with the one in a .edge file.  The textures keep a CPU copy of their texels when @p keep_cpu_copy (what
 	/// glTF loading calls GltfOptions::keep_cpu_copy); everything else about them is the file's.  Throws std::runtime_error naming
 	/// the file for a file that is missing, damaged (a material with occlusion and no metallic-roughness texture, say), of another
 	/// version, or with bytes after the model.
 	void load_from_file(std::string const &filename, bool keep_cpu_copy = true);
 	/// The model a .edge file holds, as structures; throws what load_from_file() does for the file.
-	static SerializedModel read_file(std::string const &filename);
+	static ModelData read_file(std::string const &filename);
 	/// The same of a .edge file's bytes, kept wherever a program keeps them (an archive of its own, say); @p name names them in the
 	/// errors, as read_file() names the file.
-	static SerializedModel read_bytes(std::string_view bytes, std::string const &name);
+	static ModelData read_bytes(std::string_view bytes, std::string const &name);
 	/// load_from_file() of a .edge file's bytes (read_bytes()).
 	void load_from_bytes(std::string_view bytes, std::string const &name, bool keep_cpu_copy = true);
 	/// Replaces the model with @p serialized (a .edge file's, read_file(), or a glTF's, GltfLoader::read()), its skinned meshes' pose
 	/// boxes the ones it gives: load_from_file() is this of read_file(), load_from_gltf() of a glTF's, which works the boxes out.
 	/// Throws std::runtime_error for what does not hold together (an index of something that is not there, a mesh of another type
 	/// than this model's, a skinned mesh without a pose box ...).
-	void load(SerializedModel const &serialized, bool keep_cpu_copy);
+	void load(ModelData const &serialized, bool keep_cpu_copy);
 
 	// checks that model have been loaded correctly
 	virtual void check();
@@ -249,7 +249,7 @@ protected:
 	void forget_posing() { posed_by_hand_ = false; }
 	/// load(), the skinned meshes' pose boxes those of @p serialized when @p pose_boxes_given, to be worked out (compute_pose_bounds())
 	/// otherwise: then a skinned mesh of @p serialized has none.
-	void load(SerializedModel const &serialized, bool keep_cpu_copy, bool pose_boxes_given);
+	void load(ModelData const &serialized, bool keep_cpu_copy, bool pose_boxes_given);
 
 private:
 	/// Throws std::invalid_argument unless @p scheduler is of the model's renderer.

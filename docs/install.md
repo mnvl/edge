@@ -2,7 +2,7 @@
 
 edge is a set of static C++20 libraries, plus an optional Python module. It needs [rove](https://github.com/mnvl/rove), the math
 library, and finds or fetches it the way each section below says. Each way gives a CMake project the target `edge::edge` (and, where
-built, `edge::asset`, `edge::imgui`, `edge::sdl`) and the helpers `edge_add_shaders`, `edge_bundle_runtime` and
+built, `edge::asset`, `edge::imgui`, `edge::sdl`; `edge::fx` always) and the helpers `edge_add_shaders`, `edge_bundle_runtime` and
 `edge_convert_models`; code includes edge's headers as `<edge/...>`:
 
 ```cpp
@@ -214,7 +214,7 @@ cmake --install edge/build --prefix /opt/edge
 
 edge takes rove from `../rove` and installs it beside itself. Then `find_package(edge CONFIG REQUIRED)` with
 `-DCMAKE_PREFIX_PATH=/opt/edge`. [building.md](building.md) lists what the install holds, and `-DEDGE_SYSTEM_DEPS=ON`, which takes
-cereal, stb, the Vulkan Memory Allocator, meshoptimizer, ImGui and rove from the system or a package manager instead of fetching them.
+stb, the Vulkan Memory Allocator, meshoptimizer, ImGui and rove from the system or a package manager instead of fetching them.
 
 ## Shaders at run time
 

@@ -13,7 +13,7 @@ namespace edge
 {
 
 class Model;
-struct SerializedModel;
+struct ModelData;
 
 /// How a glTF file's textures are loaded.  The defaults are edge's original
 /// behaviour.
@@ -71,7 +71,7 @@ public:
 	/// (Mesh::serialization_type() of the model's meshes; the model's mesh_serialization_type()) with no pose boxes yet, clips.
 	/// Throws load_error for a file that cannot be read or is not one edge loads, std::invalid_argument for options that do not go
 	/// together, std::runtime_error for a mesh the type cannot hold (no COLOR_0 for one with a color, or a part of a mesh with it).
-	static SerializedModel read(std::string const &filename, GltfOptions const &options, std::string const &mesh_type);
+	static ModelData read(std::string const &filename, GltfOptions const &options, std::string const &mesh_type);
 };
 
 }

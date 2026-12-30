@@ -9,7 +9,7 @@
 #include <stdexcept>
 
 #include "animated_model.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "static_model.h"
 
 namespace edge
@@ -43,9 +43,9 @@ std::shared_ptr<Model> load_model(std::shared_ptr<Renderer> const &renderer, std
 	std::string const extension = std::filesystem::path(filename).extension().string();
 	if (extension == ".edge")
 	{
-		SerializedModel const serialized = Model::read_file(filename);
+		ModelData const serialized = Model::read_file(filename);
 		std::set<std::string> types;
-		for (SerializedMesh const &mesh : serialized.meshes)
+		for (MeshData const &mesh : serialized.meshes)
 			types.insert(mesh.serialization_type);
 		if (types.size() != 1)
 		{

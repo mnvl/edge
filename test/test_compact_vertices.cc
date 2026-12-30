@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2004-2026 Manvel Avetisian
 
-// Black-box tests of compact meshes (serialized_model.h compact_vertices(), SerializedMesh::compact): every float of a vertex but its
+// Black-box tests of compact meshes (model_data.h compact_vertices(), MeshData::compact): every float of a vertex but its
 // joint weights within half a step of 16 bits over its component's range in the mesh, the ends of each range and a component the same
 // throughout as they were, joints and weights and indices exactly; written and read back to the bit; a smaller file; a pose box that
 // still holds every vertex; a component that is not a number, and a compact mesh's bytes damaged, refused.
@@ -19,27 +19,26 @@
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
-#include <cereal/archives/binary.hpp>
 
 #include "model.h"
-#include "serialized_model.h"
-#include "serialized_model_archive.h"
+#include "model_data.h"
+#include "model_file.h"
 
 namespace
 {
 
 using edge::GenericVertex;
-using edge::SerializedMesh;
-using edge::SerializedModel;
+using edge::MeshData;
+using edge::ModelData;
 
 /// A skinned mesh of @p n vertices (every component a skinned vertex has): smooth positions over some 2 by 1.8 by 0.5 metres, unit
 /// normals, tangents and binormals, texture coordinates over the unit square, joints up to @p joints, four weights summing to one;
 /// triangles over all of it, a pose box of its positions.
-SerializedMesh skinned(std::size_t n, unsigned joints = 60)
+MeshData skinned(std::size_t n, unsigned joints = 60)
 {
 	std::mt19937 random(7);
 	std::uniform_real_distribution<float> unit(0, 1);
-	SerializedMesh mesh;
+	MeshData mesh;
 	mesh.serialization_type = "animated_mesh:127";
 	mesh.name = "body";
 	rove::aabb<3> box;
@@ -96,14 +95,14 @@ std::filesystem::path out(std::string const &name)
 	return dir / name;
 }
 
-SerializedModel model_of(SerializedMesh const &mesh)
+ModelData model_of(MeshData const &mesh)
 {
-	SerializedModel model;
+	ModelData model;
 	model.meshes.push_back(mesh);
 	return model;
 }
 
-SerializedModel written_and_read(SerializedMesh const &mesh, std::string const &name)
+ModelData written_and_read(MeshData const &mesh, std::string const &name)
 {
 	edge::Model::write_file(model_of(mesh), out(name).string());
 	return edge::Model::read_file(out(name).string());
@@ -115,8 +114,8 @@ BOOST_AUTO_TEST_SUITE(compact_meshes)
 
 BOOST_AUTO_TEST_CASE(compact_vertices_puts_every_float_within_half_a_step_of_its_range_and_keeps_joints_weights_and_indices)
 {
-	SerializedMesh const whole = skinned(5000, 300);          // (joints past a byte)
-	SerializedMesh mesh = whole;
+	MeshData const whole = skinned(5000, 300);          // (joints past a byte)
+	MeshData mesh = whole;
 	edge::compact_vertices(mesh);
 	BOOST_CHECK(mesh.compact);
 	BOOST_REQUIRE_EQUAL(mesh.vertices.size(), whole.vertices.size());
@@ -158,11 +157,11 @@ BOOST_AUTO_TEST_CASE(compact_vertices_puts_every_float_within_half_a_step_of_its
 
 BOOST_AUTO_TEST_CASE(compact_vertices_keeps_a_component_the_same_throughout_and_twice_is_once)
 {
-	SerializedMesh mesh = skinned(300);          // (every binormal (0, 1, 0))
+	MeshData mesh = skinned(300);          // (every binormal (0, 1, 0))
 	edge::compact_vertices(mesh);
 	for (GenericVertex const &v : mesh.vertices)
 		BOOST_CHECK(v.binormal[0] == 0 && v.binormal[1] == 1 && v.binormal[2] == 0);
-	SerializedMesh again = mesh;
+	MeshData again = mesh;
 	edge::compact_vertices(again);
 	BOOST_REQUIRE_EQUAL(again.vertices.size(), mesh.vertices.size());
 	for (std::size_t i = 0; i < mesh.vertices.size(); ++i)
@@ -172,7 +171,7 @@ BOOST_AUTO_TEST_CASE(compact_vertices_keeps_a_component_the_same_throughout_and_
 
 BOOST_AUTO_TEST_CASE(compact_vertices_leaves_the_pose_box_holding_every_vertex)
 {
-	SerializedMesh mesh = skinned(4000);
+	MeshData mesh = skinned(4000);
 	edge::compact_vertices(mesh);
 	BOOST_REQUIRE(mesh.pose_bounds);
 	for (GenericVertex const &v : mesh.vertices)
@@ -184,9 +183,9 @@ BOOST_AUTO_TEST_CASE(compact_vertices_refuses_a_float_that_is_not_a_number_and_l
 {
 	for (float const bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()})
 	{
-		SerializedMesh mesh = skinned(50);
+		MeshData mesh = skinned(50);
 		mesh.vertices[17].texcoords[1] = bad;
-		SerializedMesh const before = mesh;
+		MeshData const before = mesh;
 		BOOST_CHECK_THROW(edge::compact_vertices(mesh), std::invalid_argument);
 		BOOST_CHECK(!mesh.compact);
 		for (std::size_t i = 0; i < mesh.vertices.size(); ++i)
@@ -199,11 +198,11 @@ BOOST_AUTO_TEST_CASE(a_compact_mesh_comes_back_from_its_file_to_the_bit)
 	for (std::size_t const n : {std::size_t(3), std::size_t(70000)})          // (indices in 16 bits, and past them)
 		BOOST_TEST_CONTEXT(n << " vertices")
 		{
-			SerializedMesh mesh = skinned(n, n == 3 ? 4 : 300);
+			MeshData mesh = skinned(n, n == 3 ? 4 : 300);
 			edge::compact_vertices(mesh);
-			SerializedModel const read = written_and_read(mesh, "round.edge");
+			ModelData const read = written_and_read(mesh, "round.edge");
 			BOOST_REQUIRE_EQUAL(read.meshes.size(), 1u);
-			SerializedMesh const &back = read.meshes[0];
+			MeshData const &back = read.meshes[0];
 			BOOST_CHECK(back.compact);
 			BOOST_REQUIRE_EQUAL(back.vertices.size(), mesh.vertices.size());
 			for (std::size_t i = 0; i < mesh.vertices.size(); ++i)
@@ -219,12 +218,12 @@ BOOST_AUTO_TEST_CASE(a_compact_mesh_comes_back_from_its_file_to_the_bit)
 
 BOOST_AUTO_TEST_CASE(a_mesh_marked_compact_but_not_made_so_is_written_as_compact_vertices_would_leave_it)
 {
-	SerializedMesh marked = skinned(2000);
+	MeshData marked = skinned(2000);
 	marked.compact = true;
-	SerializedMesh made = skinned(2000);
+	MeshData made = skinned(2000);
 	edge::compact_vertices(made);
-	SerializedModel const read = written_and_read(marked, "marked.edge");
-	SerializedMesh const &back = read.meshes.at(0);
+	ModelData const read = written_and_read(marked, "marked.edge");
+	MeshData const &back = read.meshes.at(0);
 	BOOST_REQUIRE_EQUAL(back.vertices.size(), made.vertices.size());
 	for (std::size_t i = 0; i < made.vertices.size(); ++i)
 		BOOST_CHECK_MESSAGE(same_bits(back.vertices[i], made.vertices[i]), "vertex " << i);
@@ -232,9 +231,9 @@ BOOST_AUTO_TEST_CASE(a_mesh_marked_compact_but_not_made_so_is_written_as_compact
 
 BOOST_AUTO_TEST_CASE(a_mesh_not_compact_comes_back_whole)
 {
-	SerializedMesh const mesh = skinned(2000);
-	SerializedModel const read = written_and_read(mesh, "whole.edge");
-	SerializedMesh const &back = read.meshes.at(0);
+	MeshData const mesh = skinned(2000);
+	ModelData const read = written_and_read(mesh, "whole.edge");
+	MeshData const &back = read.meshes.at(0);
 	BOOST_CHECK(!back.compact);
 	BOOST_REQUIRE_EQUAL(back.vertices.size(), mesh.vertices.size());
 	for (std::size_t i = 0; i < mesh.vertices.size(); ++i)
@@ -243,8 +242,8 @@ BOOST_AUTO_TEST_CASE(a_mesh_not_compact_comes_back_whole)
 
 BOOST_AUTO_TEST_CASE(a_compact_mesh_takes_the_file_well_under_two_thirds_of_its_whole_bytes)
 {
-	SerializedMesh const whole = skinned(20000);
-	SerializedMesh compact = whole;
+	MeshData const whole = skinned(20000);
+	MeshData compact = whole;
 	edge::compact_vertices(compact);
 	edge::Model::write_file(model_of(whole), out("size_whole.edge").string());
 	edge::Model::write_file(model_of(compact), out("size_compact.edge").string());
@@ -256,7 +255,7 @@ BOOST_AUTO_TEST_CASE(a_compact_mesh_whose_bytes_are_damaged_is_refused)
 {
 	// the file's last mesh ends with its lods (none: a u64 count), its morph targets (none) before them; before those its indices
 	// (a u64 length, a u8 width, the indices) and before those its vertices.  Damaged: the index width, a range's ends, cut short.
-	SerializedMesh mesh = skinned(40);
+	MeshData mesh = skinned(40);
 	edge::compact_vertices(mesh);
 	edge::Model::write_file(model_of(mesh), out("damaged.edge").string());
 	std::ifstream in(out("damaged.edge"), std::ios::binary);

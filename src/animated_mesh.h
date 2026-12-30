@@ -76,8 +76,8 @@ public:
 	/// New vertices forget it.
 	void set_pose_bounds(rove::aabb<3> const &bounds);
 
-	void save_geometry(SerializedMesh &serialized) const override;
-	void load_geometry(SerializedMesh const &serialized, bool pose_box_given) override;
+	void save_geometry(MeshData &serialized) const override;
+	void load_geometry(MeshData const &serialized, bool pose_box_given) override;
 
 	/// The base vertices in the pose the joints have now, in model space: the
 	/// position, normal, tangent and binormal as vertex_skin.glsl blends them

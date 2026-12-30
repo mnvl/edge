@@ -17,7 +17,6 @@ PROJECTS = {
     "fastgltf": ["fastgltf-src/LICENSE.md"],
     # (fastgltf fetches simdjson's two sources without their licence: kept here, of the version it pins)
     "simdjson": [str(ROOT / "etc/licenses/simdjson-LICENSE")],
-    "cereal": ["cereal-src/LICENSE"],
     "stb": ["stb-src/LICENSE"],
     "meshoptimizer": ["meshoptimizer-src/LICENSE.md"],
     "bc7enc_rdo": ["bc7enc_rdo-src/LICENSE"],

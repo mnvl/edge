@@ -33,7 +33,7 @@
 #include "pixel.h"
 #include "render_target.h"
 #include "scheduler.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "shader_interface.h"
 #include "static_model.h"
 #include "test_backends.h"
@@ -320,7 +320,7 @@ BOOST_AUTO_TEST_CASE(a_file_of_a_format_not_read_is_refused)
 BOOST_AUTO_TEST_CASE(a_file_whose_occlusion_strength_is_not_0_to_1_is_damaged)
 {
 	convert_gltf_to_edge(asset("test_occlusion.gltf"), out("strength.edge"), uncompressed());
-	SerializedModel serialized = Model::read_file(out("strength.edge"));
+	ModelData serialized = Model::read_file(out("strength.edge"));
 	serialized.materials.at(0).occlusion_strength = 2.0f;
 	Model::write_file(serialized, out("strength.edge"));
 	auto renderer = std::make_shared<NullRenderer>(4, 4);
@@ -343,8 +343,8 @@ BOOST_AUTO_TEST_CASE(a_file_whose_occlusion_strength_is_not_0_to_1_is_damaged)
 BOOST_AUTO_TEST_CASE(a_file_whose_material_has_occlusion_and_no_texture_to_hold_it_is_damaged)
 {
 	convert_gltf_to_edge(asset("test_occlusion.gltf"), out("no_texture.edge"), uncompressed());
-	SerializedModel serialized = Model::read_file(out("no_texture.edge"));
-	SerializedMaterial &orm = serialized.materials.at(0);
+	ModelData serialized = Model::read_file(out("no_texture.edge"));
+	MaterialData &orm = serialized.materials.at(0);
 	BOOST_REQUIRE(orm.occlusion);
 	orm.metallic_roughness = -1;
 	Model::write_file(serialized, out("no_texture.edge"));
@@ -395,8 +395,8 @@ BOOST_AUTO_TEST_CASE(a_converted_file_keeps_occlusion_and_its_strength)
 	GltfOptions without;
 	without.occlusion = false;
 	convert_gltf_to_edge(asset("test_occlusion.gltf"), out("without.edge"), without);
-	SerializedModel const serialized = Model::read_file(out("without.edge"));
-	for (SerializedMaterial const &m : serialized.materials)
+	ModelData const serialized = Model::read_file(out("without.edge"));
+	for (MaterialData const &m : serialized.materials)
 		BOOST_CHECK_MESSAGE(!m.occlusion, m.name << " has occlusion");
 	BOOST_CHECK(serialized.options.find("occlusion=0") != std::string::npos);
 }

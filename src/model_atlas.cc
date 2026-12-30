@@ -80,13 +80,13 @@ void paint(Image<bgra8> &atlas, Cell const &cell, Image<bgra8> const &picture, M
 			atlas(cell.x + x, cell.y + y) = content(std::clamp(x - g, 0, c - 1), std::clamp(y - g, 0, c - 1));
 }
 
-std::size_t atlas_in_cells(SerializedModel &model, AtlasOptions const &options, std::vector<bool> packable)
+std::size_t atlas_in_cells(ModelData &model, AtlasOptions const &options, std::vector<bool> packable)
 {
 	// the vertices each material's triangles use: a material whose coordinates leave 0..1 tiles its texture, and is not packed
 	std::vector<bool> tiles(model.materials.size(), false);
-	for (SerializedMesh const &mesh : model.meshes)
+	for (MeshData const &mesh : model.meshes)
 	{
-		for (SerializedTriangles const &group : mesh.triangles)
+		for (TrianglesData const &group : mesh.triangles)
 		{
 			if (group.material_index < 0 || !packable[size_t(group.material_index)])
 				continue;
@@ -144,9 +144,9 @@ std::size_t atlas_in_cells(SerializedModel &model, AtlasOptions const &options, 
 	std::vector<std::vector<std::int64_t>> owner(model.meshes.size());
 	for (size_t m = 0; m < model.meshes.size(); ++m)
 	{
-		SerializedMesh const &mesh = model.meshes[m];
+		MeshData const &mesh = model.meshes[m];
 		owner[m].assign(mesh.vertices.size(), -1);
-		for (SerializedTriangles const &group : mesh.triangles)
+		for (TrianglesData const &group : mesh.triangles)
 		{
 			if (group.material_index < 0)
 				continue;
@@ -238,7 +238,7 @@ std::size_t atlas_in_cells(SerializedModel &model, AtlasOptions const &options, 
 
 	for (size_t m = 0; m < model.meshes.size(); ++m)
 	{
-		SerializedMesh &mesh = model.meshes[m];
+		MeshData &mesh = model.meshes[m];
 		for (size_t v = 0; v < mesh.vertices.size(); ++v)
 		{
 			if (owner[m][v] < 0)
@@ -254,7 +254,7 @@ std::size_t atlas_in_cells(SerializedModel &model, AtlasOptions const &options, 
 
 }
 
-std::size_t atlas_materials(SerializedModel &model, AtlasOptions const &options)
+std::size_t atlas_materials(ModelData &model, AtlasOptions const &options)
 {
 	if (options.size < MIN_CELL)
 	{
@@ -263,7 +263,7 @@ std::size_t atlas_materials(SerializedModel &model, AtlasOptions const &options)
 	validate(model);
 	std::vector<bool> packable = find_packable(model);
 	for (std::string const &name : options.keep)
-		if (std::none_of(model.materials.begin(), model.materials.end(), [&](SerializedMaterial const &m) { return m.name == name; }))
+		if (std::none_of(model.materials.begin(), model.materials.end(), [&](MaterialData const &m) { return m.name == name; }))
 			fail("no material is named '" + name + "' to be kept");
 	for (size_t i = 0; i < model.materials.size(); ++i)
 		if (std::find(options.keep.begin(), options.keep.end(), model.materials[i].name) != options.keep.end())

@@ -423,16 +423,14 @@ def test_a_caches_first_load_lets_python_run(renderer):
 
 def test_building_an_octree_lets_python_run(renderer):
     n = 700
-    model = pyedge.ModelBuilder(renderer)
-    mesh = model.add_mesh_builder("ground", "ground")
+    data = pyedge.ModelData()
     ys, xs = np.mgrid[0:n + 1, 0:n + 1].astype(np.float32)
     positions = np.stack([xs.ravel(), ys.ravel(), np.zeros(xs.size, np.float32)], axis=1)
     k = (np.arange(n)[:, None] * (n + 1) + np.arange(n)[None, :]).ravel().astype(np.uint32)
     triangles = np.concatenate([np.stack([k, k + 1, k + n + 2], 1), np.stack([k, k + n + 2, k + n + 1], 1)])
-    mesh.set_vertices_numpy(positions)
-    mesh.set_indices_numpy(triangles)
-    mesh.set_default_triangles()
-    model.attach_mesh_to_joint(mesh)
+    data.add_geometry("ground", positions, triangles)
+    model = pyedge.StaticModelPTBNT(renderer)
+    model.load(data)
     out = {}
     _assert_runs_alongside(lambda: out.setdefault("tree", model.build_octree(identity())), "build_octree")
     assert out["tree"].size == 2 * n * n

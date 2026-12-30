@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -13,7 +14,6 @@
 #include <utility>
 #include <vector>
 
-#include <cereal/archives/binary.hpp>
 
 #include <rove/frustum.h>
 #include "file_bytes.h"
@@ -24,8 +24,8 @@
 #include "pipeline.h"
 #include "renderer.h"
 #include "scheduler.h"
-#include "serialized_model.h"
-#include "serialized_model_archive.h"
+#include "model_data.h"
+#include "model_file.h"
 #include "texture.h"
 
 namespace edge {
@@ -248,9 +248,9 @@ void Model::save_to_file(std::string const &filename) const
 	write_file(serialize(), filename);
 }
 
-SerializedModel Model::serialize() const
+ModelData Model::serialize() const
 {
-	SerializedModel serialized;
+	ModelData serialized;
 	serialized.pipeline = pipeline_hash();
 	TextureTable textures;
 	std::unordered_map<Material const *, std::int64_t> material_index_by_ptr;
@@ -295,7 +295,7 @@ SerializedModel Model::serialize() const
 	serialized.meshes.reserve(meshes().size());
 	for (std::shared_ptr<Mesh> const &mesh_ptr : meshes())
 	{
-		SerializedMesh serialized_mesh;
+		MeshData serialized_mesh;
 		serialized_mesh.serialization_type = mesh_ptr->serialization_type();
 		if (serialized_mesh.serialization_type.empty())
 		{
@@ -316,15 +316,15 @@ SerializedModel Model::serialize() const
 					std::to_string(entry.second.values.size()) + " numbers for " + std::to_string(serialized_mesh.vertices.size()) +
 					" vertices of " + std::to_string(entry.second.components));
 			}
-			serialized_mesh.custom_attributes.push_back(SerializedCustomAttribute{entry.first, entry.second.components, entry.second.values});
+			serialized_mesh.custom_attributes.push_back(CustomAttributeData{entry.first, entry.second.components, entry.second.values});
 		}
 
 		auto const serialize_triangles = [&](Mesh::triangles_list_type const &list) {
-			std::vector<SerializedTriangles> result;
+			std::vector<TrianglesData> result;
 			result.reserve(list.size());
 			for (Mesh::Triangles const &triangles : list)
 			{
-				SerializedTriangles serialized_triangles;
+				TrianglesData serialized_triangles;
 				serialized_triangles.material_index = triangles.material_ptr ? material_index_by_ptr.at(triangles.material_ptr.get()) : -1;
 				serialized_triangles.minimal_vertex_index = triangles.minimal_vertex_index;
 				serialized_triangles.vertices_count = triangles.vertices_count;
@@ -337,7 +337,7 @@ SerializedModel Model::serialize() const
 		serialized_mesh.triangles = serialize_triangles(mesh_ptr->triangles());
 		for (Mesh::Lod const &lod : mesh_ptr->lods())
 		{
-			serialized_mesh.lods.push_back(SerializedLod{lod.error, serialize_triangles(lod.triangles)});
+			serialized_mesh.lods.push_back(LodData{lod.error, serialize_triangles(lod.triangles)});
 		}
 
 		serialized.meshes.push_back(serialized_mesh);
@@ -358,7 +358,7 @@ SerializedModel Model::serialize() const
 	serialized.joints.reserve(joints().size());
 	for (std::shared_ptr<Joint> const &joint_ptr : joints())
 	{
-		SerializedJoint serialized_joint;
+		JointData serialized_joint;
 		serialized_joint.index = joint_ptr->index;
 		serialized_joint.id = joint_ptr->id;
 		serialized_joint.name = joint_ptr->name;
@@ -388,7 +388,7 @@ SerializedModel Model::serialize() const
 
 		for (Joint::Transform const &transform : joint_ptr->transforms)
 		{
-			serialized_joint.transforms.push_back(SerializedJointTransform{transform.sid, transform.matrix});
+			serialized_joint.transforms.push_back(JointTransformData{transform.sid, transform.matrix});
 		}
 
 		serialized.joints.push_back(serialized_joint);
@@ -396,11 +396,11 @@ SerializedModel Model::serialize() const
 
 	for (std::shared_ptr<Animation> const &animation : animations())
 	{
-		SerializedAnimation serialized_animation;
+		AnimationData serialized_animation;
 		serialized_animation.name = animation->name;
 		for (Sampler const &sampler : animation->samplers)
 		{
-			SerializedSampler serialized_sampler;
+			SamplerData serialized_sampler;
 			std::shared_ptr<Joint> const joint = sampler.joint();
 			auto const found = joint ? joint_index_by_ptr.find(joint.get()) : joint_index_by_ptr.end();
 			if (found == joint_index_by_ptr.end())
@@ -410,7 +410,7 @@ SerializedModel Model::serialize() const
 			serialized_sampler.joint_index = found->second;
 			serialized_sampler.sid = sampler.sid();
 			serialized_sampler.times.reserve(sampler.samples_count());
-			serialized_sampler.values.reserve(sampler.samples_count() * SERIALIZED_KEY_VALUES);
+			serialized_sampler.values.reserve(sampler.samples_count() * SAMPLER_KEY_VALUES);
 			for (std::size_t k = 0; k < sampler.samples_count(); ++k)
 			{
 				Sampler::Key const &key = sampler.sample(k);
@@ -426,19 +426,31 @@ SerializedModel Model::serialize() const
 	return serialized;
 }
 
-void Model::write_file(SerializedModel const &serialized, std::string const &filename)
+void Model::write_file(ModelData const &serialized, std::string const &filename)
 {
 	std::ofstream stream(filename.c_str(), std::ios::binary | std::ios::trunc);
 	if (!stream.is_open())
 	{
 		throw std::runtime_error("failed to open model file for writing: " + filename);
 	}
-	cereal::BinaryOutputArchive archive(stream);
-	archive(serialized);
+	ModelFileWriter file;
+	file(serialized);
+	stream.write(file.bytes().data(), std::streamsize(file.bytes().size()));
+	stream.close();
+	if (stream.fail())
+	{
+		throw std::runtime_error("failed to write model file: " + filename);
+	}
 }
 
-SerializedModel Model::read_file(std::string const &filename)
+ModelData Model::read_file(std::string const &filename)
 {
+	// (a folder opens as a file does on some systems, and on macOS reads as one of no bytes: not a damaged model, one that cannot be read)
+	std::error_code ignored;
+	if (std::filesystem::is_directory(filename, ignored))
+	{
+		throw std::runtime_error("failed to read model file " + filename + ": it is a folder");
+	}
 	std::ifstream stream(filename.c_str(), std::ios::binary);
 	if (!stream.is_open())
 	{
@@ -448,15 +460,15 @@ SerializedModel Model::read_file(std::string const &filename)
 	return read_bytes(std::string_view(data.data(), data.size()), filename);
 }
 
-SerializedModel Model::read_bytes(std::string_view bytes, std::string const &name)
+ModelData Model::read_bytes(std::string_view bytes, std::string const &name)
 {
-	SerializedModel serialized;
-	BoundedInputArchive archive(bytes.data(), bytes.size());
+	ModelData serialized;
+	ModelFileReader archive(bytes.data(), bytes.size());
 	try
 	{
 		archive(serialized);
 	}
-	catch (cereal::Exception const &e)
+	catch (ModelFileDamaged const &e)
 	{
 		throw std::runtime_error("model file " + name + " is damaged: " + e.what());
 	}
@@ -469,7 +481,7 @@ SerializedModel Model::read_bytes(std::string_view bytes, std::string const &nam
 
 void Model::load_from_file(std::string const &filename, bool keep_cpu_copy)
 {
-	SerializedModel const serialized = read_file(filename);
+	ModelData const serialized = read_file(filename);
 	try
 	{
 		load(serialized, keep_cpu_copy);
@@ -482,7 +494,7 @@ void Model::load_from_file(std::string const &filename, bool keep_cpu_copy)
 
 void Model::load_from_bytes(std::string_view bytes, std::string const &name, bool keep_cpu_copy)
 {
-	SerializedModel const serialized = read_bytes(bytes, name);
+	ModelData const serialized = read_bytes(bytes, name);
 	try
 	{
 		load(serialized, keep_cpu_copy);
@@ -493,7 +505,7 @@ void Model::load_from_bytes(std::string_view bytes, std::string const &name, boo
 	}
 }
 
-void Model::load(SerializedModel const &serialized, bool keep_cpu_copy)
+void Model::load(ModelData const &serialized, bool keep_cpu_copy)
 {
 	load(serialized, keep_cpu_copy, true);
 }
@@ -503,12 +515,12 @@ namespace
 
 /// What a mesh of a file says has to be possible: the file may have come from anyone, and past here these numbers index the mesh's arrays
 /// and reach the GPU unchecked.  std::runtime_error naming the mesh.
-void validate_mesh(SerializedMesh const &mesh, std::size_t joints_count)
+void validate_mesh(MeshData const &mesh, std::size_t joints_count)
 {
 	auto const fail = [&](std::string const &what) { return std::runtime_error("mesh '" + mesh.name + "': " + what); };
 	std::size_t const indices = mesh.indices.size(), vertices = mesh.vertices.size();
-	auto const check_groups = [&](std::vector<SerializedTriangles> const &groups) {
-		for (SerializedTriangles const &group : groups)
+	auto const check_groups = [&](std::vector<TrianglesData> const &groups) {
+		for (TrianglesData const &group : groups)
 		{
 			// (each on its own side of the comparison: from a file, the sum and the product can wrap)
 			if (group.triangles_count > indices / 3 || group.first_index_offset > indices - group.triangles_count * 3)
@@ -522,7 +534,7 @@ void validate_mesh(SerializedMesh const &mesh, std::size_t joints_count)
 		}
 	};
 	check_groups(mesh.triangles);
-	for (SerializedLod const &lod : mesh.lods)
+	for (LodData const &lod : mesh.lods)
 		check_groups(lod.triangles);
 
 	for (std::size_t target = 0; target < mesh.morph_target_deltas.size(); ++target)
@@ -558,30 +570,30 @@ void validate_mesh(SerializedMesh const &mesh, std::size_t joints_count)
 
 }
 
-void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pose_boxes_given)
+void Model::load(ModelData const &serialized, bool keep_cpu_copy, bool pose_boxes_given)
 {
-	for (SerializedMesh const &mesh : serialized.meshes)
+	for (MeshData const &mesh : serialized.meshes)
 		validate_mesh(mesh, serialized.joints.size());
 
 	clear();
 
 	std::vector<std::shared_ptr<Texture>> textures;
 	textures.reserve(serialized.textures.size());
-	for (SerializedTexture const &texture : serialized.textures)
+	for (TextureData const &texture : serialized.textures)
 	{
 		textures.push_back(import_texture(texture, renderer_, keep_cpu_copy, false));
 	}
 	renderer_->batch_upload_textures(textures);      // (one wait for the GPU, not one for each)
 
 	materials_.reserve(serialized.materials.size());
-	for (SerializedMaterial const &material : serialized.materials)
+	for (MaterialData const &material : serialized.materials)
 	{
 		materials_.push_back(import_material(material, textures, renderer_));
 	}
 
 	std::vector<std::shared_ptr<Mesh>> loaded_meshes;
 	loaded_meshes.reserve(serialized.meshes.size());
-	for (SerializedMesh const &serialized_mesh : serialized.meshes)
+	for (MeshData const &serialized_mesh : serialized.meshes)
 	{
 		std::shared_ptr<Mesh> const mesh_ptr = add_mesh();
 		if (!mesh_ptr)
@@ -606,7 +618,7 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 			serialized_mesh.joint_index_transform.end()));
 		mesh_ptr->set_inverted_bind_matrices(serialized_mesh.inverted_bind_matrices);
 		std::map<std::string, Mesh::CustomAttribute> custom_attributes;
-		for (SerializedCustomAttribute const &attribute : serialized_mesh.custom_attributes)
+		for (CustomAttributeData const &attribute : serialized_mesh.custom_attributes)
 		{
 			if (attribute.components < 1 || attribute.components > 4 ||
 				attribute.values.size() != attribute.components * serialized_mesh.vertices.size())
@@ -622,10 +634,10 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 		}
 		mesh_ptr->set_custom_attributes(std::move(custom_attributes));
 
-		auto const deserialize_triangles = [&](std::vector<SerializedTriangles> const &list) {
+		auto const deserialize_triangles = [&](std::vector<TrianglesData> const &list) {
 			Mesh::triangles_list_type result;
 			result.reserve(list.size());
-			for (SerializedTriangles const &serialized_triangles : list)
+			for (TrianglesData const &serialized_triangles : list)
 			{
 				Mesh::Triangles triangles;
 				if (serialized_triangles.material_index >= 0)
@@ -646,14 +658,14 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 		};
 		mesh_ptr->set_triangles(deserialize_triangles(serialized_mesh.triangles));
 		std::vector<Mesh::Lod> lods;
-		for (SerializedLod const &serialized_lod : serialized_mesh.lods)
+		for (LodData const &serialized_lod : serialized_mesh.lods)
 		{
 			if (serialized_lod.triangles.size() != serialized_mesh.triangles.size())
 			{
 				throw std::runtime_error("mesh '" + serialized_mesh.name + "' has a level of detail of " + std::to_string(serialized_lod.triangles.size()) +
 					" triangle groups where the mesh has " + std::to_string(serialized_mesh.triangles.size()));
 			}
-			for (SerializedTriangles const &group : serialized_lod.triangles)
+			for (TrianglesData const &group : serialized_lod.triangles)
 			{
 				if (group.first_index_offset + group.triangles_count * 3 > serialized_mesh.indices.size())
 				{
@@ -677,7 +689,7 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 
 	for (std::size_t i = 0; i < serialized.joints.size(); ++i)
 	{
-		SerializedJoint const &serialized_joint = serialized.joints[i];
+		JointData const &serialized_joint = serialized.joints[i];
 		std::shared_ptr<Joint> const &joint_ptr = loaded_joints[i];
 		joint_ptr->index = serialized_joint.index;
 		joint_ptr->id = serialized_joint.id;
@@ -688,7 +700,7 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 		joint_ptr->mesh.reset();
 		joint_ptr->transforms.clear();
 		joint_ptr->transforms.reserve(serialized_joint.transforms.size());
-		for (SerializedJointTransform const &serialized_transform : serialized_joint.transforms)
+		for (JointTransformData const &serialized_transform : serialized_joint.transforms)
 		{
 			joint_ptr->transforms.push_back(Joint::Transform{serialized_transform.sid, serialized_transform.matrix});
 		}
@@ -696,7 +708,7 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 
 	for (std::size_t i = 0; i < serialized.joints.size(); ++i)
 	{
-		SerializedJoint const &serialized_joint = serialized.joints[i];
+		JointData const &serialized_joint = serialized.joints[i];
 		std::shared_ptr<Joint> const &joint_ptr = loaded_joints[i];
 
 		if (serialized_joint.parent_index >= 0)
@@ -730,11 +742,11 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 		}
 	}
 
-	for (SerializedAnimation const &serialized_animation : serialized.animations)
+	for (AnimationData const &serialized_animation : serialized.animations)
 	{
 		std::shared_ptr<Animation> const animation = std::make_shared<Animation>();
 		animation->name = serialized_animation.name;
-		for (SerializedSampler const &serialized_sampler : serialized_animation.samplers)
+		for (SamplerData const &serialized_sampler : serialized_animation.samplers)
 		{
 			if (serialized_sampler.joint_index < 0 || static_cast<std::size_t>(serialized_sampler.joint_index) >= loaded_joints.size())
 			{
@@ -743,15 +755,15 @@ void Model::load(SerializedModel const &serialized, bool keep_cpu_copy, bool pos
 			Sampler sampler;
 			sampler.set_target(loaded_joints[static_cast<std::size_t>(serialized_sampler.joint_index)], serialized_sampler.sid);
 			std::vector<float> const &times = serialized_sampler.times;
-			if (serialized_sampler.values.size() != times.size() * SERIALIZED_KEY_VALUES)
+			if (serialized_sampler.values.size() != times.size() * SAMPLER_KEY_VALUES)
 			{
 				throw std::runtime_error("clip '" + animation->name + "' in the model file has " + std::to_string(times.size()) + " keys and " +
-					std::to_string(serialized_sampler.values.size()) + " numbers, not " + std::to_string(SERIALIZED_KEY_VALUES) +
+					std::to_string(serialized_sampler.values.size()) + " numbers, not " + std::to_string(SAMPLER_KEY_VALUES) +
 					" a key (a translation, rotation and scale)");
 			}
 			for (std::size_t k = 0; k < times.size(); ++k)
 			{
-				float const *const v = serialized_sampler.values.data() + k * SERIALIZED_KEY_VALUES;
+				float const *const v = serialized_sampler.values.data() + k * SAMPLER_KEY_VALUES;
 				float const norm_sq = v[3] * v[3] + v[4] * v[4] + v[5] * v[5] + v[6] * v[6];
 				if (!(norm_sq > rove::scalar_traits<float>::zero_length_sq) || !std::isfinite(norm_sq))
 				{

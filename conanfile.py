@@ -46,7 +46,6 @@ class EdgeConan(ConanFile):
     def requirements(self):
         # (transitive_headers: edge's public headers include them)
         self.requires("rove/[>=3 <4]", transitive_headers=True)
-        self.requires("cereal/1.3.2")    # (inside edge: no public header includes it)
         self.requires("stb/cci.20240531")
         if self.settings.os != "Macos":
             self.requires("vulkan-headers/1.3.268.0", transitive_headers=True)

@@ -5,7 +5,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include "animated_mesh.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "animated_model.h"
 #include "mesh.h"
 #include "null_renderer.h"
@@ -188,7 +188,7 @@ BOOST_AUTO_TEST_CASE(a_box_for_poses_made_by_hand_leaves_the_clips_box_as_it_is)
 	model->pose(0.5f);
 	BOOST_CHECK(same(box(), given));
 	BOOST_CHECK(same(mesh->pose_bounds(), clips));
-	edge::SerializedMesh saved;
+	edge::MeshData saved;
 	mesh->save_geometry(saved);
 	BOOST_REQUIRE(saved.pose_bounds);
 	BOOST_CHECK(same(*saved.pose_bounds, clips));

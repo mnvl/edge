@@ -6,7 +6,6 @@
   "license": "MIT",
   "supports": "linux | osx",
   "dependencies": [
-    "cereal",
     {
       "name": "glslang",
       "host": true,

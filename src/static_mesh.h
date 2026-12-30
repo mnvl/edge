@@ -54,8 +54,8 @@ public:
 	std::string serialization_type() const override;
 	/// What serialization_type() says of every mesh of this type.
 	static std::string class_serialization_type();
-	void save_geometry(SerializedMesh &serialized) const override;
-	void load_geometry(SerializedMesh const &serialized, bool pose_box_given) override;
+	void save_geometry(MeshData &serialized) const override;
+	void load_geometry(MeshData const &serialized, bool pose_box_given) override;
 
 	/// The vertices on the CPU: the vertex buffer's own copy.  None before set_vertices(); good until the mesh's geometry is next set or
 	/// the mesh goes.
@@ -76,7 +76,7 @@ public:
 	///     instance whose buffer was not its own moved all of them);
 	///   - the states between went wrong: a buffer left morphed when its targets were taken away, a component set on a morphed mesh
 	///     that took the others morphed for its base;
-	///   - it was written twice, here and in MeshBuilder, and nothing used it: of our projects none set a weight, and the one whose
+	///   - it was written twice, here and in the MeshBuilder there was then, and nothing used it: of our projects none set a weight, and the one whose
 	///     models have targets reads them as data.
 	///
 	/// To play them again, do it in the vertex shader, as skinning is done, and leave the vertices alone:
@@ -115,7 +115,7 @@ protected:
 	rove::aabb<3> bounds_;
 
 	/// What load_geometry() loads but the pose box.  Throws std::runtime_error for morph weights of another count than the targets.
-	void load_vertices(SerializedMesh const &serialized);
+	void load_vertices(MeshData const &serialized);
 
 	/// The base vertices' positions under `transform`, exactly.
 	rove::aabb<3> transformed_bounds(rove::matrix<4,4> const &transform) const;

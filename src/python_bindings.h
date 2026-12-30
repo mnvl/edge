@@ -11,7 +11,7 @@ void bind_camera(nb::module_ &m);
 void bind_texture(nb::module_ &m);
 void bind_shader_program(nb::module_ &m);
 void bind_material(nb::module_ &m);
-void bind_mesh_builder(nb::module_ &m);
+void bind_model_data(nb::module_ &m);
 void bind_draw_call(nb::module_ &m);
 void bind_animation(nb::module_ &m);
 void bind_model(nb::module_ &m);

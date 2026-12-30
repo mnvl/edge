@@ -23,7 +23,7 @@ CXX = os.environ["EDGE_CXX"]
 CXX_ID = os.environ["EDGE_CXX_ID"]
 
 # Linked into edge, or gone, and none of them a consumer's business: nothing of them is in edge's install.  (spdlog, and the fmt it
-# bundles: the log is edge's own.  cereal: the .edge file's serialization, inside edge; a program reads a file with Model::read_file.)
+# bundles: the log is edge's own.  cereal: once the .edge file's serialization; edge lays the file out itself, model_file.h.)
 GONE = ("spdlog", "fmt", "cereal")
 
 
@@ -125,6 +125,24 @@ def test_the_package_exports_no_imgui_library(prefix):
     assert "add_library(edge::imgui INTERFACE IMPORTED)" in targets, targets
 
 
+def test_the_passes_of_a_look_are_a_library_of_their_own(prefix):
+    # (Fxaa and Bloom: a program that draws without them does not link them, and edge's core does not hold them)
+    targets = "".join(file.read_text(encoding="utf-8") for file in (prefix / "lib").glob("**/cmake/edge/edgeTargets*.cmake"))
+    assert "add_library(edge::fx STATIC IMPORTED)" in targets, targets
+    for header in ("bloom.h", "fxaa.h"):
+        assert (prefix / "include" / "edge" / header).is_file()
+    fx = list((prefix / "lib").glob("libedge_fx.a"))
+    core = list((prefix / "lib").glob("libedge.a"))
+    assert len(fx) == 1 and len(core) == 1
+
+    def defined(library):
+        out = subprocess.run(["nm", "--defined-only", str(library)], check=True, capture_output=True, text=True).stdout
+        return [line for line in out.splitlines() if "Bloom" in line or "Fxaa" in line]
+
+    assert defined(fx[0])
+    assert defined(core[0]) == []
+
+
 IMGUI_CONSUMER = """\
 #include <imgui.h>
 #include <edge/imgui_renderer.h>
@@ -170,13 +188,13 @@ def test_the_log_header_reads_nothing_of_spdlog_or_fmt(prefix, tmp_path):
 
 MODEL_CONSUMER = """\
 #include <edge/model.h>
-#include <edge/serialized_model.h>
+#include <edge/model_data.h>
 
 #include <string>
 
 std::size_t meshes_of(std::string const &file)
 {
-	edge::SerializedModel const model = edge::Model::read_file(file);
+	edge::ModelData const model = edge::Model::read_file(file);
 	return model.meshes.size() + model.materials.size();
 }
 """
@@ -188,7 +206,7 @@ def test_the_model_file_headers_compile_from_the_prefix_and_read_no_cereal(prefi
     result = _compile(source, prefix / "include", "/showIncludes" if CXX_ID == "MSVC" else "-H")
     assert result.returncode == 0, result.stdout + result.stderr
     read = (result.stdout + result.stderr).replace("\\", "/")
-    assert "serialized_model.h" in read, read
+    assert "model_data.h" in read, read
     assert "/cereal/" not in read, read
 
 

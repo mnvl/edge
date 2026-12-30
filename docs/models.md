@@ -9,12 +9,15 @@
 | `StaticModelPTBNTC` | + Color (glTF `COLOR_0`, a vec4 at shader location 10) | For a material's own shader that reads vertex colors |
 | `AnimatedModelPNJWT` | + JointIndices, JointWeights | Skeletal animation |
 | `AnimatedModelPTBNJWT` | + Tangent, Binormal, JointIndices, JointWeights | Skeletal animation with normal maps |
-| `ModelBuilder` | any | Programmatic construction (CPU-side only) |
 
-## ModelBuilder Workflow
+`ModelData` is a model in memory, of no renderer: what the glTF reader gives, the asset tools change and a `.edge` file holds
+(`model_data.h`). A model class loads one with `load()`.
 
-ModelBuilder constructs geometry from numpy arrays but **cannot render directly**.
-The workflow is: build -> save to `.edge` -> load with a StaticModel/AnimatedModel for rendering.
+## A model made by hand
+
+`ModelData.add_geometry()` makes a mesh from numpy arrays, and a joint that holds it. The data **does not draw**: a
+`StaticModelPTBNT` loads it, directly or from the `.edge` file it was written to. (In C++: `edge::add_geometry()` and
+`edge::append_geometry()`, with the vertex components of your choice.)
 
 ```python
 import pyedge
@@ -24,28 +27,24 @@ renderer = pyedge.create_renderer(64, 64, backend="auto", offscreen=True)
 scheduler = renderer.create_scheduler()
 
 # Build
-builder = pyedge.ModelBuilder(renderer)
-material = renderer.create_material()
-material.name = "floor"
-material.set_diffuse_texture("textures/floor.png")
-
-mesh = builder.add_mesh_builder("floor", "floor")
-mesh.set_vertices_numpy(
+data = pyedge.ModelData()
+floor = data.add_material("floor")
+data.add_geometry(
+    "floor",
     positions,                     # [N, 3] float32
+    indices,                       # [M] or [T, 3], uint16 or uint32
     normals=normals,               # [N, 3] float32
     texcoords=texcoords,           # [N, 2] float32
-    tangents=tangents,             # [N, 3] float32  (for PTBNT)
-    binormals=binormals,           # [N, 3] float32  (for PTBNT)
+    tangents=tangents,             # [N, 3] float32
+    binormals=binormals,           # [N, 3] float32
+    material=floor,
 )
-mesh.set_indices_numpy(indices)    # [M] uint32  or  [T, 3] uint16/uint32
-mesh.set_default_triangles(material)
-builder.attach_mesh_to_joint(mesh)
-
-builder.save_to_file("scene.edge")
+data.write_file("scene.edge")      # to keep it; not needed to draw it
 
 # Render
 model = pyedge.StaticModelPTBNT(renderer)
-model.load_from_file("scene.edge")
+model.load(data)                   # or model.load_from_file("scene.edge")
+model.material(floor).set_diffuse_texture("textures/floor.png")
 model.check()
 model.always_visible = True
 
@@ -77,7 +76,7 @@ without moving the model; `blend_poses(a, b, weight)` mixes two, and with `joint
 
 ## .edge File Format
 
-Binary format using cereal serialization (the structures of `src/serialized_model.h`, laid out by `src/serialized_model_archive.h`,
+Binary format of edge's own (the structures of `src/model_data.h`, laid out by `src/model_file.h`,
 which is edge's own: a program reads and writes a file with `Model::read_file()` and `Model::write_file()`). A file is read by the
 edge that wrote it: version `MODEL_BINARY_VERSION` (14) only, and a file of another version is refused with a message to convert it
 again from its glTF. So is a damaged
@@ -90,7 +89,7 @@ except what the renderer owns, and what made it:
   emissive)
 - Meshes: vertex and index data (a vertex as the components of the mesh's vertex type and no more, packed; a compact mesh's, 13, a
   column at a time, every float but the joint weights in 16 bits over its range in the mesh, joint indices and indices as narrow as they
-  fit: `compact_vertices()`, `pack_compact_vertices()` in `src/serialized_model.h`), morph targets (data: below), triangle groups with material indices, skin (inverse bind matrices), custom attributes (any glTF vertex attribute whose name starts with an underscore, kept as floats for the application), and for a
+  fit: `compact_vertices()`, `pack_compact_vertices()` in `src/model_data.h`), morph targets (data: below), triangle groups with material indices, skin (inverse bind matrices), custom attributes (any glTF vertex attribute whose name starts with an underscore, kept as floats for the application), and for a
   skinned mesh its pose box
 - Joints: hierarchy (parent and the order of the children), matrices, transforms
 - Animations: the clips and their joint samplers, a sampler's keys as two arrays (14): the times, then ten numbers a key (translation,

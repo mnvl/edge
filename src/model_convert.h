@@ -55,7 +55,7 @@ struct ConvertOptions
 /// kept whatever they say, since it is what is saved) and writes the model, with the pose boxes of its skinned meshes.  The
 /// model is an AnimatedModelPTBNJWT when the glTF has a skin (AnimatedModelPTBNJWTC with vertex colors, when @p convert keeps them), a
 /// StaticModelPTBNTC when it has vertex colors (COLOR_0) and a StaticModelPTBNT when neither, the kinds a game loads through ModelCache
-/// (load_model() any of them); a file of the one kind does not load as another.  The file keeps the options (SerializedModel::options).  The same input gives the same bytes.
+/// (load_model() any of them); a file of the one kind does not load as another.  The file keeps the options (ModelData::options).  The same input gives the same bytes.
 ///
 /// With GltfOptions::compress_textures (the default) the textures are made BC7 with their whole mip chain, colour as sRGB when
 /// GltfOptions::srgb_color (bake_textures(), which says how each is averaged); a texture a glTF brings compressed (MSFT_texture_dds) is kept

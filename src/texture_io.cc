@@ -87,9 +87,9 @@ std::vector<std::uint8_t> compress_rgba_to_bc(unsigned char const *rgba, int wid
 }
 
 /// The R, G, B, A texels stb_image decoded, as a texture of them as @p how says.
-SerializedTexture picture_texture(unsigned char *rgba, int width, int height, TextureDecoding const &how)
+TextureData picture_texture(unsigned char *rgba, int width, int height, TextureDecoding const &how)
 {
-	SerializedTexture result;
+	TextureData result;
 	result.width = width;
 	result.height = height;
 	result.srgb = how.srgb;
@@ -241,7 +241,7 @@ Picture picture(void const *data, std::size_t size, char const *what)
 
 }
 
-SerializedTexture pack_occlusion(void const *metallic_roughness, std::size_t metallic_roughness_size, void const *occlusion,
+TextureData pack_occlusion(void const *metallic_roughness, std::size_t metallic_roughness_size, void const *occlusion,
 	std::size_t occlusion_size, TextureDecoding const &how)
 {
 	if (how.compress && how.mipmaps)
@@ -265,7 +265,7 @@ SerializedTexture pack_occlusion(void const *metallic_roughness, std::size_t met
 	return picture_texture(rgba.data(), width, height, how);
 }
 
-SerializedTexture decode_texture(void const *data, std::size_t size, TextureDecoding const &how)
+TextureData decode_texture(void const *data, std::size_t size, TextureDecoding const &how)
 {
 	if (how.compress && how.mipmaps)
 		throw std::invalid_argument("a compressed texture cannot be mipmapped at load: load it uncompressed");
@@ -276,7 +276,7 @@ SerializedTexture decode_texture(void const *data, std::size_t size, TextureDeco
 		DdsHeader const d = read_dds(data, size);
 		if (d.layers > 1)
 			throw std::runtime_error("DDS: an array of " + std::to_string(d.layers) + " layers, not one texture");
-		SerializedTexture result;
+		TextureData result;
 		result.width = d.width;
 		result.height = d.height;
 		result.pixel_format = d.format;

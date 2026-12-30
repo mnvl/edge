@@ -21,11 +21,11 @@
 #include <boost/test/unit_test.hpp>
 
 #include "generic_vertex.h"
-#include "mesh_builder.h"
-#include "model_builder.h"
+#include "static_model.h"
+#include "gltf_loader.h"
 #include "model_cache.h"
 #include "null_renderer.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "static_mesh.h"
 #include "static_model.h"
 #include "test_fixture.h"
@@ -94,16 +94,14 @@ struct Fixture
 	/// Loading @p file says each of @p words.
 	void refused(std::string const &file, std::vector<std::string> const &words) const
 	{
-		for (bool builder : {false, true})
+		for (bool as_data : {false, true})
 			try
 			{
-				if (builder)
+				if (as_data)
 				{
-					auto model = std::make_shared<ModelBuilder>(renderer);
-					if (file.ends_with(".edge"))
-						model->load_from_file(file);
-					else
-						model->load_from_gltf(file);
+					ModelData const data = file.ends_with(".edge") ? Model::read_file(file)
+						: GltfLoader::read(file, GltfOptions(), StaticMeshPTBNT::class_serialization_type());
+					std::make_shared<StaticModelPTBNT>(renderer)->load(data, true);
 				}
 				else
 				{
@@ -168,24 +166,14 @@ BOOST_AUTO_TEST_CASE(a_mesh_without_targets_has_none)
 
 BOOST_AUTO_TEST_CASE(they_go_through_a_file)
 {
-	std::string const source = gltf("targets.gltf");
-	loaded(source)->save_to_file(out("static.edge"));
-	auto const builder = std::make_shared<ModelBuilder>(renderer);
-	builder->load_from_gltf(source);
-	BOOST_TEST(builder->meshes().at(0)->morph_targets_count() == 1u);
-	builder->save_to_file(out("builder.edge"));
-	for (std::string const name : {"static.edge", "builder.edge"})
-	{
-		SerializedModel const file = Model::read_file(out(name));
-		BOOST_TEST(file.version == MODEL_BINARY_VERSION);
-		BOOST_TEST(file.version >= 12u);
-		check_targets(mesh_of(loaded(out(name))));
-		// and through a builder again
-		auto const again = std::make_shared<ModelBuilder>(renderer);
-		again->load_from_file(out(name));
-		again->save_to_file(out("again.edge"));
-		check_targets(mesh_of(loaded(out("again.edge"))));
-	}
+	loaded(gltf("targets.gltf"))->save_to_file(out("static.edge"));
+	ModelData const file = Model::read_file(out("static.edge"));
+	BOOST_TEST(file.version == MODEL_BINARY_VERSION);
+	BOOST_TEST(file.version >= 12u);
+	check_targets(mesh_of(loaded(out("static.edge"))));
+	// and through a file again
+	loaded(out("static.edge"))->save_to_file(out("again.edge"));
+	check_targets(mesh_of(loaded(out("again.edge"))));
 }
 
 BOOST_AUTO_TEST_CASE(instances_share_them_and_the_buffers)
@@ -213,16 +201,26 @@ BOOST_AUTO_TEST_CASE(other_vertices_are_not_the_ones_they_move)
 	BOOST_TEST(mesh_of(a).morph_targets_count() == 1u);
 }
 
-BOOST_AUTO_TEST_CASE(a_builders_new_geometry_has_none)
+BOOST_AUTO_TEST_CASE(geometry_appended_to_the_data_is_moved_by_no_target)
 {
-	auto const builder = std::make_shared<ModelBuilder>(renderer);
-	builder->load_from_gltf(gltf("targets.gltf"));
-	auto &mesh = dynamic_cast<MeshBuilder &>(*builder->meshes().at(0));
-	std::vector<VERTEX_PTBNT> const vertices = mesh.vertex_buffer();
-	std::vector<MeshBuilder::index_type> const indices = mesh.index_buffer();
-	mesh.append_geometry(vertices, indices);
-	BOOST_TEST(mesh.morph_targets_count() == 0u);
-	BOOST_TEST(mesh.vertex_buffer().size() == 6u);
+	ModelData data = GltfLoader::read(gltf("targets.gltf"), GltfOptions(), StaticMeshPTBNT::class_serialization_type());
+	BOOST_REQUIRE_EQUAL(data.meshes.at(0).morph_target_deltas.size(), 1u);
+	std::vector<GenericVertex> const before = data.meshes[0].morph_target_deltas[0];
+	std::vector<GenericVertex> const more = data.meshes[0].vertices;
+	append_geometry(data, 0, more, {0, 1, 2});
+	std::vector<GenericVertex> const &deltas = data.meshes[0].morph_target_deltas.at(0);
+	BOOST_REQUIRE_EQUAL(deltas.size(), 6u);
+	for (std::size_t i = 0; i < 3; ++i)
+	{
+		BOOST_CHECK(deltas[i].position == before[i].position);
+		BOOST_CHECK(deltas[3 + i].position == rove::vec<3>(0, 0, 0));
+		BOOST_CHECK(deltas[3 + i].normal == rove::vec<3>(0, 0, 0));
+	}
+	// and the model that loads it has the target still
+	auto const model = std::make_shared<StaticModelPTBNT>(renderer);
+	model->load(data, true);
+	BOOST_TEST(model->meshes().at(0)->morph_targets_count() == 1u);
+	BOOST_TEST(dynamic_cast<StaticMeshPTBNT &>(*model->meshes().at(0)).vertices().size() == 6u);
 }
 
 // -- what would have to be played ---------------------------------------------------------------------------------------------------
@@ -260,7 +258,7 @@ BOOST_AUTO_TEST_CASE(a_target_of_another_count_than_the_vertices_is_refused)
 	loaded(gltf("targets.gltf"))->save_to_file(out("ok.edge"));
 	for (int change : {-1, 1})
 	{
-		SerializedModel model = Model::read_file(out("ok.edge"));
+		ModelData model = Model::read_file(out("ok.edge"));
 		auto &target = model.meshes.at(0).morph_target_deltas.at(0);
 		target.resize(std::size_t(int(target.size()) + change));
 		Model::write_file(model, out("bad.edge"));

@@ -162,7 +162,6 @@ ENDIF()
 # Dependencies.  By default every one is fetched at configure (FetchContent, pinned) and built here.  EDGE_SYSTEM_DEPS takes what a
 # package manager (Conan, vcpkg) or the system provides instead, with find_package, and maps its targets onto the ones edge links:
 #
-#   cereal         find_package(cereal CONFIG)          cereal::cereal
 #   stb            find_package(stb CONFIG) (Conan)     stb::stb; else its headers, find_path(STB_INCLUDE_DIRS stb_image.h) (vcpkg,
 #                                                       Debian's stb/ under the include directory)
 #   meshoptimizer  find_package(meshoptimizer CONFIG)   meshoptimizer::meshoptimizer
@@ -230,22 +229,6 @@ EDGE_FETCH_EXCLUDED(fastgltf
   UPDATE_DISCONNECTED TRUE)
 # (installed with edge as edge::fastgltf, libedge_fastgltf: not a fastgltf of the system's, which is not patched)
 SET_TARGET_PROPERTIES(fastgltf PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME edge_fastgltf)
-
-# cereal: the .edge file's serialization (serialized_model_archive.h, edge's own: no public header includes it).  Header-only: fetched,
-# not built, not installed.  edge links edge_cereal privately, and so do its tests.
-IF(EDGE_SYSTEM_DEPS)
-  FIND_PACKAGE(cereal CONFIG REQUIRED)
-  ADD_LIBRARY(edge_cereal ALIAS cereal::cereal)
-ELSE()
-  FetchContent_Declare(
-    cereal
-    GIT_REPOSITORY https://github.com/USCiLab/cereal
-    GIT_TAG ebef1e929807629befafbb2918ea1a08c7194554  # v1.3.2
-    SOURCE_SUBDIR no_cmakelists_here)
-  FetchContent_MakeAvailable(cereal)
-  ADD_LIBRARY(edge_cereal INTERFACE)
-  TARGET_INCLUDE_DIRECTORIES(edge_cereal SYSTEM INTERFACE ${cereal_SOURCE_DIR}/include)
-ENDIF()
 
 # stb: image decoding and writing, DXT compression, font rasterising (stb_impl.cc compiles them).  Header-only.  edge links edge_stb.
 IF(EDGE_SYSTEM_DEPS)
@@ -471,14 +454,14 @@ endif()
 INCLUDE(EdgeShaders)
 INCLUDE(EdgeRuntime)
 INCLUDE(EdgeModels)
-# the version of the .edge files this edge writes and reads (src/serialized_model.h), for a build that keeps models it made
-FILE(STRINGS ${EDGE_ROOT}/src/serialized_model.h EDGE_MODEL_BINARY_VERSION REGEX "MODEL_BINARY_VERSION = [0-9]+U")
+# the version of the .edge files this edge writes and reads (src/model_data.h), for a build that keeps models it made
+FILE(STRINGS ${EDGE_ROOT}/src/model_data.h EDGE_MODEL_BINARY_VERSION REGEX "MODEL_BINARY_VERSION = [0-9]+U")
 STRING(REGEX REPLACE ".*MODEL_BINARY_VERSION = ([0-9]+)U.*" "\\1" EDGE_MODEL_BINARY_VERSION "${EDGE_MODEL_BINARY_VERSION}")
 IF(NOT EDGE_MODEL_BINARY_VERSION MATCHES "^[0-9]+$")
-  MESSAGE(FATAL_ERROR "no MODEL_BINARY_VERSION in src/serialized_model.h")
+  MESSAGE(FATAL_ERROR "no MODEL_BINARY_VERSION in src/model_data.h")
 ENDIF()
 SET(EDGE_MODEL_BINARY_VERSION ${EDGE_MODEL_BINARY_VERSION} CACHE INTERNAL "the .edge format version")
-SET_PROPERTY(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDGE_ROOT}/src/serialized_model.h)
+SET_PROPERTY(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDGE_ROOT}/src/model_data.h)
 # the light of edge_shot and of Python model viewers, beside pyedge's module (lib/view_shaders); both find it with edge::view_shader_dir()
 IF(EDGE_USE_VULKAN OR EDGE_USE_METAL)
   SET(EDGE_VIEW_SHADER_BUILD_DIR ${LIBRARY_OUTPUT_PATH}/view_shaders)
@@ -505,7 +488,7 @@ ENDIF()
 # include/ is on the path), share/edge/ the shaders (src/CMakeLists.txt) and view shaders, bin/ the tools, lib/cmake/edge/ the package
 # and the helpers.  The libraries edge builds of its dependencies and links privately are in edge's package under edge's names
 # (edge::fastgltf, libedge_fastgltf.a, ...): never taken for a system's own.  rove's own rules install rove where edge added it
-# (ROVE_INSTALL).  Nothing of cereal (inside edge) or of ImGui (edge::imgui is a header, compiled against the program's).
+# (ROVE_INSTALL).  Nothing of ImGui (edge::imgui is a header, compiled against the program's).
 IF(EDGE_INSTALL)
   INCLUDE(CMakePackageConfigHelpers)
   SET(EDGE_INSTALL_CMAKEDIR ${CMAKE_INSTALL_LIBDIR}/cmake/edge)
@@ -515,7 +498,7 @@ IF(EDGE_INSTALL)
 
   # (what this build made: not a found package's target, nor an alias of one)
   SET(EDGE_EXPORTED)
-  FOREACH(target edge fastgltf edge_asset meshoptimizer edge_bc7enc edge_astcenc edge_xatlas edge_convert edge_shot edge_sdl
+  FOREACH(target edge edge_fx fastgltf edge_asset meshoptimizer edge_bc7enc edge_astcenc edge_xatlas edge_convert edge_shot edge_sdl
       edge_imgui edge_gles_api edge_metal_api)
     IF(TARGET ${target})
       GET_TARGET_PROPERTY(imported ${target} IMPORTED)

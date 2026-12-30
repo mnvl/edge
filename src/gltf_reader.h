@@ -3,7 +3,7 @@
 
 #pragma once
 
-// GltfLoader::read()'s reader, edge's own (not installed for a client): a glTF file as the structures a .edge file holds (SerializedModel),
+// GltfLoader::read()'s reader, edge's own (not installed for a client): a glTF file as the structures a .edge file holds (ModelData),
 // which Model::load() makes a model of.  Its parts: gltf_reader.cc (the file, its nodes as joints, skins, buffers), gltf_materials.cc
 // (images, textures, materials), gltf_meshes.cc (primitives as vertices), gltf_animation.cc (clips as keyframes).
 
@@ -28,7 +28,7 @@
 
 #include "generic_vertex.h"
 #include "gltf_loader.h"
-#include "serialized_model.h"
+#include "model_data.h"
 
 namespace edge
 {
@@ -99,7 +99,7 @@ public:
 	GltfReader(std::string const &filename, GltfOptions const &options, std::string const &mesh_type);
 
 	/// The model.  Throws GltfLoader::load_error for a file that cannot be read or is not one edge loads.
-	SerializedModel read();
+	ModelData read();
 
 private:
 	using load_error = GltfLoader::load_error;
@@ -188,13 +188,13 @@ private:
 	fastgltf::Accessor const &attribute_accessor(std::size_t accessor_index, std::string_view semantic, std::size_t vertices_count) const;
 	void build_primitive(fastgltf::Primitive const &primitive, std::vector<GenericVertex> &vertices, std::vector<unsigned> &indices,
 		GenericVertex::format_type &vertex_format, PreparedSkin const *prepared_skin_ptr, std::vector<std::vector<GenericVertex>> &morph_target_deltas,
-		std::map<std::string, SerializedCustomAttribute> &custom_attributes);
+		std::map<std::string, CustomAttributeData> &custom_attributes);
 	/// The index in the model of the mesh of glTF mesh @p mesh_index as node @p node_index has it (skinned by @p skin_index).
 	std::int64_t build_mesh(std::size_t mesh_index, std::optional<std::size_t> skin_index, std::size_t node_index,
 		std::size_t &imported_primitives);
 	std::size_t build_meshes_for_nodes();
 	/// Edge plays no morph targets: load_error for a node whose mesh has weights of them, its own or the mesh's, that are not zero.
-	void refuse_morph_weights(std::size_t node_index, SerializedMesh const &mesh) const;
+	void refuse_morph_weights(std::size_t node_index, MeshData const &mesh) const;
 
 	// --- gltf_animation.cc: clips
 	void build_animations();
@@ -206,7 +206,7 @@ private:
 	fastgltf::Asset asset_;
 	bool read_ = false;
 
-	SerializedModel model_;
+	ModelData model_;
 	std::vector<bool> imported_nodes_;
 	std::vector<std::int64_t> node_to_joint_;                                    // the joint of each node, -1 for none
 	std::map<std::tuple<std::size_t, std::size_t, std::size_t>, std::int64_t> mesh_cache_;

@@ -4,11 +4,11 @@
 #pragma once
 
 // Texture files without a renderer: a picture's bytes (what stb_image reads: PNG, JPEG, ...) or a DDS's as the texels of a texture
-// (SerializedTexture), which import_texture() puts on a renderer.  Texture::load_from_memory() and glTF loading make their textures so.
+// (TextureData), which import_texture() puts on a renderer.  Texture::load_from_memory() and glTF loading make their textures so.
 
 #include <cstddef>
 
-#include "serialized_model.h"
+#include "model_data.h"
 
 namespace edge
 {
@@ -29,10 +29,10 @@ struct TextureDecoding
 };
 
 /// The texels of the picture or DDS file of @p size bytes at @p data: a picture's B, G, R, A rows (row 0 first), compressed if asked;
-/// a DDS's blocks and levels as they are (SerializedTexture::provided_mip_levels).  The filename is left empty.
+/// a DDS's blocks and levels as they are (TextureData::provided_mip_levels).  The filename is left empty.
 /// std::invalid_argument for compress with mipmaps; std::runtime_error for bytes that are neither, or a DDS of an array, a cube or a
 /// format edge does not sample.
-SerializedTexture decode_texture(void const *data, std::size_t size, TextureDecoding const &how);
+TextureData decode_texture(void const *data, std::size_t size, TextureDecoding const &how);
 
 /// glTF's occlusion packed into a metallic-roughness texture (glTF's ORM: occlusion red, roughness green, metallic blue), of two pictures'
 /// bytes (as decode_texture() takes them): red the occlusion picture's red, green, blue and alpha the metallic-roughness picture's, or
@@ -40,7 +40,7 @@ SerializedTexture decode_texture(void const *data, std::size_t size, TextureDeco
 /// two, a picture of another size sampled as the GPU samples a texture that repeats (bilinear between texel centres).  Made as @p how
 /// says, as decode_texture() makes a picture (compressed, mipmapped ...).  std::runtime_error for bytes that are no picture: a DDS too
 /// (its blocks have no texels to pack); std::invalid_argument for compress with mipmaps.
-SerializedTexture pack_occlusion(void const *metallic_roughness, std::size_t metallic_roughness_size, void const *occlusion,
+TextureData pack_occlusion(void const *metallic_roughness, std::size_t metallic_roughness_size, void const *occlusion,
 	std::size_t occlusion_size, TextureDecoding const &how);
 
 /// What a DDS file's header says, and where its data starts.

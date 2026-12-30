@@ -28,7 +28,7 @@ constexpr std::size_t ATTRIBUTES = 3 + 2 + 4;
 constexpr int PRUNE_HALVINGS = 6;      // how many times the error allowed is halved for a level pruned to nothing, before nothing is pruned
 constexpr double MISSED = 1.1;         // a level of more than this many times the triangles asked for has missed its ratio (LodOptions::Prune::Stuck)
 
-void validate(SerializedMesh const &mesh, LodOptions const &options)
+void validate(MeshData const &mesh, LodOptions const &options)
 {
 	float previous = 1;
 	for (float ratio : options.ratios)
@@ -60,7 +60,7 @@ void validate(SerializedMesh const &mesh, LodOptions const &options)
 	{
 		throw std::logic_error("mesh '" + mesh.name + "' has levels of detail already");
 	}
-	for (SerializedTriangles const &group : mesh.triangles)
+	for (TrianglesData const &group : mesh.triangles)
 	{
 		if (group.first_index_offset + group.triangles_count * 3 > mesh.indices.size())
 		{
@@ -76,17 +76,17 @@ void validate(SerializedMesh const &mesh, LodOptions const &options)
 	}
 }
 
-std::size_t triangles_of(SerializedMesh const &mesh)
+std::size_t triangles_of(MeshData const &mesh)
 {
 	std::size_t total = 0;
-	for (SerializedTriangles const &group : mesh.triangles)
+	for (TrianglesData const &group : mesh.triangles)
 	{
 		total += group.triangles_count;
 	}
 	return total;
 }
 
-std::vector<float> positions_of(SerializedMesh const &mesh)
+std::vector<float> positions_of(MeshData const &mesh)
 {
 	std::vector<float> positions;
 	positions.reserve(mesh.vertices.size() * 3);
@@ -98,10 +98,10 @@ std::vector<float> positions_of(SerializedMesh const &mesh)
 }
 
 /// The indices of every triangle group of level 0, one group after the other.
-std::vector<unsigned> level0_of(SerializedMesh const &mesh)
+std::vector<unsigned> level0_of(MeshData const &mesh)
 {
 	std::vector<unsigned> indices;
-	for (SerializedTriangles const &group : mesh.triangles)
+	for (TrianglesData const &group : mesh.triangles)
 	{
 		auto const first = mesh.indices.begin() + std::ptrdiff_t(group.first_index_offset);
 		indices.insert(indices.end(), first, first + std::ptrdiff_t(group.triangles_count * 3));
@@ -112,7 +112,7 @@ std::vector<unsigned> level0_of(SerializedMesh const &mesh)
 /// A level as the simplifier made it: its groups, their offsets counted from the level's own first index.
 struct Level
 {
-	std::vector<SerializedTriangles> groups;
+	std::vector<TrianglesData> groups;
 	std::vector<unsigned> indices;
 
 	std::size_t triangles() const { return indices.size() / 3; }
@@ -122,7 +122,7 @@ struct Level
 class Simplifier
 {
 public:
-	Simplifier(SerializedMesh const &mesh, LodOptions const &options):
+	Simplifier(MeshData const &mesh, LodOptions const &options):
 		groups_(mesh.triangles),
 		indices_(mesh.indices),
 		positions_(positions_of(mesh)),
@@ -164,7 +164,7 @@ public:
 		static constexpr float WEIGHTS[ATTRIBUTES] = {NORMAL_WEIGHT, NORMAL_WEIGHT, NORMAL_WEIGHT, TEXCOORD_WEIGHT, TEXCOORD_WEIGHT,
 			SKIN_WEIGHT, SKIN_WEIGHT, SKIN_WEIGHT, SKIN_WEIGHT};
 		Level level;
-		for (SerializedTriangles const &group : groups_)
+		for (TrianglesData const &group : groups_)
 		{
 			std::size_t const have = group.triangles_count * 3;
 			std::size_t const want = std::max<std::size_t>(3, std::size_t(std::ceil(double(group.triangles_count) * double(ratio))) * 3);
@@ -172,7 +172,7 @@ public:
 			std::size_t const got = have == 0 ? 0 : meshopt_simplifyWithAttributes(out.data(), indices_.data() + group.first_index_offset, have,
 				positions_.data(), lock_.size(), sizeof(float) * 3, attributes_.data(), sizeof(float) * ATTRIBUTES, WEIGHTS, ATTRIBUTES, lock_.data(),
 				want, allowed, flags_ | (prune ? meshopt_SimplifyPrune : 0), nullptr);
-			SerializedTriangles made = group;
+			TrianglesData made = group;
 			made.first_index_offset = level.indices.size();
 			made.triangles_count = got / 3;
 			level.groups.push_back(made);
@@ -182,7 +182,7 @@ public:
 	}
 
 private:
-	std::vector<SerializedTriangles> groups_;
+	std::vector<TrianglesData> groups_;
 	std::vector<unsigned> indices_;
 	std::vector<float> positions_, attributes_;
 	std::vector<unsigned char> lock_;
@@ -218,7 +218,7 @@ Level choose_level(Simplifier const &simplifier, LodOptions const &options, std:
 
 }
 
-void add_lods(SerializedMesh &mesh, LodOptions const &options)
+void add_lods(MeshData &mesh, LodOptions const &options)
 {
 	validate(mesh, options);
 	std::size_t const total = triangles_of(mesh);
@@ -243,10 +243,10 @@ void add_lods(SerializedMesh &mesh, LodOptions const &options)
 		// far from the original
 		previous_error = std::max(static_cast<float>(error.of(level.indices)), previous_error);
 
-		SerializedLod lod;
+		LodData lod;
 		lod.error = previous_error;
 		lod.triangles = std::move(level.groups);
-		for (SerializedTriangles &group : lod.triangles)
+		for (TrianglesData &group : lod.triangles)
 		{
 			group.first_index_offset += mesh.indices.size();
 		}

@@ -14,7 +14,7 @@
 
 #include "gltf_loader.h"
 #include "material.h"
-#include "model_builder.h"
+#include "static_model.h"
 #include "model_cache.h"
 #include "static_model.h"
 #include "null_renderer.h"
@@ -32,11 +32,11 @@ std::string asset(std::string const &name)
 	return edge::TestFixture::graphic_sources_path() + "test/data/" + name;
 }
 
-std::shared_ptr<edge::ModelBuilder> load(std::shared_ptr<edge::Renderer> const &renderer, std::string const &name,
+std::shared_ptr<edge::StaticModelPTBNT> load(std::shared_ptr<edge::Renderer> const &renderer, std::string const &name,
 	edge::GltfOptions const &options = edge::GltfOptions())
 {
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	auto model = std::make_shared<edge::ModelBuilder>(renderer);
+	auto model = std::make_shared<edge::StaticModelPTBNT>(renderer);
 	model->load_from_gltf(asset(name), options);
 	return model;
 }
@@ -47,7 +47,7 @@ std::shared_ptr<edge::Renderer> null_renderer()
 	return renderer;
 }
 
-std::shared_ptr<edge::Material> material(std::shared_ptr<edge::ModelBuilder> const &model, std::string const &name)
+std::shared_ptr<edge::Material> material(std::shared_ptr<edge::StaticModelPTBNT> const &model, std::string const &name)
 {
 	for (auto const &m : model->materials())
 		if (m->name() == name)

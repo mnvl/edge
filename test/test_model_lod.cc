@@ -12,7 +12,6 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
-#include <cereal/archives/binary.hpp>
 #include <memory>
 #include <set>
 #include <stdexcept>
@@ -31,8 +30,8 @@
 #include "model_convert.h"
 #include "null_renderer.h"
 #include "scheduler.h"
-#include "serialized_model.h"
-#include "serialized_model_archive.h"
+#include "model_data.h"
+#include "model_file.h"
 #include "static_model.h"
 #include "test_fixture.h"
 
@@ -319,8 +318,8 @@ BOOST_AUTO_TEST_CASE(the_collision_octree_is_made_of_level_zero_unless_another_i
 	std::shared_ptr<edge::Renderer> r = renderer;
 	auto plane = std::make_shared<edge::StaticModelPTBNT>(r);
 	plane->load_from_gltf(asset("test_gltf_loder_plane.glb"));
-	edge::SerializedModel model = plane->serialize();
-	edge::SerializedMesh &mesh = model.meshes.at(0);
+	edge::ModelData model = plane->serialize();
+	edge::MeshData &mesh = model.meshes.at(0);
 	int const n = 64;
 	mesh.vertices.clear();
 	mesh.indices.clear();
@@ -387,18 +386,9 @@ BOOST_AUTO_TEST_CASE(a_level_that_runs_past_the_files_indices_is_refused_on_load
 	auto lod = loaded<Animated>(shared_models().lod);
 	lod->save_to_file(out("ok.edge"));
 	// damage: load, edit the structures, write back
-	edge::SerializedModel model;
-	{
-		std::ifstream in(out("ok.edge"), std::ios::binary);
-		cereal::BinaryInputArchive archive(in);
-		archive(model);
-	}
+	edge::ModelData model = edge::Model::read_file(out("ok.edge"));
 	model.meshes.at(0).lods.at(0).triangles.at(0).triangles_count += 100000;
-	{
-		std::ofstream o(out("bad.edge"), std::ios::binary | std::ios::trunc);
-		cereal::BinaryOutputArchive archive(o);
-		archive(model);
-	}
+	edge::Model::write_file(model, out("bad.edge"));
 	auto bad = std::make_shared<Animated>(renderer);
 	BOOST_CHECK_THROW(bad->load_from_file(out("bad.edge")), std::runtime_error);
 }
@@ -407,18 +397,9 @@ BOOST_AUTO_TEST_CASE(a_level_with_another_number_of_groups_than_the_meshs_is_ref
 {
 	auto lod = loaded<Animated>(shared_models().lod);
 	lod->save_to_file(out("ok.edge"));
-	edge::SerializedModel model;
-	{
-		std::ifstream in(out("ok.edge"), std::ios::binary);
-		cereal::BinaryInputArchive archive(in);
-		archive(model);
-	}
+	edge::ModelData model = edge::Model::read_file(out("ok.edge"));
 	model.meshes.at(0).lods.at(0).triangles.pop_back();
-	{
-		std::ofstream o(out("bad.edge"), std::ios::binary | std::ios::trunc);
-		cereal::BinaryOutputArchive archive(o);
-		archive(model);
-	}
+	edge::Model::write_file(model, out("bad.edge"));
 	auto bad = std::make_shared<Animated>(renderer);
 	BOOST_CHECK_THROW(bad->load_from_file(out("bad.edge")), std::runtime_error);
 }

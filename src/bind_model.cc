@@ -19,7 +19,7 @@
 #include "load_model.h"
 #include "material.h"
 #include "mesh.h"
-#include "model_builder.h"
+#include "model_data.h"
 #include "model_cache.h"
 #include "pose.h"
 #if defined(EDGE_PYEDGE_ASSET_TOOLS)
@@ -67,6 +67,8 @@ void bind_render_model(nb::module_ &m, char const *model_name)
         .def("load_from_gltf", [](ModelType &self, std::string const &filename) { self.load_from_gltf(filename); },
             "filename"_a, nb::call_guard<nb::gil_scoped_release>())
         .def("save_to_file", &ModelType::save_to_file, "filename"_a)
+        .def("load", [](ModelType &self, edge::ModelData const &data, bool keep_cpu_copy) { self.load(data, keep_cpu_copy); }, "data"_a,
+            "keep_cpu_copy"_a = true, nb::call_guard<nb::gil_scoped_release>(), "Replaces the model with the one the data holds (a ModelData)")
         .def("load_from_file", &ModelType::load_from_file, "filename"_a, "keep_cpu_copy"_a = true,
             nb::call_guard<nb::gil_scoped_release>())
         .def("clear", &ModelType::clear)
@@ -195,88 +197,6 @@ void bind_model(nb::module_ &m)
         });
 
 
-    nb::class_<edge::ModelBuilder>(m, "ModelBuilder")
-        .def(nb::new_([](std::shared_ptr<edge::Renderer> const &renderer) {
-                return create_render_model<edge::ModelBuilder>(renderer, "ModelBuilder");
-            }),
-            "renderer"_a)
-        .def("load_from_gltf", [](edge::ModelBuilder &self, std::string const &filename) { self.load_from_gltf(filename); },
-            nb::call_guard<nb::gil_scoped_release>(),
-            "filename"_a)
-        .def("save_to_file", &edge::ModelBuilder::save_to_file, "filename"_a)
-        .def("load_from_file", &edge::ModelBuilder::load_from_file, "filename"_a, "keep_cpu_copy"_a = true,
-            nb::call_guard<nb::gil_scoped_release>())
-        .def("clear", &edge::ModelBuilder::clear)
-        .def("add_mesh_builder", &edge::ModelBuilder::add_mesh_builder,
-            "id"_a = std::string(), "name"_a = std::string())
-        .def("attach_mesh_to_joint", [](edge::ModelBuilder &self, std::shared_ptr<edge::MeshBuilder> const &mesh,
-            std::string const &joint_name) {
-            self.attach_mesh_to_joint(mesh, joint_name);
-        }, "mesh"_a, "joint_name"_a = std::string())
-        .def("mesh_by_id", &edge::ModelBuilder::mesh_by_id, "id"_a)
-        .def("mesh_by_name", &edge::ModelBuilder::mesh_by_name, "name"_a)
-        .def("get_mesh_by_id", pyedge::deprecated<edge::ModelBuilder>("ModelBuilder.get_mesh_by_id(i) is ModelBuilder.mesh_by_id(i)",
-            &edge::ModelBuilder::mesh_by_id), "id"_a)
-        .def("get_mesh_by_name", pyedge::deprecated<edge::ModelBuilder>("ModelBuilder.get_mesh_by_name(n) is ModelBuilder.mesh_by_name(n)",
-            &edge::ModelBuilder::mesh_by_name), "name"_a)
-        .def("pose", &edge::ModelBuilder::pose, "time"_a, "Every clip at time (seconds), and the joints rebuilt")
-        .def("set_animation_time", pyedge::deprecated<edge::ModelBuilder>("ModelBuilder.set_animation_time(t) is ModelBuilder.pose(t)", &edge::ModelBuilder::pose), "time"_a)
-        .def_prop_rw("always_visible", &edge::ModelBuilder::always_visible, &edge::ModelBuilder::set_always_visible,
-            "Whether the model and its meshes are drawn whatever the camera sees")
-        .def("set_always_visible", &edge::ModelBuilder::set_always_visible, "always_visible"_a)
-        .def("draw", [](edge::ModelBuilder &model, edge::Scheduler &scheduler, std::shared_ptr<edge::Camera> const &camera,
-                rove::matrix<4,4> const &world_matrix, unsigned lod) { model.draw(scheduler, camera, world_matrix, lod); },
-            "scheduler"_a, "camera"_a, "world_matrix"_a, "lod"_a = 0u)
-        .def("build_octree", &edge::ModelBuilder::build_octree, "world_matrix"_a, "lod"_a = 0u, nb::call_guard<nb::gil_scoped_release>())
-        .def("bounds", static_cast<rove::aabb<3> (edge::ModelBuilder::*)(rove::matrix<4,4> const &) const>(&edge::ModelBuilder::bounds), "world_matrix"_a)
-        .def("get_bounds", pyedge::deprecated<edge::ModelBuilder>("ModelBuilder.get_bounds(w) is ModelBuilder.bounds(w)",
-            static_cast<rove::aabb<3> (edge::ModelBuilder::*)(rove::matrix<4,4> const &) const>(&edge::ModelBuilder::bounds)), "world_matrix"_a)
-        .def("check", &edge::ModelBuilder::check)
-        .def_prop_ro("joints_count", [](edge::ModelBuilder const &self) {
-            return self.joints().size();
-        })
-        .def_prop_ro("meshes_count", [](edge::ModelBuilder const &self) {
-            return self.meshes().size();
-        })
-        .def_prop_ro("animations", [](edge::ModelBuilder &self) {
-            return self.animations();
-        })
-        .def_prop_ro("animations_count", [](edge::ModelBuilder const &self) {
-            return self.animations().size();
-        })
-        .def_prop_ro("animation_duration", &edge::ModelBuilder::animation_duration)
-        .def_prop_ro("materials_count", [](edge::ModelBuilder const &self) {
-            return self.materials().size();
-        })
-        .def("material", [](edge::ModelBuilder &self, size_t index) {
-            if (index >= self.materials().size())
-            {
-                throw std::out_of_range("material index is out of range");
-            }
-            return self.materials()[index];
-        }, "index"_a)
-        .def("get_material", pyedge::deprecated<edge::ModelBuilder>("ModelBuilder.get_material(i) is ModelBuilder.material(i)", [](edge::ModelBuilder &self, size_t index) {
-            if (index >= self.materials().size())
-            {
-                throw std::out_of_range("material index is out of range");
-            }
-            return self.materials()[index];
-        }), "index"_a)
-        .def("set_materials_shader_program", &edge::ModelBuilder::set_materials_shader_program, "program"_a,
-            "The shader program of every material")
-        .def("set_all_material_shader_program", pyedge::deprecated<edge::ModelBuilder>(
-            "ModelBuilder.set_all_material_shader_program(p) is ModelBuilder.set_materials_shader_program(p)",
-            &edge::ModelBuilder::set_materials_shader_program),
-            "program"_a)
-        .def("clear_materials_shader_program", &edge::ModelBuilder::clear_materials_shader_program)
-        .def("clear_all_material_shader_program", pyedge::deprecated<edge::ModelBuilder>(
-            "ModelBuilder.clear_all_material_shader_program() is ModelBuilder.clear_materials_shader_program()",
-            &edge::ModelBuilder::clear_materials_shader_program))
-        .def("set_materials_extra_parameter", &edge::ModelBuilder::set_materials_extra_parameter, "index"_a, "value"_a,
-            "Extra parameter index of every material")
-        .def("set_all_material_extra_parameter", pyedge::deprecated<edge::ModelBuilder>(
-            "ModelBuilder.set_all_material_extra_parameter(i, v) is ModelBuilder.set_materials_extra_parameter(i, v)",
-            &edge::ModelBuilder::set_materials_extra_parameter), "index"_a, "value"_a);
 
     bind_render_model<edge::StaticModelPNT>(m, "StaticModelPNT");
     bind_render_model<edge::StaticModelPTBNT>(m, "StaticModelPTBNT");

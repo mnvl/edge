@@ -63,14 +63,14 @@ int astc_block(Role role, int side)
 }
 
 /// How a texture of @p role is averaged into its mips.
-MipKind mip_kind(Role role, SerializedTexture const &texture)
+MipKind mip_kind(Role role, TextureData const &texture)
 {
 	return role == NORMAL ? MipKind::Normal : role == COLOUR && texture.srgb ? MipKind::Srgb : MipKind::Linear;
 }
 
 /// The texels of a texture of 8 bits a texel, one without alpha made opaque (its fourth byte is nothing); std::runtime_error if it is not
 /// of that format, brings mips or has texels not as many as its size needs.
-Image<bgra8> texels_of(SerializedTexture const &texture)
+Image<bgra8> texels_of(TextureData const &texture)
 {
 	if (texture.pixel_format != PixelFormat::A8R8G8B8 && texture.pixel_format != PixelFormat::X8R8G8B8)
 	{
@@ -100,14 +100,14 @@ Image<bgra8> texels_of(SerializedTexture const &texture)
 }
 
 /// The texture as BC7 or ASTC with every mip level, BC7 with @p bc7_rdo's lambda; std::runtime_error if it is not of a format that can be.
-SerializedTexture bake(SerializedTexture const &texture, Role role, TextureCodec codec, float bc7_rdo)
+TextureData bake(TextureData const &texture, Role role, TextureCodec codec, float bc7_rdo)
 {
 	Image<bgra8> level = texels_of(texture);
 	MipKind const kind = mip_kind(role, texture);
 	BlockContent const content = role == COLOUR ? BlockContent::Colour : BlockContent::Data;
 
 	int const block = astc_block(role, std::max(texture.width, texture.height));
-	SerializedTexture result;
+	TextureData result;
 	result.filename = texture.filename;
 	result.width = texture.width;
 	result.height = texture.height;
@@ -130,7 +130,7 @@ SerializedTexture bake(SerializedTexture const &texture, Role role, TextureCodec
 
 }
 
-void bake_textures(SerializedModel &model, TextureCodec codec, float bc7_rdo)
+void bake_textures(ModelData &model, TextureCodec codec, float bc7_rdo)
 {
 	if (!std::isfinite(bc7_rdo) || bc7_rdo < 0)
 	{
@@ -156,11 +156,11 @@ void bake_textures(SerializedModel &model, TextureCodec codec, float bc7_rdo)
 
 	// the baked table, in the order of the old one: a texture once for each role it has, and once whatever its roles if it is
 	// block-compressed already
-	std::vector<SerializedTexture> textures;
+	std::vector<TextureData> textures;
 	std::vector<std::array<std::int64_t, ROLES>> index(model.textures.size());
 	for (size_t t = 0; t < model.textures.size(); ++t)
 	{
-		SerializedTexture const &texture = model.textures[t];
+		TextureData const &texture = model.textures[t];
 		bool const compressed = is_block_compressed(texture.pixel_format);
 		bool const astc = texture.pixel_format == PixelFormat::ASTC_4x4 || texture.pixel_format == PixelFormat::ASTC_6x6 ||
 			texture.pixel_format == PixelFormat::ASTC_8x8;
@@ -205,7 +205,7 @@ void bake_textures(SerializedModel &model, TextureCodec codec, float bc7_rdo)
 	});
 }
 
-void limit_texture_size(SerializedModel &model, int max_side)
+void limit_texture_size(ModelData &model, int max_side)
 {
 	if (max_side < 1)
 	{
@@ -228,10 +228,10 @@ void limit_texture_size(SerializedModel &model, int max_side)
 	});
 
 	// (made aside, so that an error leaves the model as it was)
-	std::vector<SerializedTexture> textures = model.textures;
+	std::vector<TextureData> textures = model.textures;
 	for (size_t t = 0; t < textures.size(); ++t)
 	{
-		SerializedTexture &texture = textures[t];
+		TextureData &texture = textures[t];
 		if (std::max(texture.width, texture.height) <= max_side)
 			continue;
 		std::string const what = "texture '" + texture.filename + "' of " + std::to_string(texture.width) + " x " + std::to_string(texture.height);
@@ -252,7 +252,7 @@ void limit_texture_size(SerializedModel &model, int max_side)
 	model.textures = std::move(textures);
 }
 
-void remove_unused_textures(SerializedModel &model)
+void remove_unused_textures(ModelData &model)
 {
 	std::vector<std::int64_t> renumbered(model.textures.size(), -1);
 	for_each_slot(std::as_const(model.materials), [&](std::int64_t slot, Role) {
@@ -264,7 +264,7 @@ void remove_unused_textures(SerializedModel &model)
 		}
 		renumbered[size_t(slot)] = 0;
 	});
-	std::vector<SerializedTexture> kept;
+	std::vector<TextureData> kept;
 	for (size_t t = 0; t < model.textures.size(); ++t)
 	{
 		if (renumbered[t] == 0)
@@ -280,9 +280,9 @@ void remove_unused_textures(SerializedModel &model)
 	});
 }
 
-void drop_emissive(SerializedModel &model)
+void drop_emissive(ModelData &model)
 {
-	for (SerializedMaterial &m : model.materials)
+	for (MaterialData &m : model.materials)
 	{
 		m.emissive = -1;
 		m.emissive_factor = rove::vec<3>(0.0f, 0.0f, 0.0f);

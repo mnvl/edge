@@ -13,7 +13,7 @@
 #include "tolerance.h"
 #include "animated_model.h"
 #include "animated_mesh.h"
-#include "model_builder.h"
+#include "static_model.h"
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "test_fixture.h"

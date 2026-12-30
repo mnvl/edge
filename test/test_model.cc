@@ -10,7 +10,7 @@
 
 #include "animated_model.h"
 #include "camera.h"
-#include "model_builder.h"
+#include "static_model.h"
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "static_model.h"
@@ -19,10 +19,10 @@
 namespace
 {
 
-std::shared_ptr<edge::ModelBuilder> make_model()
+std::shared_ptr<edge::StaticModelPTBNT> make_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
-	return std::make_shared<edge::ModelBuilder>(renderer);
+	return std::make_shared<edge::StaticModelPTBNT>(renderer);
 }
 
 std::string make_asset_path(std::string const &asset_name)
@@ -30,7 +30,7 @@ std::string make_asset_path(std::string const &asset_name)
 	return edge::TestFixture::graphic_sources_path() + "test/data/" + asset_name;
 }
 
-std::shared_ptr<edge::ModelBuilder> load_model(std::string const &asset_name)
+std::shared_ptr<edge::StaticModelPTBNT> load_model(std::string const &asset_name)
 {
 	auto model = make_model();
 	model->load_from_gltf(make_asset_path(asset_name));
@@ -162,9 +162,9 @@ BOOST_AUTO_TEST_CASE(clear_empties_all)
 	BOOST_CHECK(model->materials().empty());
 }
 
-BOOST_AUTO_TEST_CASE(build_octree_works_for_model_builder)
+BOOST_AUTO_TEST_CASE(build_octree_works_for_a_static_model_on_the_null_renderer)
 {
-	// ModelBuilder meshes are now static, so build_octree should succeed
+	// StaticModelPTBNT meshes are now static, so build_octree should succeed
 	auto model = load_model("test_gltf_loder_plane.glb");
 
 	rove::matrix<4,4> identity;
@@ -294,7 +294,7 @@ BOOST_AUTO_TEST_CASE(bounds_cover_every_mesh_of_the_materials_asset)
 
 BOOST_AUTO_TEST_CASE(a_model_needs_a_renderer)
 {
-	BOOST_CHECK_THROW(std::make_shared<edge::ModelBuilder>(std::shared_ptr<edge::Renderer>()), std::invalid_argument);
+	BOOST_CHECK_THROW(std::make_shared<edge::StaticModelPTBNT>(std::shared_ptr<edge::Renderer>()), std::invalid_argument);
 	BOOST_CHECK_THROW(std::make_shared<edge::StaticModelPTBNT>(std::shared_ptr<edge::Renderer>()), std::invalid_argument);
 	BOOST_CHECK_THROW(std::make_shared<edge::AnimatedModelPTBNJWT>(std::shared_ptr<edge::Renderer>()), std::invalid_argument);
 }

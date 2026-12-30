@@ -72,7 +72,7 @@ def test_refusals(renderer):
     cache = pyedge.ModelCache(renderer)
 
     with pytest.raises(TypeError):
-        cache.load(pyedge.ModelBuilder, _asset_path("cone.glb"))
+        cache.load(pyedge.ModelData, _asset_path("cone.glb"))          # (no model a renderer draws)
     with pytest.raises(RuntimeError):
         cache.load(pyedge.StaticModelPTBNT, _asset_path("no_such_model.glb"))
     assert cache.prototypes_count == 0

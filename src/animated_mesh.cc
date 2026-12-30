@@ -15,7 +15,7 @@
 #include "renderer.h"
 #include "scheduler.h"
 #include "animated_mesh.h"
-#include "serialized_model.h"
+#include "model_data.h"
 
 namespace edge
 {
@@ -134,14 +134,14 @@ rove::aabb<3> const &BasicAnimatedMesh<V>::pose_bounds() const
 }
 
 template <skinned_vertex_layout V>
-void BasicAnimatedMesh<V>::save_geometry(SerializedMesh &serialized) const
+void BasicAnimatedMesh<V>::save_geometry(MeshData &serialized) const
 {
 	BasicStaticMesh<V>::save_geometry(serialized);
 	serialized.pose_bounds = pose_bounds();
 }
 
 template <skinned_vertex_layout V>
-void BasicAnimatedMesh<V>::load_geometry(SerializedMesh const &serialized, bool pose_box_given)
+void BasicAnimatedMesh<V>::load_geometry(MeshData const &serialized, bool pose_box_given)
 {
 	if (pose_box_given && !serialized.pose_bounds)
 	{

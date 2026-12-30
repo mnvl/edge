@@ -124,7 +124,7 @@ std::int64_t GltfReader::load_image_texture(std::size_t image_index, bool srgb)
 	how.keep_cpu_copy = options_.keep_cpu_copy;
 
 	std::string const context = "glTF '" + filename_ + "' image " + std::to_string(image_index);
-	SerializedTexture texture;
+	TextureData texture;
 	try
 	{
 		std::string source;
@@ -181,7 +181,7 @@ std::int64_t GltfReader::load_occlusion(std::size_t material_index, std::optiona
 	how.srgb = false;
 	how.mipmaps = options_.mipmaps;
 	how.keep_cpu_copy = options_.keep_cpu_copy;
-	SerializedTexture texture;
+	TextureData texture;
 	std::string occlusion_source, metallic_roughness_source;
 	try
 	{
@@ -233,8 +233,8 @@ void GltfReader::build_materials()
 	{
 		fastgltf::Material const &gltf_material = asset_.materials[material_index];
 
-		// a new Material's settings (SerializedMaterial's), then the glTF's
-		SerializedMaterial material;
+		// a new Material's settings (MaterialData's), then the glTF's
+		MaterialData material;
 		material.name = gltf_material.name.empty() ? ("gltf_material_" + std::to_string(material_index)) : std::string(gltf_material.name.c_str());
 		material.cull_mode = static_cast<int>(gltf_material.doubleSided ? Material::CullMode::NONE : Material::CullMode::CCW);
 
@@ -320,7 +320,7 @@ std::int64_t GltfReader::default_material()
 {
 	if (default_material_ < 0)
 	{
-		SerializedMaterial material;
+		MaterialData material;
 		material.name = "gltf_default";
 		default_material_ = std::int64_t(model_.materials.size());
 		model_.materials.push_back(std::move(material));

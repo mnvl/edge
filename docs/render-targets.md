@@ -46,6 +46,9 @@ with `set_global_shadow_texture`, hand its `view_projection_matrix()` to the sha
 
 ## Passes over a finished picture
 
+`Fxaa` and `Bloom` are a library of their own, `edge::fx` (`libedge_fx`), which a program that wants them links beside `edge::edge`:
+they are a look, made of what edge gives any program, and the core does without them.
+
 `Bloom(renderer, width, height, levels)`: `render(scene, threshold)` in a frame, outside a pass, from a linear (half float) target of
 the scene; `draw(intensity)` in the pass that shows it adds the bloom. `Fxaa(renderer).draw(picture)` smooths hard edges of a picture as
 it will be shown (after tone mapping and sRGB). Both are off unless called.

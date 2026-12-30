@@ -14,22 +14,22 @@
 
 #include <boost/test/unit_test.hpp>
 
-#include "model_builder.h"
+#include "static_model.h"
 #include "null_renderer.h"
 #include "scheduler.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "static_model.h"
 #include "test_fixture.h"
 
 namespace
 {
 
-std::shared_ptr<edge::ModelBuilder> make_model()
+std::shared_ptr<edge::StaticModelPTBNT> make_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
 
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	return std::make_shared<edge::ModelBuilder>(renderer);
+	return std::make_shared<edge::StaticModelPTBNT>(renderer);
 }
 
 std::shared_ptr<edge::StaticModelPTBNT> make_static_model()
@@ -45,9 +45,9 @@ std::string make_asset_path(std::string const &asset_name)
 	return edge::TestFixture::graphic_sources_path() + "test/data/" + asset_name;
 }
 
-std::shared_ptr<edge::ModelBuilder> load_model_from_asset(std::string const &asset_name)
+std::shared_ptr<edge::StaticModelPTBNT> load_model_from_asset(std::string const &asset_name)
 {
-	std::shared_ptr<edge::ModelBuilder> model = make_model();
+	std::shared_ptr<edge::StaticModelPTBNT> model = make_model();
 	model->load_from_gltf(make_asset_path(asset_name));
 	return model;
 }
@@ -57,7 +57,7 @@ std::filesystem::path make_roundtrip_output_path(std::string const &label)
 	std::uint64_t const stamp = static_cast<std::uint64_t>(
 		std::chrono::steady_clock::now().time_since_epoch().count());
 	return std::filesystem::temp_directory_path() /
-		("edge_model_builder_" + label + "_" + std::to_string(stamp) + ".bin");
+		("edge_model_roundtrip_" + label + "_" + std::to_string(stamp) + ".bin");
 }
 
 void check_vec2_close(rove::vec<2> const &lhs, rove::vec<2> const &rhs, float epsilon = 1e-6f)
@@ -106,7 +106,7 @@ void check_material_equal(std::shared_ptr<edge::Material> const &lhs, std::share
 	}
 }
 
-std::ptrdiff_t find_joint_index(edge::ModelBuilder const &model, std::shared_ptr<edge::Joint> const &joint_ptr)
+std::ptrdiff_t find_joint_index(edge::StaticModelPTBNT const &model, std::shared_ptr<edge::Joint> const &joint_ptr)
 {
 	if (!joint_ptr)
 	{
@@ -123,7 +123,7 @@ std::ptrdiff_t find_joint_index(edge::ModelBuilder const &model, std::shared_ptr
 	return -1;
 }
 
-std::ptrdiff_t find_mesh_index(edge::ModelBuilder const &model, std::shared_ptr<edge::Mesh> const &mesh_ptr)
+std::ptrdiff_t find_mesh_index(edge::StaticModelPTBNT const &model, std::shared_ptr<edge::Mesh> const &mesh_ptr)
 {
 	if (!mesh_ptr)
 	{
@@ -140,20 +140,20 @@ std::ptrdiff_t find_mesh_index(edge::ModelBuilder const &model, std::shared_ptr<
 	return -1;
 }
 
-void check_mesh_equal(edge::MeshBuilder const &lhs, edge::MeshBuilder const &rhs)
+void check_mesh_equal(edge::StaticMeshPTBNT const &lhs, edge::StaticMeshPTBNT const &rhs)
 {
 	BOOST_CHECK_EQUAL(lhs.id(), rhs.id());
 	BOOST_CHECK_EQUAL(lhs.name(), rhs.name());
-	BOOST_REQUIRE_EQUAL(lhs.vertex_buffer().size(), rhs.vertex_buffer().size());
-	BOOST_REQUIRE_EQUAL(lhs.index_buffer().size(), rhs.index_buffer().size());
+	BOOST_REQUIRE_EQUAL(lhs.vertices().size(), rhs.vertices().size());
+	BOOST_REQUIRE_EQUAL(lhs.indices().size(), rhs.indices().size());
 	BOOST_REQUIRE_EQUAL(lhs.triangles().size(), rhs.triangles().size());
 	BOOST_REQUIRE_EQUAL(lhs.joint_index_transform().size(), rhs.joint_index_transform().size());
 	BOOST_REQUIRE_EQUAL(lhs.inverted_bind_matrices().size(), rhs.inverted_bind_matrices().size());
 
-	for (std::size_t i = 0; i < lhs.vertex_buffer().size(); ++i)
+	for (std::size_t i = 0; i < lhs.vertices().size(); ++i)
 	{
-		edge::MeshBuilder::vertex_type const &a = lhs.vertex_buffer()[i];
-		edge::MeshBuilder::vertex_type const &b = rhs.vertex_buffer()[i];
+		edge::VERTEX_PTBNT const &a = lhs.vertices()[i];
+		edge::VERTEX_PTBNT const &b = rhs.vertices()[i];
 		check_vec3_close(a.position, b.position);
 		check_vec3_close(a.normal, b.normal);
 		check_vec3_close(a.tangent, b.tangent);
@@ -161,9 +161,9 @@ void check_mesh_equal(edge::MeshBuilder const &lhs, edge::MeshBuilder const &rhs
 		check_vec2_close(a.texcoords, b.texcoords);
 	}
 
-	for (std::size_t i = 0; i < lhs.index_buffer().size(); ++i)
+	for (std::size_t i = 0; i < lhs.indices().size(); ++i)
 	{
-		BOOST_CHECK_EQUAL(lhs.index_buffer()[i], rhs.index_buffer()[i]);
+		BOOST_CHECK_EQUAL(lhs.indices()[i], rhs.indices()[i]);
 	}
 
 	for (std::size_t i = 0; i < lhs.triangles().size(); ++i)
@@ -191,7 +191,7 @@ void check_mesh_equal(edge::MeshBuilder const &lhs, edge::MeshBuilder const &rhs
 	}
 }
 
-void check_joint_equal(edge::ModelBuilder const &lhs_model, edge::ModelBuilder const &rhs_model,
+void check_joint_equal(edge::StaticModelPTBNT const &lhs_model, edge::StaticModelPTBNT const &rhs_model,
 	std::shared_ptr<edge::Joint> const &lhs, std::shared_ptr<edge::Joint> const &rhs)
 {
 	BOOST_REQUIRE(lhs);
@@ -217,7 +217,7 @@ void check_joint_equal(edge::ModelBuilder const &lhs_model, edge::ModelBuilder c
 	BOOST_CHECK_EQUAL(lhs_mesh_index, rhs_mesh_index);
 }
 
-void check_model_roundtrip_equal(edge::ModelBuilder const &lhs, edge::ModelBuilder const &rhs)
+void check_model_roundtrip_equal(edge::StaticModelPTBNT const &lhs, edge::StaticModelPTBNT const &rhs)
 {
 	BOOST_CHECK_EQUAL(lhs.meshes().size(), rhs.meshes().size());
 	BOOST_CHECK_EQUAL(lhs.joints().size(), rhs.joints().size());
@@ -233,8 +233,8 @@ void check_model_roundtrip_equal(edge::ModelBuilder const &lhs, edge::ModelBuild
 	BOOST_REQUIRE_EQUAL(lhs.meshes().size(), rhs.meshes().size());
 	for (std::size_t i = 0; i < lhs.meshes().size(); ++i)
 	{
-		edge::MeshBuilder const *lhs_mesh = dynamic_cast<edge::MeshBuilder const *>(lhs.meshes()[i].get());
-		edge::MeshBuilder const *rhs_mesh = dynamic_cast<edge::MeshBuilder const *>(rhs.meshes()[i].get());
+		edge::StaticMeshPTBNT const *lhs_mesh = dynamic_cast<edge::StaticMeshPTBNT const *>(lhs.meshes()[i].get());
+		edge::StaticMeshPTBNT const *rhs_mesh = dynamic_cast<edge::StaticMeshPTBNT const *>(rhs.meshes()[i].get());
 		BOOST_REQUIRE(lhs_mesh);
 		BOOST_REQUIRE(rhs_mesh);
 		check_mesh_equal(*lhs_mesh, *rhs_mesh);
@@ -249,14 +249,14 @@ void check_model_roundtrip_equal(edge::ModelBuilder const &lhs, edge::ModelBuild
 
 void run_roundtrip_check(std::string const &asset_name, std::string const &label)
 {
-	std::shared_ptr<edge::ModelBuilder> source = load_model_from_asset(asset_name);
+	std::shared_ptr<edge::StaticModelPTBNT> source = load_model_from_asset(asset_name);
 
 	std::filesystem::path const output_path = make_roundtrip_output_path(label);
 	source->save_to_file(output_path.string());
 	BOOST_REQUIRE(std::filesystem::exists(output_path));
 	BOOST_CHECK_GT(std::filesystem::file_size(output_path), 0u);
 
-	std::shared_ptr<edge::ModelBuilder> loaded = make_model();
+	std::shared_ptr<edge::StaticModelPTBNT> loaded = make_model();
 	loaded->load_from_file(output_path.string());
 
 	std::error_code remove_error;
@@ -267,7 +267,7 @@ void run_roundtrip_check(std::string const &asset_name, std::string const &label
 
 }
 
-BOOST_AUTO_TEST_SUITE(model_builder)
+BOOST_AUTO_TEST_SUITE(model_roundtrip)
 
 BOOST_AUTO_TEST_CASE(save_load_roundtrip_plane)
 {

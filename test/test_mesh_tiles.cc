@@ -17,7 +17,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include "mesh_tiles.h"
-#include "serialized_model.h"
+#include "model_data.h"
 
 namespace
 {
@@ -27,14 +27,14 @@ using TriangleSet = std::set<std::tuple<P, P, P>>;      // each triangle as its 
 
 /// A model of one static mesh: a w x d grid of squares (two triangles each, 1 m, from (0, 0) on x and z, y a bump), in two groups: the squares of
 /// the left half are material 0, the rest material 1.  A custom attribute `_ID` carries each vertex's number.
-edge::SerializedModel ground(int w, int d)
+edge::ModelData ground(int w, int d)
 {
-	edge::SerializedModel model;
+	edge::ModelData model;
 	model.materials.resize(2);
-	edge::SerializedMesh mesh;
+	edge::MeshData mesh;
 	mesh.serialization_type = "static_mesh:PTBNT";
 	mesh.name = "ground";
-	edge::SerializedCustomAttribute id;
+	edge::CustomAttributeData id;
 	id.name = "_ID";
 	for (int z = 0; z <= d; ++z)
 		for (int x = 0; x <= w; ++x)
@@ -58,7 +58,7 @@ edge::SerializedModel ground(int w, int d)
 		}
 	for (int m = 0; m < 2; ++m)
 	{
-		edge::SerializedTriangles g;
+		edge::TrianglesData g;
 		g.material_index = m;
 		g.first_index_offset = mesh.indices.size();
 		g.triangles_count = parts[m].size() / 3;
@@ -67,7 +67,7 @@ edge::SerializedModel ground(int w, int d)
 		mesh.indices.insert(mesh.indices.end(), parts[m].begin(), parts[m].end());
 	}
 	model.meshes.push_back(mesh);
-	edge::SerializedJoint joint;
+	edge::JointData joint;
 	joint.id = "root";
 	joint.name = "ground";
 	joint.mesh_index = 0;
@@ -76,13 +76,13 @@ edge::SerializedModel ground(int w, int d)
 	return model;
 }
 
-P at(edge::SerializedMesh const &mesh, unsigned i)
+P at(edge::MeshData const &mesh, unsigned i)
 {
 	auto const &p = mesh.vertices[i].position;
 	return {p.x, p.y, p.z};
 }
 
-TriangleSet triangles_of(edge::SerializedMesh const &mesh, std::vector<edge::SerializedTriangles> const &groups)
+TriangleSet triangles_of(edge::MeshData const &mesh, std::vector<edge::TrianglesData> const &groups)
 {
 	TriangleSet set;
 	for (auto const &g : groups)
@@ -95,7 +95,7 @@ TriangleSet triangles_of(edge::SerializedMesh const &mesh, std::vector<edge::Ser
 	return set;
 }
 
-size_t count_of(edge::SerializedMesh const &mesh)
+size_t count_of(edge::MeshData const &mesh)
 {
 	size_t n = 0;
 	for (auto const &g : mesh.triangles)
@@ -109,8 +109,8 @@ BOOST_AUTO_TEST_SUITE(mesh_tiles)
 
 BOOST_AUTO_TEST_CASE(a_ground_becomes_one_mesh_for_each_square_that_has_a_triangle_centre_and_no_triangle_is_lost_or_doubled)
 {
-	edge::SerializedModel model = ground(20, 12);
-	edge::SerializedMesh const whole = model.meshes[0];
+	edge::ModelData model = ground(20, 12);
+	edge::MeshData const whole = model.meshes[0];
 	edge::split_into_tiles(model, 8.0f);
 	BOOST_CHECK_EQUAL(model.meshes.size(), 6u);                  // 3 x 2 squares of 8 m over 20 x 12
 	size_t total = 0;
@@ -127,7 +127,7 @@ BOOST_AUTO_TEST_CASE(a_ground_becomes_one_mesh_for_each_square_that_has_a_triang
 
 BOOST_AUTO_TEST_CASE(a_triangle_is_in_the_tile_of_its_centre)
 {
-	edge::SerializedModel model = ground(20, 12);
+	edge::ModelData model = ground(20, 12);
 	edge::split_into_tiles(model, 8.0f);
 	for (auto const &mesh : model.meshes)
 	{
@@ -151,8 +151,8 @@ BOOST_AUTO_TEST_CASE(a_triangle_is_in_the_tile_of_its_centre)
 
 BOOST_AUTO_TEST_CASE(a_tile_holds_only_the_vertices_it_uses_with_their_custom_attributes_and_the_order_the_mesh_had)
 {
-	edge::SerializedModel model = ground(20, 12);
-	edge::SerializedMesh const whole = model.meshes[0];
+	edge::ModelData model = ground(20, 12);
+	edge::MeshData const whole = model.meshes[0];
 	edge::split_into_tiles(model, 8.0f);
 	size_t vertices = 0;
 	for (auto const &mesh : model.meshes)
@@ -177,7 +177,7 @@ BOOST_AUTO_TEST_CASE(a_tile_holds_only_the_vertices_it_uses_with_their_custom_at
 
 BOOST_AUTO_TEST_CASE(the_materials_of_the_groups_are_kept_and_a_group_a_tile_does_not_reach_is_not_there)
 {
-	edge::SerializedModel model = ground(20, 12);
+	edge::ModelData model = ground(20, 12);
 	edge::split_into_tiles(model, 8.0f);
 	size_t only_one = 0;
 	for (auto const &mesh : model.meshes)
@@ -207,7 +207,7 @@ BOOST_AUTO_TEST_CASE(the_materials_of_the_groups_are_kept_and_a_group_a_tile_doe
 
 BOOST_AUTO_TEST_CASE(every_tile_has_a_joint_of_its_own_and_the_names_tell_the_square)
 {
-	edge::SerializedModel model = ground(20, 12);
+	edge::ModelData model = ground(20, 12);
 	edge::split_into_tiles(model, 8.0f);
 	BOOST_REQUIRE_EQUAL(model.joints.size(), model.meshes.size());
 	std::set<std::int64_t> meshes;
@@ -230,7 +230,7 @@ BOOST_AUTO_TEST_CASE(every_tile_has_a_joint_of_its_own_and_the_names_tell_the_sq
 
 BOOST_AUTO_TEST_CASE(the_tiles_stand_where_the_mesh_stood_each_on_the_matrix_of_its_joint)
 {
-	edge::SerializedModel model = ground(20, 12);
+	edge::ModelData model = ground(20, 12);
 	model.joints[0].matrix.ij[3][0] = 5.0f;
 	model.joints[0].matrix.ij[3][1] = -2.0f;
 	edge::split_into_tiles(model, 8.0f);
@@ -244,8 +244,8 @@ BOOST_AUTO_TEST_CASE(the_tiles_stand_where_the_mesh_stood_each_on_the_matrix_of_
 
 BOOST_AUTO_TEST_CASE(a_tile_a_good_deal_bigger_than_the_ground_leaves_it_whole)
 {
-	edge::SerializedModel model = ground(20, 12);
-	edge::SerializedMesh const whole = model.meshes[0];
+	edge::ModelData model = ground(20, 12);
+	edge::MeshData const whole = model.meshes[0];
 	edge::split_into_tiles(model, 100.0f);
 	BOOST_REQUIRE_EQUAL(model.meshes.size(), 1u);
 	BOOST_CHECK_EQUAL(count_of(model.meshes[0]), count_of(whole));
@@ -253,7 +253,7 @@ BOOST_AUTO_TEST_CASE(a_tile_a_good_deal_bigger_than_the_ground_leaves_it_whole)
 
 BOOST_AUTO_TEST_CASE(a_ground_that_is_not_in_the_positive_quarter_is_tiled_by_floor_not_by_truncation)
 {
-	edge::SerializedModel model = ground(20, 12);
+	edge::ModelData model = ground(20, 12);
 	for (auto &v : model.meshes[0].vertices)
 	{
 		v.position.x -= 10.0f;
@@ -269,26 +269,26 @@ BOOST_AUTO_TEST_CASE(a_ground_that_is_not_in_the_positive_quarter_is_tiled_by_fl
 
 BOOST_AUTO_TEST_CASE(a_model_that_is_not_one_static_mesh_is_refused_and_left_as_it_was)
 {
-	edge::SerializedModel two = ground(8, 8);
+	edge::ModelData two = ground(8, 8);
 	two.meshes.push_back(two.meshes[0]);
 	BOOST_CHECK_THROW(edge::split_into_tiles(two, 4.0f), std::invalid_argument);
 	BOOST_CHECK_EQUAL(two.meshes.size(), 2u);
 
-	edge::SerializedModel skinned = ground(8, 8);
+	edge::ModelData skinned = ground(8, 8);
 	skinned.meshes[0].serialization_type = "animated_mesh:PTBNJWT";
 	BOOST_CHECK_THROW(edge::split_into_tiles(skinned, 4.0f), std::invalid_argument);
 
-	edge::SerializedModel morphed = ground(8, 8);
+	edge::ModelData morphed = ground(8, 8);
 	morphed.meshes[0].morph_target_deltas.push_back(morphed.meshes[0].vertices);
 	BOOST_CHECK_THROW(edge::split_into_tiles(morphed, 4.0f), std::invalid_argument);
 
-	edge::SerializedModel leveled = ground(8, 8);
+	edge::ModelData leveled = ground(8, 8);
 	leveled.meshes[0].lods.resize(1);
 	BOOST_CHECK_THROW(edge::split_into_tiles(leveled, 4.0f), std::invalid_argument);       // tile first, then the levels
 
 	for (float bad : {0.0f, -4.0f, std::nanf(""), INFINITY})
 	{
-		edge::SerializedModel m = ground(8, 8);
+		edge::ModelData m = ground(8, 8);
 		BOOST_CHECK_THROW(edge::split_into_tiles(m, bad), std::invalid_argument);
 		BOOST_CHECK_EQUAL(m.meshes.size(), 1u);
 	}

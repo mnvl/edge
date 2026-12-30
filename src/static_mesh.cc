@@ -12,7 +12,7 @@
 #include <utility>
 
 #include "camera.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "uber_draw_call.h"
 #include "static_model.h"
 #include "renderer.h"
@@ -379,11 +379,11 @@ std::string BasicStaticMesh<T>::serialization_type() const
 template <vertex_layout T>
 std::string BasicStaticMesh<T>::class_serialization_type()
 {
-	return std::string("static_mesh:") + std::to_string(static_cast<unsigned>(vertex_type::FORMAT));
+	return static_mesh_type(vertex_type::FORMAT);
 }
 
 template <vertex_layout T>
-void BasicStaticMesh<T>::save_geometry(SerializedMesh &serialized) const
+void BasicStaticMesh<T>::save_geometry(MeshData &serialized) const
 {
 	serialized.always_visible = always_visible_;
 	serialized.vertices.clear();
@@ -409,7 +409,7 @@ void BasicStaticMesh<T>::save_geometry(SerializedMesh &serialized) const
 }
 
 template <vertex_layout T>
-void BasicStaticMesh<T>::load_geometry(SerializedMesh const &serialized, bool)
+void BasicStaticMesh<T>::load_geometry(MeshData const &serialized, bool)
 {
 	if (serialized.pose_bounds)
 	{
@@ -419,7 +419,7 @@ void BasicStaticMesh<T>::load_geometry(SerializedMesh const &serialized, bool)
 }
 
 template <vertex_layout T>
-void BasicStaticMesh<T>::load_vertices(SerializedMesh const &serialized)
+void BasicStaticMesh<T>::load_vertices(MeshData const &serialized)
 {
 	always_visible_ = serialized.always_visible;
 	initialized_vertex_components_ = 0;

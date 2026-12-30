@@ -19,7 +19,7 @@
 #include "model_convert.h"
 #include "null_renderer.h"
 #include "scheduler.h"
-#include "serialized_model.h"
+#include "model_data.h"
 #include "static_model.h"
 #include "test_fixture.h"
 
@@ -114,7 +114,7 @@ BOOST_AUTO_TEST_CASE(a_glTF_makes_the_model_the_converter_would_make_of_it)
 BOOST_AUTO_TEST_CASE(a_file_of_no_known_type_or_of_two_is_refused_naming_them)
 {
 	std::string const file = converted("test_gltf_loder_plane.glb");
-	edge::SerializedModel model = edge::Model::read_file(file);
+	edge::ModelData model = edge::Model::read_file(file);
 	// a static mesh of skinned vertices: a type the format holds and no model loads
 	model.meshes.at(0).serialization_type = edge::BasicStaticMesh<edge::VERTEX_PTBNJWT>::class_serialization_type();
 	edge::Model::write_file(model, out("unknown.edge"));
@@ -128,12 +128,12 @@ BOOST_AUTO_TEST_CASE(a_file_of_no_known_type_or_of_two_is_refused_naming_them)
 		BOOST_CHECK_MESSAGE(std::string(e.what()).find(edge::BasicStaticMesh<edge::VERTEX_PTBNJWT>::class_serialization_type()) != std::string::npos,
 			e.what());
 	}
-	edge::SerializedModel two = edge::Model::read_file(converted("test_gltf_loder_plane.glb"));
-	edge::SerializedModel const skinned = edge::Model::read_file(converted("test_skinned_groups.glb"));
+	edge::ModelData two = edge::Model::read_file(converted("test_gltf_loder_plane.glb"));
+	edge::ModelData const skinned = edge::Model::read_file(converted("test_skinned_groups.glb"));
 	two.meshes.push_back(skinned.meshes.at(0));
 	edge::Model::write_file(two, out("two.edge"));
 	BOOST_CHECK_THROW(edge::load_model(renderer, out("two.edge")), std::runtime_error);
-	edge::SerializedModel none = edge::Model::read_file(file);
+	edge::ModelData none = edge::Model::read_file(file);
 	none.meshes.clear();
 	none.joints.clear();
 	edge::Model::write_file(none, out("none.edge"));

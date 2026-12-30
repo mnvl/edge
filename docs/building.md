@@ -10,7 +10,7 @@
   `-DEDGE_GLES=ON` `GLES3/gl3.h` and libGLESv3; SDL3 for `edge_sdl` (on when edge is built by itself, and with GLES)
 - Boost.Test for the tests (`EDGE_TESTS`); Python with nanobind's needs, numpy and pytest for pyedge (`EDGE_PYTHON`)
 
-By default fetched at configure, pinned: fastgltf (patched, `etc/patches`), cereal, stb, the Vulkan Memory Allocator (Vulkan), meshoptimizer, bc7enc,
+By default fetched at configure, pinned: fastgltf (patched, `etc/patches`), stb, the Vulkan Memory Allocator (Vulkan), meshoptimizer, bc7enc,
 astc-encoder, xatlas, nanobind, SPIRV-Cross (GLES), Dear ImGui (for the tests of `edge_imgui`, of edge built by itself; never installed).
 
 ### Dependencies from a package manager (`EDGE_SYSTEM_DEPS`)
@@ -19,7 +19,6 @@ astc-encoder, xatlas, nanobind, SPIRV-Cross (GLES), Dear ImGui (for the tests of
 
 | Dependency | Found with | Target edge links |
 |------------|------------|-------------------|
-| cereal | `find_package(cereal CONFIG)` | `cereal::cereal` |
 | stb | `find_package(stb CONFIG)` (Conan), else `find_path(STB_INCLUDE_DIRS stb_image.h PATH_SUFFIXES stb)` (vcpkg, Debian) | `stb::stb`, or the headers |
 | Vulkan Memory Allocator (Vulkan) | `find_package(VulkanMemoryAllocator CONFIG)`, else `find_path(VMA_INCLUDE_DIRS vk_mem_alloc.h PATH_SUFFIXES vma)` (Debian) | `GPUOpen::VulkanMemoryAllocator`, or the header |
 | meshoptimizer (0.21 or newer) | `find_package(meshoptimizer CONFIG)` | `meshoptimizer::meshoptimizer` |
@@ -92,7 +91,7 @@ every place tried.
 
 | Where | What |
 |-------|------|
-| `lib/` | `libedge.a`, and where built `libedge_sdl.a`, `libedge_asset.a`; the libraries edge builds of its dependencies and links privately, under edge's names: `libedge_fastgltf.a` (patched), and with the asset tools `libedge_meshoptimizer.a`, `libedge_bc7enc.a`, `libedge_astcenc.a`, `libedge_xatlas.a` |
+| `lib/` | `libedge.a`, `libedge_fx.a`, and where built `libedge_sdl.a`, `libedge_asset.a`; the libraries edge builds of its dependencies and links privately, under edge's names: `libedge_fastgltf.a` (patched), and with the asset tools `libedge_meshoptimizer.a`, `libedge_bc7enc.a`, `libedge_astcenc.a`, `libedge_xatlas.a` |
 | `include/edge/` | the public headers (those `include/edge/` has a shim of, and no other: a backend's internals are not installed), the real ones: `<edge/renderer.h>`; only `include/` is on the include path |
 | `include/` | rove (its own install) when edge added rove itself |
 | `share/edge/shaders/` | edge's compiled shaders (SPIR-V, and their GLSL ES and Metal translations where built) |
@@ -106,7 +105,7 @@ A project uses it with
 
 ```cmake
 find_package(edge 3 CONFIG REQUIRED)              # COMPONENTS sdl imgui asset: fail where edge was built without them
-target_link_libraries(game PRIVATE edge::edge)    # edge::sdl, edge::imgui, edge::asset
+target_link_libraries(game PRIVATE edge::edge)    # edge::fx, edge::sdl, edge::imgui, edge::asset
 edge_add_shaders(game_shaders DESTINATION ${BIN}/shaders SOURCES sea.vert sea.frag)
 edge_bundle_runtime(game_runtime DESTINATION ${BIN})
 edge_convert_models(game_models SOURCE_DIR assets DESTINATION ${BIN}/models)   # runs edge::convert

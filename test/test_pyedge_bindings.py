@@ -44,8 +44,8 @@ def test_exports_and_constants():
     assert hasattr(pyedge, "StaticModelPTBNT")
     assert hasattr(pyedge, "AnimatedModelPNJWT")
     assert hasattr(pyedge, "AnimatedModelPTBNJWT")
-    assert hasattr(pyedge, "ModelBuilder")
-    assert hasattr(pyedge, "MeshBuilder")
+    assert hasattr(pyedge, "ModelData")
+    assert not hasattr(pyedge, "ModelBuilder")
     assert hasattr(pyedge, "create_renderer")
     assert "null" in pyedge.available_renderer_backends()
 

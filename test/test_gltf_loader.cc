@@ -17,7 +17,7 @@
 #include "animated_mesh.h"
 #include "animated_model.h"
 #include "gltf_loader.h"
-#include "model_builder.h"
+#include "static_model.h"
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "test_fixture.h"
@@ -25,12 +25,12 @@
 namespace
 {
 
-std::shared_ptr<edge::ModelBuilder> make_model()
+std::shared_ptr<edge::StaticModelPTBNT> make_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
 
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	return std::make_shared<edge::ModelBuilder>(renderer);
+	return std::make_shared<edge::StaticModelPTBNT>(renderer);
 }
 
 /// The model of a skinned file: the one that holds its skin.
@@ -47,9 +47,9 @@ std::string make_asset_path(std::string const &asset_name)
 	return edge::TestFixture::graphic_sources_path() + "test/data/" + asset_name;
 }
 
-std::shared_ptr<edge::ModelBuilder> load_model_from_asset(std::string const &asset_name)
+std::shared_ptr<edge::StaticModelPTBNT> load_model_from_asset(std::string const &asset_name)
 {
-	std::shared_ptr<edge::ModelBuilder> model = make_model();
+	std::shared_ptr<edge::StaticModelPTBNT> model = make_model();
 	model->load_from_gltf(make_asset_path(asset_name));
 	return model;
 }
@@ -116,14 +116,14 @@ float matrix_max_abs_delta(rove::matrix<4,4> const &lhs, rove::matrix<4,4> const
 	return max_delta;
 }
 
-std::vector<edge::MeshBuilder::vertex_type> const &vertices_of(edge::MeshBuilder const &mesh)
+std::span<edge::VERTEX_PTBNT const> vertices_of(edge::StaticMeshPTBNT const &mesh)
 {
-	return mesh.vertex_buffer();
+	return mesh.vertices();
 }
 
-std::vector<edge::MeshBuilder::index_type> const &indices_of(edge::MeshBuilder const &mesh)
+std::span<edge::INDEX_U32 const> indices_of(edge::StaticMeshPTBNT const &mesh)
 {
-	return mesh.index_buffer();
+	return mesh.indices();
 }
 
 std::span<edge::VERTEX_PTBNJWT const> vertices_of(edge::AnimatedMeshPTBNJWT const &mesh)
@@ -208,9 +208,9 @@ void check_loaded_model(edge::Model const &model)
 	}
 }
 
-void check_common_loaded_model(edge::ModelBuilder const &model)
+void check_common_loaded_model(edge::StaticModelPTBNT const &model)
 {
-	check_loaded_model<edge::MeshBuilder>(model);
+	check_loaded_model<edge::StaticMeshPTBNT>(model);
 }
 
 void check_common_loaded_model(edge::AnimatedModelPTBNJWT const &model)
@@ -225,7 +225,7 @@ BOOST_AUTO_TEST_SUITE(gltf_loader)
 /// The .edge bytes of a model loaded from @p path, written to @p out.
 std::string edge_bytes_of(std::string const &path, std::filesystem::path const &out)
 {
-	std::shared_ptr<edge::ModelBuilder> model = make_model();
+	std::shared_ptr<edge::StaticModelPTBNT> model = make_model();
 	model->load_from_gltf(path);
 	model->save_to_file(out.string());
 	std::ifstream in(out, std::ios::binary);
@@ -251,7 +251,7 @@ BOOST_AUTO_TEST_CASE(a_buffer_file_that_is_not_there_is_an_error_that_names_it)
 	std::filesystem::create_directories(dir);
 	std::filesystem::copy_file(make_asset_path("test_external_buffer.gltf"), dir / "model.gltf");
 	std::filesystem::copy_file(make_asset_path("test_white.png"), dir / "test_white.png");
-	std::shared_ptr<edge::ModelBuilder> model = make_model();
+	std::shared_ptr<edge::StaticModelPTBNT> model = make_model();
 	try
 	{
 		model->load_from_gltf((dir / "model.gltf").string());
@@ -266,7 +266,7 @@ BOOST_AUTO_TEST_CASE(a_buffer_file_that_is_not_there_is_an_error_that_names_it)
 
 BOOST_AUTO_TEST_CASE(plane)
 {
-	std::shared_ptr<edge::ModelBuilder> model = load_model_from_asset("test_gltf_loder_plane.glb");
+	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_loder_plane.glb");
 	check_common_loaded_model(*model);
 
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
@@ -275,11 +275,11 @@ BOOST_AUTO_TEST_CASE(plane)
 	BOOST_REQUIRE_EQUAL(model->materials().size(), 1u);
 	BOOST_CHECK_EQUAL(model->materials()[0]->name(), "lambert1");
 
-	edge::MeshBuilder const *mesh = dynamic_cast<edge::MeshBuilder const *>(model->meshes()[0].get());
+	edge::StaticMeshPTBNT const *mesh = dynamic_cast<edge::StaticMeshPTBNT const *>(model->meshes()[0].get());
 	BOOST_REQUIRE(mesh);
 
-	std::vector<edge::MeshBuilder::vertex_type> const &vertex_buffer = mesh->vertex_buffer();
-	std::vector<edge::MeshBuilder::index_type> const &index_buffer = mesh->index_buffer();
+	std::span<edge::VERTEX_PTBNT const> const vertex_buffer = mesh->vertices();
+	std::span<edge::INDEX_U32 const> const index_buffer = mesh->indices();
 	BOOST_REQUIRE_EQUAL(vertex_buffer.size(), 4u);
 	BOOST_REQUIRE_EQUAL(index_buffer.size(), 6u);
 
@@ -488,7 +488,7 @@ BOOST_AUTO_TEST_CASE(animation)
 
 BOOST_AUTO_TEST_CASE(animation_cubic_spline_non_linear)
 {
-	std::shared_ptr<edge::ModelBuilder> model = load_model_from_asset("test_gltf_loder_animation_cubic_valid.gltf");
+	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_loder_animation_cubic_valid.gltf");
 	check_common_loaded_model(*model);
 
 	BOOST_REQUIRE_EQUAL(model->joints().size(), 1u);
@@ -534,7 +534,7 @@ BOOST_AUTO_TEST_CASE(a_rotation_key_that_is_no_rotation_is_an_error_that_names_i
 
 BOOST_AUTO_TEST_CASE(materials)
 {
-	std::shared_ptr<edge::ModelBuilder> model = load_model_from_asset("test_gltf_loder_materials.glb");
+	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_loder_materials.glb");
 	check_common_loaded_model(*model);
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 2u);
 	BOOST_REQUIRE_EQUAL(model->joints().size(), 2u);
@@ -562,15 +562,15 @@ BOOST_AUTO_TEST_CASE(materials)
 
 	for (auto &base : model->meshes())
 	{
-		edge::MeshBuilder const *mesh = dynamic_cast<edge::MeshBuilder const *>(base.get());
+		edge::StaticMeshPTBNT const *mesh = dynamic_cast<edge::StaticMeshPTBNT const *>(base.get());
 		BOOST_REQUIRE(mesh);
-		BOOST_REQUIRE_EQUAL(mesh->vertex_buffer().size(), 9u);
-		BOOST_REQUIRE_EQUAL(mesh->index_buffer().size(), 9u);
+		BOOST_REQUIRE_EQUAL(mesh->vertices().size(), 9u);
+		BOOST_REQUIRE_EQUAL(mesh->indices().size(), 9u);
 		BOOST_REQUIRE_EQUAL(mesh->triangles().size(), 3u);
 	}
 
 	{
-		edge::MeshBuilder const *mesh = dynamic_cast<edge::MeshBuilder const *>(model->meshes()[0].get());
+		edge::StaticMeshPTBNT const *mesh = dynamic_cast<edge::StaticMeshPTBNT const *>(model->meshes()[0].get());
 		BOOST_REQUIRE(mesh);
 
 		edge::Mesh::Triangles const &t0 = mesh->triangles()[0];
@@ -601,7 +601,7 @@ BOOST_AUTO_TEST_CASE(materials)
 	}
 
 	{
-		edge::MeshBuilder const *mesh = dynamic_cast<edge::MeshBuilder const *>(model->meshes()[1].get());
+		edge::StaticMeshPTBNT const *mesh = dynamic_cast<edge::StaticMeshPTBNT const *>(model->meshes()[1].get());
 		BOOST_REQUIRE(mesh);
 
 		edge::Mesh::Triangles const &t0 = mesh->triangles()[0];
@@ -634,18 +634,18 @@ BOOST_AUTO_TEST_CASE(materials)
 
 BOOST_AUTO_TEST_CASE(tbn)
 {
-	std::shared_ptr<edge::ModelBuilder> model = load_model_from_asset("test_gltf_loder_tbn.glb");
+	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_loder_tbn.glb");
 	check_common_loaded_model(*model);
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
 	BOOST_REQUIRE_EQUAL(model->joints().size(), 1u);
 	BOOST_REQUIRE_EQUAL(model->animations().size(), 0u);
 
-	edge::MeshBuilder const *mesh = dynamic_cast<edge::MeshBuilder const *>(model->meshes()[0].get());
+	edge::StaticMeshPTBNT const *mesh = dynamic_cast<edge::StaticMeshPTBNT const *>(model->meshes()[0].get());
 	BOOST_REQUIRE(mesh);
-	BOOST_REQUIRE_EQUAL(mesh->vertex_buffer().size(), 3u);
-	BOOST_REQUIRE_EQUAL(mesh->index_buffer().size(), 3u);
+	BOOST_REQUIRE_EQUAL(mesh->vertices().size(), 3u);
+	BOOST_REQUIRE_EQUAL(mesh->indices().size(), 3u);
 
-	for (auto const &v : mesh->vertex_buffer())
+	for (auto const &v : mesh->vertices())
 	{
 			BOOST_CHECK_SMALL(std::abs(v.normal.length_sq() - 1.0f), 1e-4f);
 		check_axis_aligned_unit_normal(v.normal);
@@ -658,7 +658,7 @@ BOOST_AUTO_TEST_CASE(tbn)
 	}
 
 	std::set<unsigned> tbn_indices;
-	for (unsigned int i : mesh->index_buffer())
+	for (unsigned int i : mesh->indices())
 	{
 		tbn_indices.insert(i);
 	}
@@ -670,7 +670,7 @@ BOOST_AUTO_TEST_CASE(tbn)
 
 BOOST_AUTO_TEST_CASE(directions)
 {
-	std::shared_ptr<edge::ModelBuilder> model = load_model_from_asset("test_gltf_loder_directions.glb");
+	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_loder_directions.glb");
 	check_common_loaded_model(*model);
 
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
@@ -690,14 +690,14 @@ namespace
 
 void check_uvs(std::string const &asset, std::vector<std::pair<float, float>> const &expected)
 {
-	std::shared_ptr<edge::ModelBuilder> model = load_model_from_asset(asset);
+	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset(asset);
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
-	auto const *mesh = dynamic_cast<edge::MeshBuilder const *>(model->meshes()[0].get());
+	auto const *mesh = dynamic_cast<edge::StaticMeshPTBNT const *>(model->meshes()[0].get());
 	BOOST_REQUIRE(mesh);
-	BOOST_REQUIRE_EQUAL(mesh->vertex_buffer().size(), expected.size());
+	BOOST_REQUIRE_EQUAL(mesh->vertices().size(), expected.size());
 	for (std::size_t i = 0; i < expected.size(); ++i)
 	{
-		rove::vec<2> const &uv = mesh->vertex_buffer()[i].texcoords;
+		rove::vec<2> const &uv = mesh->vertices()[i].texcoords;
 		BOOST_TEST_INFO("vertex " << i << ": " << uv.x << ", " << uv.y);
 		BOOST_CHECK_SMALL(uv.x - expected[i].first, 1e-5f);
 		BOOST_CHECK_SMALL(uv.y - expected[i].second, 1e-5f);
@@ -729,7 +729,7 @@ BOOST_AUTO_TEST_CASE(a_material_whose_textures_read_different_uvs_is_an_error)
 
 BOOST_AUTO_TEST_CASE(a_normal_map_keeps_its_scale)
 {
-	std::shared_ptr<edge::ModelBuilder> model = load_model_from_asset("test_uv_set_1.gltf");
+	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_uv_set_1.gltf");
 	BOOST_REQUIRE_EQUAL(model->materials().size(), 1u);
 	BOOST_CHECK_EQUAL(model->materials()[0]->normal_scale(), 0.5f);
 	BOOST_CHECK_EQUAL(load_model_from_asset("test_uv_transform.gltf")->materials()[0]->normal_scale(), 1.0f);
@@ -739,7 +739,7 @@ BOOST_AUTO_TEST_CASE(a_glTF_naming_what_it_has_not_is_an_error)
 {
 	// node 0's child 5 is not there: refused whole, with fastgltf's word for it, not imported without it
 	expect_load_error_contains("test_gltf_bad_index.gltf", "test_gltf_bad_index.gltf");
-	std::shared_ptr<edge::ModelBuilder> model = make_model();
+	std::shared_ptr<edge::StaticModelPTBNT> model = make_model();
 	try
 	{
 		model->load_from_gltf(make_asset_path("test_gltf_bad_index.gltf"));
@@ -754,7 +754,7 @@ BOOST_AUTO_TEST_CASE(a_scene_without_nodes_keeps_the_numbers_of_the_scenes_after
 {
 	// Blender writes a scene of nothing first (a bake scene) and the one to show second: scene 1 is the second scene
 	// (fastgltf dropped a scene without "nodes", and scene 1 was not there: etc/patches)
-	std::shared_ptr<edge::ModelBuilder> model = load_model_from_asset("test_gltf_scene_after_an_empty_one.gltf");
+	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_scene_after_an_empty_one.gltf");
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
 	BOOST_CHECK_EQUAL(model->meshes()[0]->name(), "triangle");
 }

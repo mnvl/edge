@@ -55,117 +55,89 @@ def test_render_models_load_gltf_assets():
     animated.animations[0].pose(0.25)
 
 
-def test_model_builder_numpy_geometry_and_binary_roundtrip(tmp_path: Path):
-
-    renderer = pyedge.Renderer(backend="null")
-
-    model = pyedge.ModelBuilder(renderer)
-    mesh = model.add_mesh_builder("quad", "quad")
-
-    positions = np.array(
-        [
-            [-1.0, -1.0, 0.0],
-            [1.0, -1.0, 0.0],
-            [1.0, 1.0, 0.0],
-            [-1.0, 1.0, 0.0],
-        ],
-        dtype=np.float32,
+def _quad(normal, tangent, binormal, corners):
+    return dict(
+        positions=np.array(corners, dtype=np.float32),
+        texcoords=np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float32),
+        normals=np.array([normal] * 4, dtype=np.float32),
+        tangents=np.array([tangent] * 4, dtype=np.float32),
+        binormals=np.array([binormal] * 4, dtype=np.float32),
     )
-    texcoords = np.array(
-        [
-            [0.0, 0.0],
-            [1.0, 0.0],
-            [1.0, 1.0],
-            [0.0, 1.0],
-        ],
-        dtype=np.float32,
-    )
-    normals = np.array([[0.0, 0.0, 1.0]] * 4, dtype=np.float32)
-    tangents = np.array([[1.0, 0.0, 0.0]] * 4, dtype=np.float32)
-    binormals = np.array([[0.0, 1.0, 0.0]] * 4, dtype=np.float32)
-    triangles = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint16)
 
-    mesh.set_vertices_numpy(
-        positions,
-        texcoords=texcoords,
-        normals=normals,
-        tangents=tangents,
-        binormals=binormals,
-    )
-    mesh.set_indices_numpy(triangles)
-    mesh.set_default_triangles()
-    model.attach_mesh_to_joint(mesh, "quad_joint")
 
-    out_file = tmp_path / "quad_model_builder.bin"
-    model.save_to_file(str(out_file))
+def test_model_data_numpy_geometry_and_binary_roundtrip(tmp_path: Path):
+    data = pyedge.ModelData()
+    mesh = data.add_geometry(
+        "quad", indices=np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint16),
+        **_quad([0, 0, 1], [1, 0, 0], [0, 1, 0], [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]]))
+    assert mesh == 0
+    assert (data.meshes_count, data.joints_count, data.materials_count) == (1, 1, 0)
 
-    assert out_file.exists()
+    out_file = tmp_path / "quad_model_data.edge"
+    data.write_file(str(out_file))
     assert out_file.stat().st_size > 0
 
-    loaded_model = pyedge.ModelBuilder(renderer)
-    loaded_model.load_from_file(str(out_file))
-
-    assert loaded_model.meshes_count == 1
-    assert loaded_model.joints_count == 1
-
-    loaded_mesh = loaded_model.mesh_by_name("quad")
-    assert loaded_mesh.vertices_count == 4
-    assert loaded_mesh.indices_count == 6
-    assert loaded_mesh.triangles_count == 1
+    back = pyedge.ModelData.read_file(str(out_file))
+    assert (back.meshes_count, back.joints_count) == (1, 1)
+    assert back.mesh_name(0) == "quad"
+    assert back.mesh_vertices_count(0) == 4
+    assert back.mesh_indices_count(0) == 6
+    assert back.mesh_groups_count(0) == 1
+    with pytest.raises(IndexError):
+        back.mesh_name(1)
 
 
-def test_model_builder_to_static_model_cross_load(tmp_path: Path):
+def test_model_data_refuses_what_is_no_mesh():
+    data = pyedge.ModelData()
+    quad = _quad([0, 0, 1], [1, 0, 0], [0, 1, 0], [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]])
+    with pytest.raises(ValueError):          # a vertex that is not there
+        data.add_geometry("q", indices=np.array([0, 1, 4], dtype=np.uint32), **quad)
+    with pytest.raises(ValueError):          # not triangles
+        data.add_geometry("q", indices=np.array([0, 1], dtype=np.uint32), **quad)
+    with pytest.raises(ValueError):          # a material the model has not
+        data.add_geometry("q", indices=np.array([0, 1, 2], dtype=np.uint32), material=0, **quad)
+    with pytest.raises(ValueError):          # normals for other vertices
+        data.add_geometry("q", indices=np.array([0, 1, 2], dtype=np.uint32), **{**quad, "normals": quad["normals"][:3]})
+    with pytest.raises(TypeError):           # indices of no whole numbers
+        data.add_geometry("q", indices=np.array([0.0, 1.0, 2.0], dtype=np.float32), **quad)
+    assert data.meshes_count == 0
+    paint = data.add_material("paint")
+    assert paint == 0
+    mesh = data.add_geometry("q", indices=np.array([0, 1, 2], dtype=np.uint32), material=paint, **quad)
+    data.append_geometry(mesh, indices=np.array([[0, 2, 3]], dtype=np.uint32), **quad)
+    assert data.mesh_vertices_count(mesh) == 8
+    assert data.mesh_indices_count(mesh) == 6
+    assert data.mesh_groups_count(mesh) == 2
+    with pytest.raises(IndexError):
+        data.append_geometry(mesh + 1, indices=np.array([0, 1, 2], dtype=np.uint32), **quad)
 
+
+def test_model_data_loads_into_a_static_model_with_and_without_a_file(tmp_path: Path):
     renderer = pyedge.Renderer(backend="null")
+    data = pyedge.ModelData()
+    tris = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint16)
+    data.add_geometry("floor", indices=tris, **_quad([0, 1, 0], [1, 0, 0], [0, 0, 1], [[-5, 0, -5], [5, 0, -5], [5, 0, 5], [-5, 0, 5]]))
+    data.add_geometry("wall", indices=tris, **_quad([0, 0, 1], [1, 0, 0], [0, 1, 0], [[-5, 0, 0], [5, 0, 0], [5, 3, 0], [-5, 3, 0]]))
 
-    # Build a two-mesh model with ModelBuilder.
-    model = pyedge.ModelBuilder(renderer)
+    edge_file = tmp_path / "data_to_static.edge"
+    data.write_file(str(edge_file))
+    from_file = pyedge.StaticModelPTBNT(renderer)
+    from_file.load_from_file(str(edge_file))
+    direct = pyedge.StaticModelPTBNT(renderer)
+    direct.load(data)
+    world = pyrove.mat4()
+    world.identity()
+    for model in (from_file, direct):
+        model.check()
+        assert model.meshes_count == 2
+        assert model.joints_count == 2
+        box = model.bounds(world)
+        assert (box.lo.x, box.lo.y, box.lo.z) == (-5.0, 0.0, -5.0)
+        assert (box.hi.x, box.hi.y, box.hi.z) == (5.0, 3.0, 5.0)
 
-    mesh_a = model.add_mesh_builder("floor", "floor")
-    positions_a = np.array(
-        [[-5, 0, -5], [5, 0, -5], [5, 0, 5], [-5, 0, 5]], dtype=np.float32,
-    )
-    texcoords_a = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float32)
-    normals_a = np.array([[0, 1, 0]] * 4, dtype=np.float32)
-    tangents_a = np.array([[1, 0, 0]] * 4, dtype=np.float32)
-    binormals_a = np.array([[0, 0, 1]] * 4, dtype=np.float32)
-    tris_a = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint16)
-    mesh_a.set_vertices_numpy(
-        positions_a, texcoords=texcoords_a, normals=normals_a,
-        tangents=tangents_a, binormals=binormals_a,
-    )
-    mesh_a.set_indices_numpy(tris_a)
-    mesh_a.set_default_triangles()
-    model.attach_mesh_to_joint(mesh_a, "floor_joint")
-
-    mesh_b = model.add_mesh_builder("wall", "wall")
-    positions_b = np.array(
-        [[-5, 0, 0], [5, 0, 0], [5, 3, 0], [-5, 3, 0]], dtype=np.float32,
-    )
-    texcoords_b = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float32)
-    normals_b = np.array([[0, 0, 1]] * 4, dtype=np.float32)
-    tangents_b = np.array([[1, 0, 0]] * 4, dtype=np.float32)
-    binormals_b = np.array([[0, 1, 0]] * 4, dtype=np.float32)
-    tris_b = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint16)
-    mesh_b.set_vertices_numpy(
-        positions_b, texcoords=texcoords_b, normals=normals_b,
-        tangents=tangents_b, binormals=binormals_b,
-    )
-    mesh_b.set_indices_numpy(tris_b)
-    mesh_b.set_default_triangles()
-    model.attach_mesh_to_joint(mesh_b, "wall_joint")
-
-    edge_file = tmp_path / "builder_to_static.edge"
-    model.save_to_file(str(edge_file))
-    assert edge_file.stat().st_size > 0
-
-    # Load the same file with StaticModelPTBNT.
-    static_model = pyedge.StaticModelPTBNT(renderer)
-    static_model.load_from_file(str(edge_file))
-    static_model.check()
-
-    assert static_model.meshes_count == 2
-    assert static_model.joints_count == 2
+    # a model of other vertices does not take it
+    with pytest.raises(RuntimeError):
+        pyedge.StaticModelPNT(renderer).load(data)
 
 
 def test_static_model_octree_build_and_query():
