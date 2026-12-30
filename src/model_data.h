@@ -26,8 +26,9 @@ namespace edge {
 
 constexpr std::uint32_t MODEL_BINARY_MAGIC = 0x4544424dU;  // "EDBM"
 /// The version written, and the only one read: a .edge file is read by the edge that wrote it (convert the model again from its glTF).
-/// 14: a sampler's keys are two arrays (SamplerData); 13: a mesh may be compact (MeshData::compact).
-constexpr std::uint32_t MODEL_BINARY_VERSION = 14U;
+/// 15: the file is laid out by edge itself (model_file.h); 14: a sampler's keys are two arrays
+/// (SamplerData); 13: a mesh may be compact (MeshData::compact).
+constexpr std::uint32_t MODEL_BINARY_VERSION = 15U;
 
 /// The vertex format a mesh's serialization type names (`static_mesh:<format>`, Mesh::serialization_type()).  Throws
 /// std::runtime_error for a type that names none.

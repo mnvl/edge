@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <optional>
@@ -13,7 +14,6 @@
 #include <utility>
 #include <vector>
 
-#include <cereal/archives/binary.hpp>
 
 #include <rove/frustum.h>
 #include "file_bytes.h"
@@ -433,12 +433,24 @@ void Model::write_file(ModelData const &serialized, std::string const &filename)
 	{
 		throw std::runtime_error("failed to open model file for writing: " + filename);
 	}
-	cereal::BinaryOutputArchive archive(stream);
-	archive(serialized);
+	ModelFileWriter file;
+	file(serialized);
+	stream.write(file.bytes().data(), std::streamsize(file.bytes().size()));
+	stream.close();
+	if (stream.fail())
+	{
+		throw std::runtime_error("failed to write model file: " + filename);
+	}
 }
 
 ModelData Model::read_file(std::string const &filename)
 {
+	// (a folder opens as a file does on some systems, and on macOS reads as one of no bytes: not a damaged model, one that cannot be read)
+	std::error_code ignored;
+	if (std::filesystem::is_directory(filename, ignored))
+	{
+		throw std::runtime_error("failed to read model file " + filename + ": it is a folder");
+	}
 	std::ifstream stream(filename.c_str(), std::ios::binary);
 	if (!stream.is_open())
 	{
@@ -451,12 +463,12 @@ ModelData Model::read_file(std::string const &filename)
 ModelData Model::read_bytes(std::string_view bytes, std::string const &name)
 {
 	ModelData serialized;
-	BoundedInputArchive archive(bytes.data(), bytes.size());
+	ModelFileReader archive(bytes.data(), bytes.size());
 	try
 	{
 		archive(serialized);
 	}
-	catch (cereal::Exception const &e)
+	catch (ModelFileDamaged const &e)
 	{
 		throw std::runtime_error("model file " + name + " is damaged: " + e.what());
 	}

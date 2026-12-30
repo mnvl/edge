@@ -162,7 +162,6 @@ ENDIF()
 # Dependencies.  By default every one is fetched at configure (FetchContent, pinned) and built here.  EDGE_SYSTEM_DEPS takes what a
 # package manager (Conan, vcpkg) or the system provides instead, with find_package, and maps its targets onto the ones edge links:
 #
-#   cereal         find_package(cereal CONFIG)          cereal::cereal
 #   stb            find_package(stb CONFIG) (Conan)     stb::stb; else its headers, find_path(STB_INCLUDE_DIRS stb_image.h) (vcpkg,
 #                                                       Debian's stb/ under the include directory)
 #   meshoptimizer  find_package(meshoptimizer CONFIG)   meshoptimizer::meshoptimizer
@@ -230,22 +229,6 @@ EDGE_FETCH_EXCLUDED(fastgltf
   UPDATE_DISCONNECTED TRUE)
 # (installed with edge as edge::fastgltf, libedge_fastgltf: not a fastgltf of the system's, which is not patched)
 SET_TARGET_PROPERTIES(fastgltf PROPERTIES POSITION_INDEPENDENT_CODE ON OUTPUT_NAME edge_fastgltf)
-
-# cereal: the .edge file's serialization (model_file.h, edge's own: no public header includes it).  Header-only: fetched,
-# not built, not installed.  edge links edge_cereal privately, and so do its tests.
-IF(EDGE_SYSTEM_DEPS)
-  FIND_PACKAGE(cereal CONFIG REQUIRED)
-  ADD_LIBRARY(edge_cereal ALIAS cereal::cereal)
-ELSE()
-  FetchContent_Declare(
-    cereal
-    GIT_REPOSITORY https://github.com/USCiLab/cereal
-    GIT_TAG ebef1e929807629befafbb2918ea1a08c7194554  # v1.3.2
-    SOURCE_SUBDIR no_cmakelists_here)
-  FetchContent_MakeAvailable(cereal)
-  ADD_LIBRARY(edge_cereal INTERFACE)
-  TARGET_INCLUDE_DIRECTORIES(edge_cereal SYSTEM INTERFACE ${cereal_SOURCE_DIR}/include)
-ENDIF()
 
 # stb: image decoding and writing, DXT compression, font rasterising (stb_impl.cc compiles them).  Header-only.  edge links edge_stb.
 IF(EDGE_SYSTEM_DEPS)
@@ -505,7 +488,7 @@ ENDIF()
 # include/ is on the path), share/edge/ the shaders (src/CMakeLists.txt) and view shaders, bin/ the tools, lib/cmake/edge/ the package
 # and the helpers.  The libraries edge builds of its dependencies and links privately are in edge's package under edge's names
 # (edge::fastgltf, libedge_fastgltf.a, ...): never taken for a system's own.  rove's own rules install rove where edge added it
-# (ROVE_INSTALL).  Nothing of cereal (inside edge) or of ImGui (edge::imgui is a header, compiled against the program's).
+# (ROVE_INSTALL).  Nothing of ImGui (edge::imgui is a header, compiled against the program's).
 IF(EDGE_INSTALL)
   INCLUDE(CMakePackageConfigHelpers)
   SET(EDGE_INSTALL_CMAKEDIR ${CMAKE_INSTALL_LIBDIR}/cmake/edge)

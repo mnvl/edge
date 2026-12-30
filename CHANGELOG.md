@@ -24,6 +24,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `.edge` version 15, and only it is read (convert models again): the file is laid out by edge itself (`src/model_file.h`, which says
+  the layout in a dozen lines), not by cereal's binary archive, and cereal is no longer a dependency (fetched, Conan's or vcpkg's).
+  The bytes are what they were but for an optional (a skinned mesh's pose box), which is now "whether it is there, then it". Reading is as
+  fast as it was (a 5.5 MB model: 0.5 ms to its structures either way, on an M-series Mac). `Model::write_file` throws when the file
+  cannot be written whole.
 - `Fxaa` and `Bloom` are in a library of their own, `edge::fx` (`libedge_fx`), and no longer in `edge::edge`: link it where they are
   used. Their headers and shaders are where they were, and pyedge has them as before. CONTRIBUTING.md says what the core takes.
 - `SerializedModel` and its parts are `ModelData`, `MeshData`, `TextureData`, `MaterialData`, `TrianglesData`, `LodData`,
@@ -57,6 +62,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A folder given for a `.edge` model is refused as one that cannot be read on macOS too, where it opened and read as a file of no bytes
+  and was called damaged.
 - Vulkan cleared a target's colours whatever `RenderPassClearState::clear_color` said; `false` now draws over them, as on GLES and Metal.
 - Vulkan cleared a target's depth whatever `RenderPassClearState::clear_depth` said; `false` now keeps it, as on GLES and Metal. The stencil is cleared to `clear_stencil` either way.
 - `ImGuiRenderer`: text no longer has a dark rim: the texels Dear ImGui leaves cleared in its atlas (black with no alpha) are sent white with no alpha, so filtering does not pull black into the letters' edges.

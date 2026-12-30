@@ -20,8 +20,9 @@
 #include <type_traits>
 #include <vector>
 
+#include <optional>
+
 #include <boost/test/unit_test.hpp>
-#include <cereal/archives/binary.hpp>
 
 #include "animated_mesh.h"
 #include "animated_model.h"
@@ -92,18 +93,14 @@ struct Fixture
 	/// The file as its structures, to be damaged in one place and written back.
 	edge::ModelData serialized() const
 	{
-		std::ifstream in(file, std::ios::binary);
-		cereal::BinaryInputArchive archive(in);
-		edge::ModelData model;
-		archive(model);
-		return model;
+		std::vector<char> const data = bytes();
+		return edge::file_value_of<edge::ModelData>(std::string_view(data.data(), data.size()));
 	}
 
 	void write(edge::ModelData const &model) const
 	{
-		std::ofstream out(file, std::ios::binary | std::ios::trunc);
-		cereal::BinaryOutputArchive archive(out);
-		archive(model);
+		std::string const data = edge::file_bytes_of(model);
+		std::ofstream(file, std::ios::binary | std::ios::trunc).write(data.data(), std::streamsize(data.size()));
 	}
 
 	/// What a load of the file throws: a std::runtime_error that names @p expected.
@@ -795,12 +792,7 @@ BOOST_AUTO_TEST_CASE(a_samplers_bytes_are_its_joint_sid_times_and_numbers)
 	sampler.times = {0.5f, 2.0f};
 	for (std::size_t i = 0; i < 2 * edge::SAMPLER_KEY_VALUES; ++i)
 		sampler.values.push_back(float(i) + 0.25f);
-	std::ostringstream stream;
-	{
-		cereal::BinaryOutputArchive archive(stream);
-		archive(sampler);
-	}
-	std::string const got = stream.str();
+	std::string const got = edge::file_bytes_of(sampler);
 	std::string expected;
 	auto const put = [&](auto value) { expected.append(reinterpret_cast<char const *>(&value), sizeof(value)); };
 	put(std::int64_t(3));
@@ -815,10 +807,7 @@ BOOST_AUTO_TEST_CASE(a_samplers_bytes_are_its_joint_sid_times_and_numbers)
 	BOOST_TEST(got.size() == expected.size());
 	BOOST_TEST(got == expected);
 	// and back
-	std::istringstream in(got);
-	cereal::BinaryInputArchive archive(in);
-	edge::SamplerData again;
-	archive(again);
+	edge::SamplerData const again = edge::file_value_of<edge::SamplerData>(got);
 	BOOST_TEST(again.joint_index == 3);
 	BOOST_TEST(again.sid == "s");
 	BOOST_TEST(again.times == sampler.times, boost::test_tools::per_element());
@@ -864,12 +853,7 @@ BOOST_AUTO_TEST_CASE(the_file_s_numbers_are_as_wide_on_every_machine)
 {
 	auto const bytes = [](auto const &value)
 	{
-		std::ostringstream stream;
-		{
-			cereal::BinaryOutputArchive archive(stream);
-			archive(value);
-		}
-		std::string const s = stream.str();
+		std::string const s = edge::file_bytes_of(value);
 		return std::vector<unsigned char>(s.begin(), s.end());
 	};
 	auto const le64 = [](std::uint64_t v)
@@ -993,6 +977,45 @@ BOOST_AUTO_TEST_CASE(a_cache_s_reader_failing_caches_nothing_and_a_gltf_is_not_r
 	BOOST_TEST(cache.prototypes_count() == 0u);
 	BOOST_TEST(cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_plane.glb")) != nullptr);
 	BOOST_TEST(asked == 2);
+}
+
+// The layout model_file.h says, for what the other cases do not pin: an optional, a list of numbers, a text.
+BOOST_AUTO_TEST_CASE(an_optional_is_whether_it_is_there_and_then_it)
+{
+	std::optional<rove::aabb<3>> none, box = rove::aabb<3>(rove::vec<3>(1, 2, 3), rove::vec<3>(4, 5, 6));
+	BOOST_TEST(edge::file_bytes_of(none) == std::string(1, '\0'));
+	std::string expected(1, '\1');
+	for (float v : {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f})
+		expected.append(reinterpret_cast<char const *>(&v), sizeof v);
+	BOOST_TEST((edge::file_bytes_of(box) == expected));
+	auto const back = edge::file_value_of<std::optional<rove::aabb<3>>>(expected);
+	BOOST_REQUIRE(back.has_value());
+	BOOST_CHECK_EQUAL(back->lo.y, 2.0f);
+	BOOST_CHECK_EQUAL(back->hi.z, 6.0f);
+	BOOST_CHECK(!edge::file_value_of<std::optional<rove::aabb<3>>>(std::string(1, '\0')).has_value());
+	// cut short, a byte too many, and a byte that says neither
+	BOOST_CHECK_THROW(edge::file_value_of<std::optional<rove::aabb<3>>>(expected.substr(0, 24)), edge::ModelFileDamaged);
+	BOOST_CHECK_THROW(edge::file_value_of<std::optional<rove::aabb<3>>>(expected + "x"), edge::ModelFileDamaged);
+	BOOST_CHECK_THROW(edge::file_value_of<std::optional<rove::aabb<3>>>(std::string(1, '\2') + expected.substr(1)), edge::ModelFileDamaged);
+}
+
+BOOST_AUTO_TEST_CASE(a_list_or_a_text_whose_length_has_no_room_is_refused_before_it_is_made)
+{
+	auto const le64 = [](std::uint64_t v) { return std::string(reinterpret_cast<char const *>(&v), sizeof v); };
+	std::vector<float> const numbers = {1.5f, -2.0f};
+	std::string const good = edge::file_bytes_of(numbers);
+	BOOST_REQUIRE_EQUAL(good.size(), 16u);
+	BOOST_TEST((good.substr(0, 8) == le64(2)));
+	BOOST_TEST(edge::file_value_of<std::vector<float>>(good) == numbers, boost::test_tools::per_element());
+	// three floats said, two there; and a length that would wrap when multiplied by a float's size
+	BOOST_CHECK_THROW(edge::file_value_of<std::vector<float>>(le64(3) + good.substr(8)), edge::ModelFileDamaged);
+	BOOST_CHECK_THROW(edge::file_value_of<std::vector<float>>(le64(0x4000000000000002ULL) + good.substr(8)), edge::ModelFileDamaged);
+	BOOST_CHECK_THROW(edge::file_value_of<std::vector<float>>(le64(~std::uint64_t(0)) + good.substr(8)), edge::ModelFileDamaged);
+	BOOST_TEST((edge::file_bytes_of(std::string("ab")) == le64(2) + "ab"));
+	BOOST_CHECK_THROW(edge::file_value_of<std::string>(le64(3) + "ab"), edge::ModelFileDamaged);
+	BOOST_CHECK_EQUAL(edge::file_value_of<std::string>(le64(0)), "");
+	// a list of structures: each takes a byte at least, so more of them than bytes left is damage
+	BOOST_CHECK_THROW(edge::file_value_of<std::vector<edge::LodData>>(le64(1000) + std::string(100, '\0')), edge::ModelFileDamaged);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

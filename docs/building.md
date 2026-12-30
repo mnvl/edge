@@ -10,7 +10,7 @@
   `-DEDGE_GLES=ON` `GLES3/gl3.h` and libGLESv3; SDL3 for `edge_sdl` (on when edge is built by itself, and with GLES)
 - Boost.Test for the tests (`EDGE_TESTS`); Python with nanobind's needs, numpy and pytest for pyedge (`EDGE_PYTHON`)
 
-By default fetched at configure, pinned: fastgltf (patched, `etc/patches`), cereal, stb, the Vulkan Memory Allocator (Vulkan), meshoptimizer, bc7enc,
+By default fetched at configure, pinned: fastgltf (patched, `etc/patches`), stb, the Vulkan Memory Allocator (Vulkan), meshoptimizer, bc7enc,
 astc-encoder, xatlas, nanobind, SPIRV-Cross (GLES), Dear ImGui (for the tests of `edge_imgui`, of edge built by itself; never installed).
 
 ### Dependencies from a package manager (`EDGE_SYSTEM_DEPS`)
@@ -19,7 +19,6 @@ astc-encoder, xatlas, nanobind, SPIRV-Cross (GLES), Dear ImGui (for the tests of
 
 | Dependency | Found with | Target edge links |
 |------------|------------|-------------------|
-| cereal | `find_package(cereal CONFIG)` | `cereal::cereal` |
 | stb | `find_package(stb CONFIG)` (Conan), else `find_path(STB_INCLUDE_DIRS stb_image.h PATH_SUFFIXES stb)` (vcpkg, Debian) | `stb::stb`, or the headers |
 | Vulkan Memory Allocator (Vulkan) | `find_package(VulkanMemoryAllocator CONFIG)`, else `find_path(VMA_INCLUDE_DIRS vk_mem_alloc.h PATH_SUFFIXES vma)` (Debian) | `GPUOpen::VulkanMemoryAllocator`, or the header |
 | meshoptimizer (0.21 or newer) | `find_package(meshoptimizer CONFIG)` | `meshoptimizer::meshoptimizer` |

@@ -230,9 +230,9 @@ BOOST_AUTO_TEST_CASE(a_byte_that_is_neither_true_nor_false_is_refused)
 {
 	char const two = 2, one = 1;
 	bool value = false;
-	edge::BoundedInputArchive bad(&two, 1);
-	BOOST_CHECK_THROW(bad(value), cereal::Exception);
-	edge::BoundedInputArchive good(&one, 1);
+	edge::ModelFileReader bad(&two, 1);
+	BOOST_CHECK_THROW(bad(value), edge::ModelFileDamaged);
+	edge::ModelFileReader good(&one, 1);
 	good(value);
 	BOOST_TEST(value);
 }

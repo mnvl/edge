@@ -23,7 +23,7 @@ CXX = os.environ["EDGE_CXX"]
 CXX_ID = os.environ["EDGE_CXX_ID"]
 
 # Linked into edge, or gone, and none of them a consumer's business: nothing of them is in edge's install.  (spdlog, and the fmt it
-# bundles: the log is edge's own.  cereal: the .edge file's serialization, inside edge; a program reads a file with Model::read_file.)
+# bundles: the log is edge's own.  cereal: once the .edge file's serialization; edge lays the file out itself, model_file.h.)
 GONE = ("spdlog", "fmt", "cereal")
 
 
