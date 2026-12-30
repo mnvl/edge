@@ -92,7 +92,7 @@ every place tried.
 
 | Where | What |
 |-------|------|
-| `lib/` | `libedge.a`, and where built `libedge_sdl.a`, `libedge_asset.a`; the libraries edge builds of its dependencies and links privately, under edge's names: `libedge_fastgltf.a` (patched), and with the asset tools `libedge_meshoptimizer.a`, `libedge_bc7enc.a`, `libedge_astcenc.a`, `libedge_xatlas.a` |
+| `lib/` | `libedge.a`, `libedge_fx.a`, and where built `libedge_sdl.a`, `libedge_asset.a`; the libraries edge builds of its dependencies and links privately, under edge's names: `libedge_fastgltf.a` (patched), and with the asset tools `libedge_meshoptimizer.a`, `libedge_bc7enc.a`, `libedge_astcenc.a`, `libedge_xatlas.a` |
 | `include/edge/` | the public headers (those `include/edge/` has a shim of, and no other: a backend's internals are not installed), the real ones: `<edge/renderer.h>`; only `include/` is on the include path |
 | `include/` | rove (its own install) when edge added rove itself |
 | `share/edge/shaders/` | edge's compiled shaders (SPIR-V, and their GLSL ES and Metal translations where built) |
@@ -106,7 +106,7 @@ A project uses it with
 
 ```cmake
 find_package(edge 3 CONFIG REQUIRED)              # COMPONENTS sdl imgui asset: fail where edge was built without them
-target_link_libraries(game PRIVATE edge::edge)    # edge::sdl, edge::imgui, edge::asset
+target_link_libraries(game PRIVATE edge::edge)    # edge::fx, edge::sdl, edge::imgui, edge::asset
 edge_add_shaders(game_shaders DESTINATION ${BIN}/shaders SOURCES sea.vert sea.frag)
 edge_bundle_runtime(game_runtime DESTINATION ${BIN})
 edge_convert_models(game_models SOURCE_DIR assets DESTINATION ${BIN}/models)   # runs edge::convert

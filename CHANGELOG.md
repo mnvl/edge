@@ -24,6 +24,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `Fxaa` and `Bloom` are in a library of their own, `edge::fx` (`libedge_fx`), and no longer in `edge::edge`: link it where they are
+  used. Their headers and shaders are where they were, and pyedge has them as before. CONTRIBUTING.md says what the core takes.
 - `SerializedModel` and its parts are `ModelData`, `MeshData`, `TextureData`, `MaterialData`, `TrianglesData`, `LodData`,
   `CustomAttributeData`, `JointData`, `JointTransformData`, `SamplerData` and `AnimationData`, in `model_data.h` (it was
   `serialized_model.h`); `SERIALIZED_KEY_VALUES` is `SAMPLER_KEY_VALUES`. They are the model in memory, not only what a file holds.

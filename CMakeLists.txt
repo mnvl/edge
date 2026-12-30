@@ -515,7 +515,7 @@ IF(EDGE_INSTALL)
 
   # (what this build made: not a found package's target, nor an alias of one)
   SET(EDGE_EXPORTED)
-  FOREACH(target edge fastgltf edge_asset meshoptimizer edge_bc7enc edge_astcenc edge_xatlas edge_convert edge_shot edge_sdl
+  FOREACH(target edge edge_fx fastgltf edge_asset meshoptimizer edge_bc7enc edge_astcenc edge_xatlas edge_convert edge_shot edge_sdl
       edge_imgui edge_gles_api edge_metal_api)
     IF(TARGET ${target})
       GET_TARGET_PROPERTY(imported ${target} IMPORTED)

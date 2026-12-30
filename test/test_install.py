@@ -125,6 +125,24 @@ def test_the_package_exports_no_imgui_library(prefix):
     assert "add_library(edge::imgui INTERFACE IMPORTED)" in targets, targets
 
 
+def test_the_passes_of_a_look_are_a_library_of_their_own(prefix):
+    # (Fxaa and Bloom: a program that draws without them does not link them, and edge's core does not hold them)
+    targets = "".join(file.read_text(encoding="utf-8") for file in (prefix / "lib").glob("**/cmake/edge/edgeTargets*.cmake"))
+    assert "add_library(edge::fx STATIC IMPORTED)" in targets, targets
+    for header in ("bloom.h", "fxaa.h"):
+        assert (prefix / "include" / "edge" / header).is_file()
+    fx = list((prefix / "lib").glob("libedge_fx.a"))
+    core = list((prefix / "lib").glob("libedge.a"))
+    assert len(fx) == 1 and len(core) == 1
+
+    def defined(library):
+        out = subprocess.run(["nm", "--defined-only", str(library)], check=True, capture_output=True, text=True).stdout
+        return [line for line in out.splitlines() if "Bloom" in line or "Fxaa" in line]
+
+    assert defined(fx[0])
+    assert defined(core[0]) == []
+
+
 IMGUI_CONSUMER = """\
 #include <imgui.h>
 #include <edge/imgui_renderer.h>

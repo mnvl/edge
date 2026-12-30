@@ -11,8 +11,6 @@ SET(EDGE_CORE_SOURCES
   animated_model.h
   animation.cc
   animation.h
-  bloom.cc
-  bloom.h
   buffer_usage.h
   camera.cc
   camera.h
@@ -32,8 +30,6 @@ SET(EDGE_CORE_SOURCES
   dynamic_mesh.h
   fullscreen_copy.cc
   fullscreen_copy.h
-  fxaa.cc
-  fxaa.h
   gltf_animation.cc
   gltf_loader.cc
   gltf_loader.h
@@ -421,7 +417,7 @@ ENDIF()
 # the converter, the CMake lists (they pin the libraries fetched), the patches, rove (its sources, or an installed rove's headers) -- worked out by every build and written only when
 # it changes (etc/cmake/edge_pipeline.cmake), so a source left unhashed is a model that is not made again.
 SET(EDGE_PIPELINE_SOURCES ${EDGE_CORE_SOURCES} ${EDGE_ASSET_SOURCES})
-LIST(FILTER EDGE_PIPELINE_SOURCES EXCLUDE REGEX "^(debug_lines|dynamic_mesh|fullscreen_copy|font|camera|scheduler|draw_call|uber_draw_call|lod_choice|shadow_cascade|pose|fxaa|bloom|shader_dirs)\\.")
+LIST(FILTER EDGE_PIPELINE_SOURCES EXCLUDE REGEX "^(debug_lines|dynamic_mesh|fullscreen_copy|font|camera|scheduler|draw_call|uber_draw_call|lod_choice|shadow_cascade|pose|shader_dirs)\\.")
 LIST(TRANSFORM EDGE_PIPELINE_SOURCES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/)
 FILE(GLOB EDGE_PIPELINE_ROVE ${EDGE_ROVE_HASHED_DIR}/*.h ${EDGE_ROVE_HASHED_DIR}/*.cc)
 LIST(FILTER EDGE_PIPELINE_ROVE EXCLUDE REGEX "/(bind_|python_bindings)[^/]*$")
@@ -537,6 +533,15 @@ IF(EDGE_SDL)
   ADD_LIBRARY(edge::sdl ALIAS edge_sdl)
 ENDIF()
 
+# edge_fx: the passes over a finished picture that are a choice of look and not of drawing, Fxaa (fxaa.h) and Bloom (bloom.h).  Made
+# of what edge gives any program (FullscreenCopy with a fragment shader of its own, render targets), so the core does without them:
+# a program that wants them links edge::fx.  Their shaders are among edge's built ones (fxaa_fragment, bloom_*_fragment), as the
+# copy's are; the tone curves (edge_tone.glsl) are an include of a program's own shader, and no part of either library.
+ADD_LIBRARY(edge_fx STATIC bloom.cc bloom.h fxaa.cc fxaa.h)
+SET_TARGET_PROPERTIES(edge_fx PROPERTIES POSITION_INDEPENDENT_CODE ON EXPORT_NAME fx)
+TARGET_LINK_LIBRARIES(edge_fx PUBLIC edge)
+ADD_LIBRARY(edge::fx ALIAS edge_fx)
+
 IF(EDGE_ASSET_TOOLS)
   ADD_LIBRARY(edge_asset STATIC ${EDGE_ASSET_SOURCES})
   SET_TARGET_PROPERTIES(edge_asset PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -557,7 +562,7 @@ IF(EDGE_PYTHON)
   IF(SKBUILD)
     INSTALL(TARGETS pyedge LIBRARY DESTINATION pyedge)
   ENDIF()
-  TARGET_LINK_LIBRARIES(pyedge PRIVATE edge)
+  TARGET_LINK_LIBRARIES(pyedge PRIVATE edge edge_fx)
   # What pyedge links statically is its own: not symbols another library in the process (Blender's stb or fmt, say) can stand in for
   IF(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     TARGET_LINK_OPTIONS(pyedge PRIVATE -Wl,--exclude-libs,ALL)
