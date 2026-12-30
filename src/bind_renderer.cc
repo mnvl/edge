@@ -374,8 +374,6 @@ void bind_renderer(nb::module_ &m)
             "A render target's readable depth in a global slot, sampled with a comparison (a sampler2DShadow); ValueError for "
             "anything but a readable depth of this renderer")
         .def_prop_ro("default_render_target", &edge::Renderer::default_render_target)
-        .def("get_default_render_target", pyedge::deprecated("Renderer.get_default_render_target() is Renderer.default_render_target",
-            &edge::Renderer::default_render_target))
         .def("create_render_target",
             static_cast<std::shared_ptr<edge::RenderTarget> (edge::Renderer::*)(int, int, edge::PixelFormat, bool)>(&edge::Renderer::create_render_target),
             "width"_a, "height"_a,
@@ -457,12 +455,8 @@ void bind_renderer(nb::module_ &m)
             "Per-pass GPU times in microseconds, in begin_pass order, of the latest timed frame read back "
             "(last_pass_times_frame names it: with frames in flight an earlier frame than the last ended). Empty while "
             "tracing is off, and before a timed frame is read back.")
-        .def("get_last_pass_times_us", pyedge::deprecated("Renderer.get_last_pass_times_us() is Renderer.last_pass_times_us",
-            &edge::Renderer::last_pass_times_us))
         .def_prop_ro("last_pass_times_frame", &edge::Renderer::last_pass_times_frame,
             "The frame (frame_serial) last_pass_times_us is of; 0 for none")
-        .def("get_pass_times_us", pyedge::deprecated("Renderer.get_pass_times_us(f) is Renderer.pass_times_us(f)",
-            &edge::Renderer::pass_times_us), "frame"_a)
         .def("pass_times_us", &edge::Renderer::pass_times_us, "frame"_a,
             "The per-pass GPU times (microseconds, begin_pass order) of frame `frame` (as frame_serial numbers it) once the "
             "GPU has drawn it and they are read back: after finish_frame, or with frames in flight once the frame is waited "
@@ -489,15 +483,10 @@ void bind_renderer(nb::module_ &m)
             "target"_a, "clear_state"_a, "pass_type"_a)
         .def("end_pass", &edge::Renderer::end_pass)
         .def("create_texture",
-            [](edge::Renderer &self, int width, int height, edge::PixelFormat pixel_format, std::optional<bool> dynamic,
-                std::optional<bool> writeonly) {
-                if (dynamic || writeonly)
-                    pyedge::warn_deprecated("create_texture: dynamic and writeonly do nothing; leave them out");
+            [](edge::Renderer &self, int width, int height, edge::PixelFormat pixel_format) {
                 return self.create_texture(width, height, pixel_format);
             },
-            "width"_a, "height"_a,
-            "pixel_format"_a = edge::DEFAULT_PIXEL_FORMAT,
-            "dynamic"_a = nb::none(), "writeonly"_a = nb::none())
+            "width"_a, "height"_a, "pixel_format"_a = edge::DEFAULT_PIXEL_FORMAT)
         .def("load_texture", [](edge::Renderer &self, std::string const &filename, bool compress) {
             return edge::Texture::load_from_file(self.shared_from_this(), filename, compress);
         }, "filename"_a, "compress"_a = true)
@@ -508,22 +497,18 @@ void bind_renderer(nb::module_ &m)
             [](edge::Renderer &self, std::string const &dir, std::string const &name) { return self.load_shader_program(dir, name); },
             "dir"_a, "name"_a, "The program of <dir>/<name>.vert.spv and .frag.spv; RuntimeError naming a file that is not there.")
         .def("create_vertex_buffer",
-            [](edge::Renderer &self, unsigned vertex_format, size_t size, bool dynamic, std::optional<bool> writeonly) {
-                if (writeonly)
-                    pyedge::warn_deprecated("create_vertex_buffer: writeonly does nothing; leave it out");
+            [](edge::Renderer &self, unsigned vertex_format, size_t size, bool dynamic) {
                 edge::VertexTraits const *traits = resolve_vertex_traits(vertex_format);
                 return self.create_vertex_buffer(traits, size, dynamic ? edge::BufferUsage::DYNAMIC : edge::BufferUsage::STATIC);
             },
-            "vertex_format"_a, "size"_a, "dynamic"_a = false, "writeonly"_a = nb::none(),
+            "vertex_format"_a, "size"_a, "dynamic"_a = false,
             "A buffer of size bytes; dynamic: one rewritten every frame or so.")
         .def("create_index_buffer",
-            [](edge::Renderer &self, size_t size, edge::IndexFormat index_format, bool dynamic, std::optional<bool> writeonly) {
-                if (writeonly)
-                    pyedge::warn_deprecated("create_index_buffer: writeonly does nothing; leave it out");
+            [](edge::Renderer &self, size_t size, edge::IndexFormat index_format, bool dynamic) {
                 return self.create_index_buffer(index_format, size, dynamic ? edge::BufferUsage::DYNAMIC : edge::BufferUsage::STATIC);
             },
             "size"_a, "index_format"_a = edge::IndexFormat::U16,
-            "dynamic"_a = false, "writeonly"_a = nb::none(),
+            "dynamic"_a = false,
             "A buffer of size bytes; dynamic: one rewritten every frame or so.")
         .def("create_draw_call", &edge::Renderer::create_draw_call)
         .def("create_scheduler", [](edge::Renderer &self) {

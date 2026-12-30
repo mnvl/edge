@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2004-2026 Manvel Avetisian
 
-"""Model.build_octree(world) is the geometry draw(world) puts on screen, at the current pose.
+"""Model.triangles(world) is the geometry draw(world) puts on screen, at the current pose.
 
-The oracle is the renderer.  The octree's triangles, projected through the
+The oracle is the renderer.  The model's triangles, projected through the
 camera that drew the model and filled, must cover exactly the pixels the
 model was drawn on -- up to the one-pixel band along the silhouette, where
 two coverage rules may disagree.  And rays from the eye through a sample of
-pixels, cast into the octree as a simulated lidar casts them, must hit where
+pixels, cast into an octree of them as a simulated lidar casts them, must hit where
 the model was drawn and miss where it was not.  A simulation casts its lidar
-into these octrees (an animated character per pose), so an
-octree of any other pose -- the bind pose, say -- is a wrong collider.
+into such octrees (an animated character per pose), so the
+triangles of any other pose -- the bind pose, say -- is a wrong collider.
 
 (Rays are sampled, not cast for every pixel: rove's segment query costs
 some 300 us a ray on a 60k-triangle mesh.)
@@ -36,8 +36,18 @@ def renderer():
     return renderer
 
 
-def _box(b) -> tuple[np.ndarray, np.ndarray]:
-    return np.array([b.lo.x, b.lo.y, b.lo.z]), np.array([b.hi.x, b.hi.y, b.hi.z])
+def _box(triangles: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    return triangles.reshape(-1, 3).min(axis=0), triangles.reshape(-1, 3).max(axis=0)
+
+
+def _octree(triangles: np.ndarray, meshes: np.ndarray):
+    """What a program makes of a model's triangles: here pyrove's octree, each triangle with its mesh."""
+    lo, hi = _box(triangles)
+    octree = pyrove.OctreeTriangle3(pyrove.aabb3(pyrove.vec3(*lo.tolist()), pyrove.vec3(*hi.tolist())), 16, 1e-5)
+    for (a, b, c), mesh in zip(triangles.tolist(), meshes.tolist()):
+        octree.insert(pyrove.triangle3(pyrove.vec3(*a), pyrove.vec3(*b), pyrove.vec3(*c)), mesh)
+    octree.build()
+    return octree
 
 
 def _grow(mask: np.ndarray, pixels: int) -> np.ndarray:
@@ -61,7 +71,8 @@ def _band(mask: np.ndarray) -> np.ndarray:
 
 
 def _drawn_and_filled(renderer, scheduler, model, world, view_dir) -> tuple[np.ndarray, np.ndarray]:
-    lo, hi = _box(model.bounds(world))
+    bounds = model.bounds(world)
+    lo, hi = np.array([bounds.lo.x, bounds.lo.y, bounds.lo.z]), np.array([bounds.hi.x, bounds.hi.y, bounds.hi.z])
     centre, radius = (lo + hi) / 2, np.linalg.norm(hi - lo) / 2
     eye = centre + np.asarray(view_dir, float) / np.linalg.norm(view_dir) * 3.0 * radius
     camera = pyedge.Camera()
@@ -82,11 +93,11 @@ def _drawn_and_filled(renderer, scheduler, model, world, view_dir) -> tuple[np.n
     drawn = np.any(bgrx[..., 2::-1] != np.array(CLEAR, np.uint8), axis=-1)
 
     view_projection = camera.projection_matrix.to_numpy() @ camera.view_matrix.to_numpy()
-    octree = model.build_octree(world)
+    triangles, meshes = model.triangles(world)
+    assert triangles.dtype == np.float32 and triangles.shape == (len(meshes), 3, 3) and meshes.dtype == np.int32
+    octree = _octree(triangles, meshes)
 
-    # The octree's triangles, projected and filled.
-    triangles = np.array([[(v.x, v.y, v.z) for v in (tri.A, tri.B, tri.C)]
-                          for tri, _ in octree.query_aabb_items(octree.bounds)])
+    # The triangles, projected and filled.
     clip = np.c_[triangles.reshape(-1, 3), np.ones(len(triangles) * 3)] @ view_projection.T
     assert np.all(clip[:, 3] > 0), "a triangle reaches behind the camera"
     px = np.stack([(clip[:, 0] / clip[:, 3] + 1) / 2 * SIZE, (1 - clip[:, 1] / clip[:, 3]) / 2 * SIZE], -1)
@@ -124,8 +135,8 @@ def _assert_collider_is_the_drawing(renderer, scheduler, model, world, what):
         band = _band(drawn)
         wrong = (drawn != filled) & ~band
         assert wrong.sum() <= 0.005 * drawn.sum(), (
-            f"{what}, view {view_dir}: {wrong.sum()} pixels where the octree and the drawing disagree "
-            f"({(filled & ~drawn & ~band).sum()} octree only, {(drawn & ~filled & ~band).sum()} drawing only) "
+            f"{what}, view {view_dir}: {wrong.sum()} pixels where the triangles and the drawing disagree "
+            f"({(filled & ~drawn & ~band).sum()} triangles only, {(drawn & ~filled & ~band).sum()} drawing only) "
             f"of {drawn.sum()} drawn")
 
 
@@ -143,7 +154,7 @@ def _world():
     ("Dance", 1.1),
     ("Idle", 2.0),
 ])
-def test_animated_octree_is_the_drawn_pose(renderer, animation, time):
+def test_the_triangles_of_an_animated_model_are_the_drawn_pose(renderer, animation, time):
     scheduler = renderer.create_scheduler()
     model = pyedge.AnimatedModelPTBNJWT(renderer)
     model.load_from_gltf(str(EDGE_TEST / "test_figure.glb"))
@@ -154,7 +165,7 @@ def test_animated_octree_is_the_drawn_pose(renderer, animation, time):
 
 
 @pytest.mark.parametrize("asset", ["cone.glb", "cylinder_30_degrees.glb", "test_figure.glb"])
-def test_static_octree_is_the_drawn_mesh(renderer, asset):
+def test_the_triangles_of_a_static_model_are_the_drawn_mesh(renderer, asset):
     scheduler = renderer.create_scheduler()
     model = pyedge.StaticModelPTBNT(renderer)
     model.load_from_gltf(str(EDGE_TEST / asset))
@@ -162,13 +173,13 @@ def test_static_octree_is_the_drawn_mesh(renderer, asset):
     _assert_collider_is_the_drawing(renderer, scheduler, model, _world(), asset)
 
 
-def test_animated_octree_follows_the_pose(renderer):
+def test_the_triangles_of_an_animated_model_follow_the_pose(renderer):
     model = pyedge.AnimatedModelPTBNJWT(renderer)
     model.load_from_gltf(str(EDGE_TEST / "test_figure.glb"))
     walk = {a.name: a for a in model.animations}["Walk"]
     world = _world()
     walk.pose(0.1)
-    a = _box(model.build_octree(world).bounds)
+    a = _box(model.triangles(world)[0])
     walk.pose(0.6)
-    b = _box(model.build_octree(world).bounds)
-    assert not np.allclose(np.r_[a], np.r_[b], atol=1e-3), "the octree did not move with the animation"
+    b = _box(model.triangles(world)[0])
+    assert not np.allclose(np.r_[a], np.r_[b], atol=1e-3), "the triangles did not move with the animation"

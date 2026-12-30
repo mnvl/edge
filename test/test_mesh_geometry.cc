@@ -28,6 +28,7 @@
 #include "test_fixture.h"
 #include "vertex.h"
 #include "vertex_buffer.h"
+#include "test_triangles.h"
 
 using namespace edge;
 
@@ -144,8 +145,8 @@ BOOST_FIXTURE_TEST_CASE(vertices_given_to_an_instance_are_its_own, NullCache)
 		expected[i].position = given[i].position;
 	BOOST_CHECK(bytes_of(mb.vertices()) == bytes_of(expected));
 	BOOST_CHECK(contents(*mb.vertex_buffer()) == bytes_of(expected));
-	BOOST_TEST(b->build_octree(identity()).bounds().lo.x >= 70.0f);          // (under the model's node, which scales it)
-	BOOST_TEST(a->build_octree(identity()).bounds().lo.x < 10.0f);
+	BOOST_TEST(least_corner(triangles_of(*b, identity())).x >= 70.0f);          // (under the model's node, which scales it)
+	BOOST_TEST(least_corner(triangles_of(*a, identity())).x < 10.0f);
 	// another instance has the prototype's
 	BOOST_CHECK(mesh_of(load()).vertices().data() == ma.vertices().data());
 }

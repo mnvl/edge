@@ -20,6 +20,7 @@
 #include "static_mesh.h"
 #include "static_model.h"
 #include "test_fixture.h"
+#include "test_triangles.h"
 
 namespace
 {
@@ -192,7 +193,7 @@ BOOST_AUTO_TEST_CASE(an_instance_matches_a_direct_load)
 	rove::aabb<3> const a = instance->bounds(world);
 	rove::aabb<3> const b = direct->bounds(world);
 	BOOST_CHECK(std::memcmp(&a, &b, sizeof(a)) == 0);
-	BOOST_CHECK_EQUAL(instance->build_octree(world).size(), direct->build_octree(world).size());
+	BOOST_CHECK_EQUAL(triangles_of(*instance, world).size(), triangles_of(*direct, world).size());
 }
 
 BOOST_AUTO_TEST_CASE(each_instance_poses_alone)

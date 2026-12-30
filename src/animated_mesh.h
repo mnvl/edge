@@ -89,8 +89,8 @@ public:
 	V skinned_vertex(V const &vertex, std::span<rove::matrix<4,4> const> skin_matrices) const;
 
 	/// The triangles of level @p lod over the skinned vertices: the pose draw() shows.
-	void insert_triangles(Mesh::octree_type &octree, int id, std::vector<std::shared_ptr<Joint>> const &joints,
-		Joint const &owner, rove::matrix<4,4> const &world_matrix, unsigned lod) const override;
+	void for_each_triangle(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &owner,
+		rove::matrix<4,4> const &world_matrix, unsigned lod, Mesh::triangle_visitor const &visit) const override;
 
 	/// The matrices draw() hands vertex_skin.glsl, one per skin joint.  For a model set to a cached pose (Model::set_cached_pose()) the
 	/// palette in the mesh's pose cache, worked out by the first instance to stand in that pose.  Otherwise for the pose the model's joints

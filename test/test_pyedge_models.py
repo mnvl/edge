@@ -140,7 +140,7 @@ def test_model_data_loads_into_a_static_model_with_and_without_a_file(tmp_path: 
         pyedge.StaticModelPNT(renderer).load(data)
 
 
-def test_static_model_octree_build_and_query():
+def test_the_triangles_of_a_static_model_are_arrays_placed_by_the_world_matrix():
     renderer = pyedge.Renderer(backend="null")
 
     model = pyedge.StaticModelPTBNT(renderer)
@@ -149,21 +149,19 @@ def test_static_model_octree_build_and_query():
     world = pyrove.mat4()
     world.identity()
 
-    octree = model.build_octree(world)
-    assert octree.size > 0
+    triangles, meshes = model.triangles(world)
+    assert triangles.dtype == np.float32 and triangles.shape == (2, 3, 3)
+    assert meshes.dtype == np.int32 and meshes.tolist() == [0, 0]
+    bounds = model.bounds(world)
+    assert np.allclose(triangles.reshape(-1, 3).min(axis=0), (bounds.lo.x, bounds.lo.y, bounds.lo.z), atol=1e-5)
+    assert np.allclose(triangles.reshape(-1, 3).max(axis=0), (bounds.hi.x, bounds.hi.y, bounds.hi.z), atol=1e-5)
 
-    bounds = octree.bounds
-    hits_aabb = octree.query_aabb(bounds)
-    assert len(hits_aabb) > 0
-
-    items = octree.query_aabb_items(bounds)
-    assert len(items) > 0
-    triangle, mesh_id = items[0]
-    assert type(triangle).__name__ == "triangle3"
-
-    sphere = pyrove.sphere3(bounds.centre(), 10.0)
-    hits_sphere = octree.query_sphere(sphere)
-    assert len(hits_sphere) > 0
+    world.translate(5.0, 0.0, 0.0)
+    moved, _ = model.triangles(world)
+    assert np.allclose(moved - triangles, (5.0, 0.0, 0.0), atol=1e-5)
+    # the arrays are the caller's: they outlive the model and can be written
+    del model
+    moved[0, 0, 0] = 1.0
 
 
 def test_load_model_gives_the_class_the_file_is(tmp_path):

@@ -12,7 +12,6 @@
 #include <string_view>
 #include <vector>
 #include <memory>
-#include <rove/octree.h>
 #include <rove/triangle.h>
 #include "animated_mesh_cache.h"
 #include "joint.h"
@@ -155,7 +154,7 @@ public:
 	bool posed_by_hand() const { return posed_by_hand_; }
 
 	/// Builds the joints of the cached pose if nobody has: a cached pose does not sample or build them until they are read.  What reads them
-	/// -- joints[i]->matrix, a mix on top of the pose -- calls this first; joint_by_*, bounds() and build_octree() do.  The joints
+	/// -- joints[i]->matrix, a mix on top of the pose -- calls this first; joint_by_*, bounds() and for_each_triangle() do.  The joints
 	/// are logically the pose's, not state: so it is const.  Nothing to do when the joints are built.
 	void ensure_joints() const;
 
@@ -218,16 +217,12 @@ public:
 	/// A level past the last is the last.
 	float lod_error(unsigned lod) const;
 
-	using octree_type = Mesh::octree_type;
-
-	/// A collision octree of the triangles draw(camera, @p world_matrix, @p lod)
-	/// would draw (a level past a mesh's last is its last), at the pose Animation::pose() last set (Mesh::insert_triangles):
-	/// a skinned mesh skinned, not in its bind pose.  Each triangle's payload
-	/// is the index of its mesh among the joints that hold one, in joint order;
-	/// the root box is bounds(@p world_matrix), whatever the level: a level's
-	/// triangles are of the mesh's own vertices.
-	/// @throws std::runtime_error if the model has no triangles.
-	octree_type build_octree(rove::matrix<4,4> const &world_matrix, unsigned lod = 0) const;
+	/// Each triangle draw(camera, @p world_matrix, @p lod) would draw (a level past a mesh's last is its last), placed, at the pose
+	/// Animation::pose() last set: a skinned mesh skinned on the CPU, not in its bind pose.  @p visit is given the triangle and the
+	/// index of its mesh among the joints that hold one, in joint order.  What a program builds of them (a collision octree, a
+	/// navigation mesh, a physics engine's shape) is its own; a model of no triangles visits nothing.
+	void for_each_triangle(rove::matrix<4,4> const &world_matrix, unsigned lod,
+		std::function<void(rove::triangle<3> const &, int mesh)> const &visit) const;
 
 protected:
 	std::shared_ptr<Renderer> const renderer_;

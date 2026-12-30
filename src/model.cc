@@ -765,7 +765,7 @@ void Model::load(ModelData const &serialized, bool keep_cpu_copy, bool pose_boxe
 
 	bind_animations();
 	// A joint's matrix is its node's local transform until the hierarchy is
-	// composed; draw(), the bounds and the octree read the composed one.
+	// composed; draw(), the bounds and the triangles walked read the composed one.
 	rebuild_joints();
 	forget_posing();
 }
@@ -1011,25 +1011,20 @@ rove::aabb<3> Model::bounds(rove::matrix<4,4> const &world_matrix) const
 	return bounds;
 }
 
-Model::octree_type Model::build_octree(rove::matrix<4,4> const &world_matrix, unsigned lod) const
+void Model::for_each_triangle(rove::matrix<4,4> const &world_matrix, unsigned lod,
+	std::function<void(rove::triangle<3> const &, int)> const &visit) const
 {
-	octree_type octree(bounds(world_matrix), 16, rove::scalar(1e-5));
-	int mesh_id = 0;
+	ensure_joints();
+	int mesh_index = 0;
 	for (auto const &joint : joints())
 	{
 		if (std::shared_ptr<Mesh> mesh_ptr = joint->mesh.lock())
 		{
-			mesh_ptr->insert_triangles(octree, mesh_id++, joints(), *joint, world_matrix, lod);
+			int const index = mesh_index++;
+			mesh_ptr->for_each_triangle(joints(), *joint, world_matrix, lod,
+				[&](rove::triangle<3> const &triangle) { visit(triangle, index); });
 		}
 	}
-
-	if (octree.size() == 0)
-	{
-		throw std::runtime_error("failed to build octree: no mesh triangles found in model");
-	}
-
-	octree.build();
-	return octree;
 }
 
 }

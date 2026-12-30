@@ -386,15 +386,15 @@ rove::aabb<3> BasicAnimatedMesh<V>::exact_bounds(std::vector<std::shared_ptr<Joi
 }
 
 template <skinned_vertex_layout V>
-void BasicAnimatedMesh<V>::insert_triangles(Mesh::octree_type &octree, int id, std::vector<std::shared_ptr<Joint>> const &joints,
-	Joint const &, rove::matrix<4,4> const &world_matrix, unsigned lod) const
+void BasicAnimatedMesh<V>::for_each_triangle(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &,
+	rove::matrix<4,4> const &world_matrix, unsigned lod, Mesh::triangle_visitor const &visit) const
 {
 	std::vector<SkinnedVertex> const vertices = skin(joints);
 	TriangleIterator<SkinnedVertex, typename BasicAnimatedMesh<V>::index_type, Mesh::Triangles>
 		tris(vertices, this->indices(), this->triangles_of_lod(lod), world_matrix);
 	for (auto const &tri : tris)
 	{
-		octree.insert(tri, id);
+		visit(tri);
 	}
 }
 

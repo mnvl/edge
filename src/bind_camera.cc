@@ -59,17 +59,13 @@ void bind_camera(nb::module_ &m)
             "The camera that draws face 0 to 5 (+x, -x, +y, -y, +z, -z) of a cube target from eye: a square right angle, turned so that "
             "a shader samples the cube in world direction d by edge_cube_direction(d) (edge_cube.glsl). IndexError for another face.")
         // the names before 2026-11
-        .def("get_view_matrix", pyedge::deprecated("Camera.get_view_matrix() is Camera.view_matrix", view_matrix))
-        .def("get_inverted_view_matrix", pyedge::deprecated("Camera.get_inverted_view_matrix() is Camera.inverted_view_matrix",
-            inverted_view_matrix))
-        .def("get_billboard_matrix", pyedge::deprecated("Camera.get_billboard_matrix() is Camera.billboard_matrix", billboard_matrix))
-        .def("get_projection_matrix", pyedge::deprecated("Camera.get_projection_matrix() is Camera.projection_matrix", projection_matrix))
-        .def("get_inverted_projection_matrix", pyedge::deprecated(
-            "Camera.get_inverted_projection_matrix() is Camera.inverted_projection_matrix", inverted_projection_matrix))
-        .def("get_eye_point", pyedge::deprecated("Camera.get_eye_point() is Camera.eye_point", eye_point))
-        .def("get_up_dir", pyedge::deprecated("Camera.get_up_dir() is Camera.up_dir", up_dir))
-        .def("get_view_dir", pyedge::deprecated("Camera.get_view_dir() is Camera.view_dir", view_dir))
-        .def("get_cross_dir", pyedge::deprecated("Camera.get_cross_dir() is Camera.cross_dir", cross_dir))
-        .def("set_eye_lookat_up", pyedge::deprecated("Camera.set_eye_lookat_up() is Camera.look_at()", &Camera::look_at),
-            "eye"_a, "lookat"_a, "up"_a);
+
+
+
+
+
+
+
+
+;
 }

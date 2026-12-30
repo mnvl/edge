@@ -3,7 +3,7 @@
 
 """pyedge reaches what edge's renderer has: frames submitted without waiting and kept in flight, the frame constants and global
 textures every shader reads, a material's own parameters, instanced draws, blended draws in order, debug lines; and its long calls
-(finishing a frame, downloads, loading models, building octrees) let other Python threads run.
+(finishing a frame, downloads, loading models, walking triangles) let other Python threads run.
 
 The oracle is the GPU's pixels, drawn with the test shaders the C++ tests draw with ($EDGE_TEST_SHADER_DIR, set by ctest)."""
 import os
@@ -421,8 +421,8 @@ def test_a_caches_first_load_lets_python_run(renderer):
     assert isinstance(model, pyedge.AnimatedModelPTBNJWT)
 
 
-def test_building_an_octree_lets_python_run(renderer):
-    n = 700
+def test_walking_the_triangles_lets_python_run(renderer):
+    n = 1400
     data = pyedge.ModelData()
     ys, xs = np.mgrid[0:n + 1, 0:n + 1].astype(np.float32)
     positions = np.stack([xs.ravel(), ys.ravel(), np.zeros(xs.size, np.float32)], axis=1)
@@ -432,5 +432,5 @@ def test_building_an_octree_lets_python_run(renderer):
     model = pyedge.StaticModelPTBNT(renderer)
     model.load(data)
     out = {}
-    _assert_runs_alongside(lambda: out.setdefault("tree", model.build_octree(identity())), "build_octree")
-    assert out["tree"].size == 2 * n * n
+    _assert_runs_alongside(lambda: out.setdefault("triangles", model.triangles(identity())), "triangles")
+    assert out["triangles"][0].shape == (2 * n * n, 3, 3)

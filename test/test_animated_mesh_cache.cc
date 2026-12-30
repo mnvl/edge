@@ -22,6 +22,7 @@
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "test_fixture.h"
+#include "test_triangles.h"
 
 namespace
 {
@@ -248,7 +249,7 @@ BOOST_AUTO_TEST_CASE(whoever_reads_the_joints_of_a_hit_sees_the_pose)
 	skinned(*b)[0]->skin_matrices();      // a hit: b's joints are not built
 	Reference const ref(rig, 0, 62);
 	std::uint64_t const serial = b->pose_serial();
-	// the named lookup, the bounds and the collision octree all read the joints
+	// the named lookup, the bounds and the triangles walked all read the joints
 	std::string const name = ref.model->joints()[3]->name;
 	BOOST_TEST(same(b->joint_by_name(name)->matrix, ref.model->joint_by_name(name)->matrix));
 	BOOST_TEST(b->pose_serial() != serial);      // built now
@@ -263,7 +264,7 @@ BOOST_AUTO_TEST_CASE(whoever_reads_the_joints_of_a_hit_sees_the_pose)
 	auto c = rig.instance();
 	c->set_cached_pose(0, 0.625f);
 	skinned(*c)[0]->skin_matrices();
-	BOOST_TEST(c->build_octree(world).bounds().lo.i[1] == ref.model->build_octree(world).bounds().lo.i[1]);
+	BOOST_TEST(least_corner(triangles_of(*c, world)).i[1] == least_corner(triangles_of(*ref.model, world)).i[1]);
 	// and the palette of the mesh is the same pose all the while
 	std::vector<mesh_type *> const mb = skinned(*b), mr = skinned(*ref.model);
 	for (std::size_t k = 0; k < mb.size(); ++k)

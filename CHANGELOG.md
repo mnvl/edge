@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `Model::for_each_triangle(world, lod, visit)`: each triangle the model would draw, placed, at the current pose (a skinned mesh
+  skinned), with its mesh's number; pyedge's `Model.triangles(world, lod)` gives them as a float32 array `(n, 3, 3)` and an int32 array
+  of the meshes. What a program builds of them (an octree, a navigation mesh, a physics shape) is its own.
 - A model made by hand, as data: `add_geometry(model, name, format, vertices, indices, material)` adds a static mesh of the vertex
   components of your choice and a joint that holds it to a `ModelData`, `append_geometry()` more triangles to a mesh, in a group of
   their own (`model_data.h`). pyedge: `ModelData` (`add_material`, `add_geometry`, `append_geometry` of numpy arrays, `write_file`,
@@ -121,6 +124,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
+- `Model::build_octree()`, `Mesh::insert_triangles()` and `Model::octree_type` (pyedge's `Model.build_octree()`): edge gives the
+  triangles (`for_each_triangle()`, `Model.triangles()`) and builds no collision structure. A `rove::octree` of them is
+  `octree(model.bounds(world), 16, 1e-5)`, an `insert(triangle, mesh)` for each, and `build()`.
+- pyedge's names of before 2026-11, which warned for a release: `get_x()` of what is a property (`Camera.get_view_matrix()`,
+  `Material.get_parameters()`, `Renderer.get_default_render_target()`, ...), `Model.get_bounds()`, `get_material()`, `get_joint()`,
+  `set_animation_time()`, `set_all_material_shader_program()`, `clear_all_material_shader_program()`,
+  `set_all_material_extra_parameter()`, `Animation.set_time()`, `Camera.set_eye_lookat_up()`, and the arguments that did nothing
+  (`writeonly`, `create_texture`'s `dynamic`).
 - What a model kept from COLLADA and glTF filled with constants: `Joint::transforms`, `Joint::transform_by_sid()`, `Sampler::sid()` and
   `JointTransformData`; the `id` of a mesh and of a joint (`Mesh::id()`, `Joint::id`, `Model::mesh_by_id()`, `Model::joint_by_id()`,
   pyedge's `Mesh.id` and `Joint.id`): they are known by name (`mesh_by_name()`, `joint_by_name()`; one the file does not name is still

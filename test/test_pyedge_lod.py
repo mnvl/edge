@@ -125,18 +125,18 @@ def test_a_models_levels_scaled_as_placed_are_chosen_where_each_error_fits(tmp_p
 
 
 @needs_convert
-def test_an_octree_is_of_the_level_asked_for_and_of_level_zero_unasked(tmp_path):
+def test_the_triangles_are_of_the_level_asked_for_and_of_level_zero_unasked(tmp_path):
     edge_file = tmp_path / "m.edge"
     triangles = pyedge.convert_gltf_to_edge(str(SKINNED), str(edge_file), lods=[0.5, 0.2])
     model = pyedge.AnimatedModelPTBNJWT(_renderer())
     model.load_from_file(str(edge_file))
     world = pyrove.mat4()
     world.identity()
-    assert [model.build_octree(world, level).size for level in range(3)] == list(triangles)
-    assert model.build_octree(world).size == triangles[0]
-    assert model.build_octree(world, lod=9).size == triangles[2]
+    assert [len(model.triangles(world, level)[1]) for level in range(3)] == list(triangles)
+    assert len(model.triangles(world)[1]) == triangles[0]
+    assert len(model.triangles(world, lod=9)[1]) == triangles[2]
     with pytest.raises(TypeError):
-        model.build_octree(world, -1)
+        model.triangles(world, -1)
 
 
 def test_a_pixel_s_span_and_a_placement_s_scale_reach_python():
