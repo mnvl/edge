@@ -63,12 +63,8 @@ SET(EDGE_CORE_SOURCES
   material.h
   mesh.cc
   mesh.h
-  mesh_builder.cc
-  mesh_builder.h
   model.cc
   model.h
-  model_builder.cc
-  model_builder.h
   model_cache.cc
   model_cache.h
   null_index_buffer.cc
@@ -137,7 +133,7 @@ SET(EDGE_PYTHON_BINDINGS_SOURCE
   bind_log.cc
   bind_lod.cc
   bind_material.cc
-  bind_mesh_builder.cc
+  bind_model_data.cc
   bind_model.cc
   bind_renderer.cc
   bind_shader_program.cc

@@ -20,7 +20,7 @@ NB_MODULE(_pyedge, m)
     bind_texture(m);
     bind_shader_program(m);
     bind_material(m);
-    bind_mesh_builder(m);
+    bind_model_data(m);
     bind_draw_call(m);
     bind_animation(m);
     bind_model(m);

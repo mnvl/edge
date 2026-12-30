@@ -9,12 +9,15 @@
 | `StaticModelPTBNTC` | + Color (glTF `COLOR_0`, a vec4 at shader location 10) | For a material's own shader that reads vertex colors |
 | `AnimatedModelPNJWT` | + JointIndices, JointWeights | Skeletal animation |
 | `AnimatedModelPTBNJWT` | + Tangent, Binormal, JointIndices, JointWeights | Skeletal animation with normal maps |
-| `ModelBuilder` | any | Programmatic construction (CPU-side only) |
 
-## ModelBuilder Workflow
+`ModelData` is a model in memory, of no renderer: what the glTF reader gives, the asset tools change and a `.edge` file holds
+(`model_data.h`). A model class loads one with `load()`.
 
-ModelBuilder constructs geometry from numpy arrays but **cannot render directly**.
-The workflow is: build -> save to `.edge` -> load with a StaticModel/AnimatedModel for rendering.
+## A model made by hand
+
+`ModelData.add_geometry()` makes a mesh from numpy arrays, and a joint that holds it. The data **does not draw**: a
+`StaticModelPTBNT` loads it, directly or from the `.edge` file it was written to. (In C++: `edge::add_geometry()` and
+`edge::append_geometry()`, with the vertex components of your choice.)
 
 ```python
 import pyedge
@@ -24,28 +27,24 @@ renderer = pyedge.create_renderer(64, 64, backend="auto", offscreen=True)
 scheduler = renderer.create_scheduler()
 
 # Build
-builder = pyedge.ModelBuilder(renderer)
-material = renderer.create_material()
-material.name = "floor"
-material.set_diffuse_texture("textures/floor.png")
-
-mesh = builder.add_mesh_builder("floor", "floor")
-mesh.set_vertices_numpy(
+data = pyedge.ModelData()
+floor = data.add_material("floor")
+data.add_geometry(
+    "floor",
     positions,                     # [N, 3] float32
+    indices,                       # [M] or [T, 3], uint16 or uint32
     normals=normals,               # [N, 3] float32
     texcoords=texcoords,           # [N, 2] float32
-    tangents=tangents,             # [N, 3] float32  (for PTBNT)
-    binormals=binormals,           # [N, 3] float32  (for PTBNT)
+    tangents=tangents,             # [N, 3] float32
+    binormals=binormals,           # [N, 3] float32
+    material=floor,
 )
-mesh.set_indices_numpy(indices)    # [M] uint32  or  [T, 3] uint16/uint32
-mesh.set_default_triangles(material)
-builder.attach_mesh_to_joint(mesh)
-
-builder.save_to_file("scene.edge")
+data.write_file("scene.edge")      # to keep it; not needed to draw it
 
 # Render
 model = pyedge.StaticModelPTBNT(renderer)
-model.load_from_file("scene.edge")
+model.load(data)                   # or model.load_from_file("scene.edge")
+model.material(floor).set_diffuse_texture("textures/floor.png")
 model.check()
 model.always_visible = True
 

@@ -129,7 +129,7 @@ downloaded texture is a NumPy array (`texture.to_numpy()`). `examples/` has comp
 | [docs/coordinates.md](https://github.com/mnvl/edge/blob/main/docs/coordinates.md) | World and clip space, matrix order, the viewport flip, winding, pixel formats |
 | [docs/shaders.md](https://github.com/mnvl/edge/blob/main/docs/shaders.md) | Writing shaders against `edge.glsl` |
 | [docs/render-targets.md](https://github.com/mnvl/edge/blob/main/docs/render-targets.md) | Targets of several colours, layers and cube faces |
-| [docs/models.md](https://github.com/mnvl/edge/blob/main/docs/models.md) | Model types, `ModelBuilder`, the `.edge` format |
+| [docs/models.md](https://github.com/mnvl/edge/blob/main/docs/models.md) | Model types, `ModelData`, the `.edge` format |
 | [docs/python.md](https://github.com/mnvl/edge/blob/main/docs/python.md) | pyedge |
 | [docs/tools.md](https://github.com/mnvl/edge/blob/main/docs/tools.md) | `edge_shot`, `edge_convert`, CMake helpers for a game |
 | [docs/logging.md](https://github.com/mnvl/edge/blob/main/docs/logging.md) | The log and its levels |

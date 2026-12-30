@@ -379,7 +379,7 @@ std::string BasicStaticMesh<T>::serialization_type() const
 template <vertex_layout T>
 std::string BasicStaticMesh<T>::class_serialization_type()
 {
-	return std::string("static_mesh:") + std::to_string(static_cast<unsigned>(vertex_type::FORMAT));
+	return static_mesh_type(vertex_type::FORMAT);
 }
 
 template <vertex_layout T>

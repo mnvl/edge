@@ -584,4 +584,91 @@ std::shared_ptr<Material> import_material(MaterialData const &serialized, std::v
 	return material_ptr;
 }
 
+std::string static_mesh_type(GenericVertex::format_type format)
+{
+	return "static_mesh:" + std::to_string(static_cast<unsigned>(format));
+}
+
+namespace
+{
+
+/// What add_geometry() and append_geometry() refuse of the triangles of a mesh: std::invalid_argument.
+void check_geometry(ModelData const &model, std::vector<GenericVertex> const &vertices, std::vector<unsigned> const &indices, std::int64_t material)
+{
+	if (vertices.empty() || indices.empty())
+		throw std::invalid_argument("geometry of " + std::to_string(vertices.size()) + " vertices and " + std::to_string(indices.size()) + " indices");
+	if (indices.size() % 3 != 0)
+		throw std::invalid_argument(std::to_string(indices.size()) + " indices are not triangles");
+	for (unsigned const index : indices)
+		if (index >= vertices.size())
+			throw std::invalid_argument("index " + std::to_string(index) + " of " + std::to_string(vertices.size()) + " vertices");
+	for (GenericVertex const &vertex : vertices)
+		if (!rove::is_finite(vertex.position))
+			throw std::invalid_argument("a vertex position that is not finite");
+	if (material < -1 || (material >= 0 && static_cast<std::uint64_t>(material) >= model.materials.size()))
+		throw std::invalid_argument("material " + std::to_string(material) + " of a model of " + std::to_string(model.materials.size()));
+}
+
+/// The group of the triangles @p indices list, which follow @p vertex_offset vertices and @p index_offset indices: of the vertices from
+/// the least it names to the most.
+TrianglesData triangles_group(std::size_t vertex_offset, std::size_t index_offset, std::vector<unsigned> const &indices, std::int64_t material)
+{
+	auto const [least, most] = std::minmax_element(indices.begin(), indices.end());
+	TrianglesData group;
+	group.material_index = material;
+	group.minimal_vertex_index = vertex_offset + *least;
+	group.vertices_count = *most - *least + 1;
+	group.first_index_offset = index_offset;
+	group.triangles_count = indices.size() / 3;
+	return group;
+}
+
+}
+
+std::size_t add_geometry(ModelData &model, std::string const &name, GenericVertex::format_type format,
+	std::vector<GenericVertex> const &vertices, std::vector<unsigned> const &indices, std::int64_t material)
+{
+	if (!(format & GenericVertex::FORMAT_POSITION))
+		throw std::invalid_argument("a mesh of " + format_components_string(format) + ": no position");
+	if (format & (GenericVertex::FORMAT_JOINT_INDICES | GenericVertex::FORMAT_JOINT_WEIGHTS))
+		throw std::invalid_argument("a mesh of " + format_components_string(format) + ": a mesh made by hand has no skin");
+	check_geometry(model, vertices, indices, material);
+
+	MeshData mesh;
+	mesh.serialization_type = static_mesh_type(format);
+	mesh.id = name;
+	mesh.name = name;
+	mesh.bind_shape_matrix.identity();
+	mesh.vertices = vertices;
+	mesh.indices = indices;
+	mesh.triangles.push_back(triangles_group(0, 0, indices, material));
+
+	JointData joint;
+	joint.index = model.joints.size();
+	joint.id = name;
+	joint.name = name;
+	joint.mesh_index = static_cast<std::int64_t>(model.meshes.size());
+	joint.matrix.identity();
+
+	model.meshes.push_back(std::move(mesh));
+	model.joints.push_back(std::move(joint));
+	return model.meshes.size() - 1;
+}
+
+void append_geometry(ModelData &model, std::size_t mesh_index, std::vector<GenericVertex> const &vertices, std::vector<unsigned> const &indices,
+	std::int64_t material)
+{
+	MeshData &mesh = model.meshes.at(mesh_index);
+	check_geometry(model, vertices, indices, material);
+	std::size_t const vertex_offset = mesh.vertices.size(), index_offset = mesh.indices.size();
+	if (vertex_offset + vertices.size() > std::numeric_limits<unsigned>::max())
+		throw std::invalid_argument("a mesh of more vertices than an index names");
+	mesh.triangles.push_back(triangles_group(vertex_offset, index_offset, indices, material));
+	mesh.vertices.insert(mesh.vertices.end(), vertices.begin(), vertices.end());
+	for (std::vector<GenericVertex> &target : mesh.morph_target_deltas)          // (no target moves the new vertices)
+		target.resize(mesh.vertices.size(), GenericVertex{});
+	for (unsigned const index : indices)
+		mesh.indices.push_back(index + static_cast<unsigned>(vertex_offset));
+}
+
 }  // namespace edge

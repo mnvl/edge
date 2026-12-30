@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2004-2026 Manvel Avetisian
 
-"""Regression tests for bugs found during ModelBuilder rendering debugging.
+"""Regression tests for bugs found while a model made by hand (once ModelBuilder, now ModelData) was drawn.
 
 These tests verify fixes for:
 - Joint matrix not initialized to identity (rove::matrix<4,4> has no-op default ctor)
@@ -32,36 +32,30 @@ pyedge = _import_required("pyedge")
 pyrove = _import_required("pyrove")
 
 
-def _build_quad_model(renderer, *, with_material=False):
-    """Helper: build a single-quad ModelBuilder with PTBNT vertices."""
+def _quad(offset=(0, 0)):
     import numpy as np
 
-    model = pyedge.ModelBuilder(renderer)
-    material = None
-    if with_material:
-        material = renderer.create_material()
-        material.name = "white"
-    mesh = model.add_mesh_builder("quad", "quad")
-    positions = np.array(
-        [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], dtype=np.float32,
+    return dict(
+        positions=np.array([[offset[0] - 1, offset[1] - 1, 0], [offset[0] + 1, offset[1] - 1, 0], [offset[0] + 1, offset[1] + 1, 0],
+                            [offset[0] - 1, offset[1] + 1, 0]], dtype=np.float32),
+        indices=np.array([0, 1, 2, 0, 2, 3], dtype=np.uint32),
+        texcoords=np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float32),
+        normals=np.tile(np.array([0, 0, 1], dtype=np.float32), (4, 1)),
+        tangents=np.tile(np.array([1, 0, 0], dtype=np.float32), (4, 1)),
+        binormals=np.tile(np.array([0, 1, 0], dtype=np.float32), (4, 1)),
     )
-    normals = np.tile(np.array([0, 0, 1], dtype=np.float32), (4, 1))
-    tangents = np.tile(np.array([1, 0, 0], dtype=np.float32), (4, 1))
-    binormals = np.tile(np.array([0, 1, 0], dtype=np.float32), (4, 1))
-    texcoords = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float32)
-    indices = np.array([0, 1, 2, 0, 2, 3], dtype=np.uint32)
-    mesh.set_vertices_numpy(
-        positions, texcoords=texcoords, normals=normals,
-        tangents=tangents, binormals=binormals,
-    )
-    mesh.set_indices_numpy(indices)
-    mesh.set_default_triangles(material)
-    model.attach_mesh_to_joint(mesh)
-    return model
 
 
-def test_joint_matrix_is_identity_after_attach(tmp_path: Path):
-    """Regression: attach_mesh_to_joint must set joint matrix to identity.
+def _build_quad_model(*, with_material=False):
+    """Helper: a single quad of PTBNT vertices as a ModelData."""
+    data = pyedge.ModelData()
+    material = data.add_material("white") if with_material else -1
+    data.add_geometry("quad", material=material, **_quad())
+    return data
+
+
+def test_joint_matrix_is_identity_for_added_geometry(tmp_path: Path):
+    """Regression: the joint add_geometry makes must have the identity for its matrix.
 
     rove::matrix<4,4> default constructor leaves values uninitialized.
     If the joint matrix is not explicitly set to identity, the garbage values
@@ -70,9 +64,9 @@ def test_joint_matrix_is_identity_after_attach(tmp_path: Path):
     """
     renderer = pyedge.Renderer(backend="null")
 
-    model = _build_quad_model(renderer)
+    model = _build_quad_model()
     edge_file = tmp_path / "joint_identity.edge"
-    model.save_to_file(str(edge_file))
+    model.write_file(str(edge_file))
 
     loaded = pyedge.StaticModelPTBNT(renderer)
     loaded.load_from_file(str(edge_file))
@@ -96,18 +90,15 @@ def test_joint_matrix_is_identity_after_attach(tmp_path: Path):
 def test_joint_weak_ptr_resolves_after_roundtrip(tmp_path: Path):
     """Regression: weak_ptr in joints must resolve meshes after save/load.
 
-    nanobind creates independent shared_ptr control blocks when Python passes
-    a shared_ptr back to C++.  If attach_mesh_to_joint stores the Python
-    shared_ptr's weak_ptr instead of looking up the mesh in the internal
-    vector, the weak_ptr expires immediately and draw() silently skips the
-    mesh.  Verify by checking that collider has triangles (which requires
-    the joint->mesh weak_ptr to lock successfully).
+    A joint whose mesh does not resolve is silently skipped by draw().  Verify
+    by checking that the collider has triangles (which requires the
+    joint->mesh weak_ptr to lock successfully).
     """
     renderer = pyedge.Renderer(backend="null")
 
-    model = _build_quad_model(renderer)
+    model = _build_quad_model()
     edge_file = tmp_path / "weakptr_resolve.edge"
-    model.save_to_file(str(edge_file))
+    model.write_file(str(edge_file))
 
     loaded = pyedge.StaticModelPTBNT(renderer)
     loaded.load_from_file(str(edge_file))
@@ -131,33 +122,12 @@ def test_multi_mesh_collider_bounds_non_degenerate(tmp_path: Path):
 
     renderer = pyedge.Renderer(backend="null")
 
-    model = pyedge.ModelBuilder(renderer)
+    model = pyedge.ModelData()
     for i, offset in enumerate([(0, 0), (10, 0), (0, 10)]):
-        mesh = model.add_mesh_builder(f"quad_{i}", f"quad_{i}")
-        positions = np.array(
-            [
-                [offset[0] - 1, offset[1] - 1, 0],
-                [offset[0] + 1, offset[1] - 1, 0],
-                [offset[0] + 1, offset[1] + 1, 0],
-                [offset[0] - 1, offset[1] + 1, 0],
-            ],
-            dtype=np.float32,
-        )
-        normals = np.tile(np.array([0, 0, 1], dtype=np.float32), (4, 1))
-        tangents = np.tile(np.array([1, 0, 0], dtype=np.float32), (4, 1))
-        binormals = np.tile(np.array([0, 1, 0], dtype=np.float32), (4, 1))
-        texcoords = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], dtype=np.float32)
-        indices = np.array([0, 1, 2, 0, 2, 3], dtype=np.uint32)
-        mesh.set_vertices_numpy(
-            positions, texcoords=texcoords, normals=normals,
-            tangents=tangents, binormals=binormals,
-        )
-        mesh.set_indices_numpy(indices)
-        mesh.set_default_triangles()
-        model.attach_mesh_to_joint(mesh)
+        model.add_geometry(f"quad_{i}", **_quad(offset))
 
     edge_file = tmp_path / "multi_mesh.edge"
-    model.save_to_file(str(edge_file))
+    model.write_file(str(edge_file))
 
     loaded = pyedge.StaticModelPTBNT(renderer)
     loaded.load_from_file(str(edge_file))
@@ -177,8 +147,8 @@ def test_multi_mesh_collider_bounds_non_degenerate(tmp_path: Path):
     assert bounds.hi.y > 9, f"hi.y should be > 9: {bounds.hi.y}"
 
 
-def test_model_builder_renders_visible_pixels(tmp_path: Path):
-    """Regression: ModelBuilder geometry must produce visible pixels after
+def test_model_data_renders_visible_pixels(tmp_path: Path):
+    """Regression: geometry made by hand must produce visible pixels after
     save/load, not just the background clear color.
 
     This was the end-to-end symptom of the joint matrix bug: the viewer
@@ -189,12 +159,9 @@ def test_model_builder_renders_visible_pixels(tmp_path: Path):
     assert renderer.backend == "vulkan"
     scheduler = renderer.create_scheduler()
 
-    model = _build_quad_model(renderer, with_material=True)
+    model = _build_quad_model(with_material=True)
     edge_file = tmp_path / "render_test.edge"
-    model.save_to_file(str(edge_file))
-
-    # Free builder objects before loading — they hold duplicate GPU resources.
-    del model
+    model.write_file(str(edge_file))
 
     loaded = pyedge.StaticModelPTBNT(renderer)
     loaded.load_from_file(str(edge_file))

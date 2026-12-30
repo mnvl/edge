@@ -76,7 +76,7 @@ public:
 	///     instance whose buffer was not its own moved all of them);
 	///   - the states between went wrong: a buffer left morphed when its targets were taken away, a component set on a morphed mesh
 	///     that took the others morphed for its base;
-	///   - it was written twice, here and in MeshBuilder, and nothing used it: of our projects none set a weight, and the one whose
+	///   - it was written twice, here and in the MeshBuilder there was then, and nothing used it: of our projects none set a weight, and the one whose
 	///     models have targets reads them as data.
 	///
 	/// To play them again, do it in the vertex shader, as skinning is done, and leave the vertices alone:

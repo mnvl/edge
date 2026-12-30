@@ -7,6 +7,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A model made by hand, as data: `add_geometry(model, name, format, vertices, indices, material)` adds a static mesh of the vertex
+  components of your choice and a joint that holds it to a `ModelData`, `append_geometry()` more triangles to a mesh, in a group of
+  their own (`model_data.h`). pyedge: `ModelData` (`add_material`, `add_geometry`, `append_geometry` of numpy arrays, `write_file`,
+  `read_file`) and `load(data)` of every model class, so that a model made in Python is drawn without a file between.
 - Multisampled render targets: `RenderTargetFormat::samples` (1, 2, 4 or 8; `Renderer::max_samples()`), resolved into the colour
   textures when a pass ends; `RenderTarget::samples()` (pyedge: `samples=`, `max_samples`).
 - `Fxaa` (smooths the steps of hard edges of a finished picture) and `Bloom` (spreads light over a threshold and adds it back), passes
@@ -20,6 +24,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `SerializedModel` and its parts are `ModelData`, `MeshData`, `TextureData`, `MaterialData`, `TrianglesData`, `LodData`,
+  `CustomAttributeData`, `JointData`, `JointTransformData`, `SamplerData` and `AnimationData`, in `model_data.h` (it was
+  `serialized_model.h`); `SERIALIZED_KEY_VALUES` is `SAMPLER_KEY_VALUES`. They are the model in memory, not only what a file holds.
 - A `Camera` keeps its view-projection matrix and its frustum (`view_projection_matrix()`, `frustum()`) until one of its matrices changes, and a `DrawCall` whether its camera sees it from its
   `commit()`: neither is worked out for each draw. A material's textures are checked when it is first bound in a draw list, not at each draw.
 - `LodOptions::prune` is an enum, `LodOptions::Prune::None`, `Stuck` or `All`, not a bool.
@@ -99,6 +106,13 @@ versions follow [Semantic Versioning](https://semver.org/).
   the atlas: every texture at most that many texels a side, halved as its mips are, compressed or not.
 - One model plays another's clips: `Model::share_animations_of(other)`, copies of its animations that share their keys, aimed at this
   model's joints by name (a keeper converted without clips plays a player's).
+
+### Removed
+
+- `ModelBuilder` and `MeshBuilder` (`model_builder.h`, `mesh_builder.h`; `pyedge.ModelBuilder`, `pyedge.MeshBuilder`): a second model in
+  memory beside `ModelData`, which needed a renderer and drew nothing. Make a model with `add_geometry()` on a `ModelData`; to read a
+  glTF's vertices without a GPU, load it into a `StaticModelPTBNT` on a `NullRenderer` (`vertices()`, `indices()`) or read it with
+  `GltfLoader::read()`.
 
 ## [3.1.0] - 2026-12-06
 

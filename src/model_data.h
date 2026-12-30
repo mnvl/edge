@@ -201,6 +201,24 @@ struct ModelData
 	std::vector<AnimationData> animations;
 };
 
+/// The serialization type of a static mesh of @p format's components (BasicStaticMesh<V>::class_serialization_type() of the V that has
+/// them): what a mesh made by hand is, and so which model loads it (VERTEX_PTBNT::FORMAT: a StaticModelPTBNT).
+std::string static_mesh_type(GenericVertex::format_type format);
+
+/// A model made by hand: adds to @p model a static mesh named @p name, of @p format's components of @p vertices and the triangles
+/// @p indices list, in one group of the material @p material (an index into model.materials; -1: none), and a joint of that name that
+/// holds the mesh where it was made.  Load it with Model::load(), write it with Model::write_file().  Returns the mesh's index.
+/// Throws std::invalid_argument, the model as it was, for no vertices or no triangles, indices that are not threes or name no vertex,
+/// a position that is not finite, a material the model has not, and a format without a position or with joints.
+std::size_t add_geometry(ModelData &model, std::string const &name, GenericVertex::format_type format,
+	std::vector<GenericVertex> const &vertices, std::vector<unsigned> const &indices, std::int64_t material = -1);
+
+/// More of a mesh: @p vertices after those the mesh @p mesh of @p model has, and the triangles @p indices list over them (from 0) in
+/// a group of their own, of @p material.  The mesh's morph targets move none of them.  Throws std::out_of_range for a mesh the model has not, std::invalid_argument for what
+/// add_geometry() refuses, the model as it was.
+void append_geometry(ModelData &model, std::size_t mesh, std::vector<GenericVertex> const &vertices, std::vector<unsigned> const &indices,
+	std::int64_t material = -1);
+
 /// The textures of a model, each once however many materials use it.
 class TextureTable
 {
