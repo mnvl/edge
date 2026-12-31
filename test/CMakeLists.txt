@@ -73,6 +73,7 @@ SET(EDGE_TEST_SOURCES
   test_shadow.cc
   test_skin_palette.cc
   test_static_mesh.cc
+  test_tangent_space.cc
   test_stencil_texture.cc
   test_texture.cc
   test_texture_array.cc

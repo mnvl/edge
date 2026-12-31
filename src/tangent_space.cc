@@ -26,7 +26,7 @@ void generate_tangent_space(std::vector<GenericVertex> &vertices,
 
 	float const epsilon = 1e-8f;
 	std::vector<rove::vec<3>> tangent_sum(vertices.size(), rove::vec<3>(0.0f, 0.0f, 0.0f));
-	std::vector<rove::vec<3>> bitangent_sum(vertices.size(), rove::vec<3>(0.0f, 0.0f, 0.0f));
+	std::vector<rove::vec<3>> up_sum(vertices.size(), rove::vec<3>(0.0f, 0.0f, 0.0f));
 
 	for (std::size_t tri_index = 0; tri_index + 2 < indices.size(); tri_index += 3)
 	{
@@ -58,14 +58,15 @@ void generate_tangent_space(std::vector<GenericVertex> &vertices,
 
 		float const inv_determinant = 1.0f / determinant;
 		rove::vec<3> const tangent = (edge1 * duv2.y - edge2 * duv1.y) * inv_determinant;
-		rove::vec<3> const bitangent = (edge2 * duv1.x - edge1 * duv2.x) * inv_determinant;
+		// against v, which runs down the picture: a normal map's green is up it
+		rove::vec<3> const up = (edge1 * duv2.x - edge2 * duv1.x) * inv_determinant;
 
 		tangent_sum[i0] += tangent;
 		tangent_sum[i1] += tangent;
 		tangent_sum[i2] += tangent;
-		bitangent_sum[i0] += bitangent;
-		bitangent_sum[i1] += bitangent;
-		bitangent_sum[i2] += bitangent;
+		up_sum[i0] += up;
+		up_sum[i1] += up;
+		up_sum[i2] += up;
 	}
 
 	bool generated_tangent_space = false;
@@ -103,8 +104,8 @@ void generate_tangent_space(std::vector<GenericVertex> &vertices,
 			continue;
 		}
 
-		if (bitangent_sum[vertex_index].length_sq() > epsilon &&
-			rove::dot(bitangent, bitangent_sum[vertex_index]) < 0.0f)
+		if (up_sum[vertex_index].length_sq() > epsilon &&
+			rove::dot(bitangent, up_sum[vertex_index]) < 0.0f)
 		{
 			bitangent = bitangent * -1.0f;
 		}
