@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2004-2026 Manvel Avetisian
 
-// Contract of the vertex colors of a glTF (COLOR_0): a model of the vertex type that has them (StaticModelPTBNTC) gets them as the
+// Contract of the vertex colors of a glTF (COLOR_0): a model of the vertex type that has them (STATIC_PTBNTC) gets them as the
 // file writes them -- floats as they are (a value above 1 is an emission strength), normalised integers as glTF normalises them, a VEC3
 // with an alpha of 1 -- for every vertex, in the order of the vertices of the mesh; a file that lacks them, or lacks them on some
 // primitives of a mesh, is refused rather than given a color it does not have; a model of a type without a color leaves them out; the
 // .edge format keeps them exactly; and the converter picks the type by what the file has (a skinned file's colors are left out unless it
-// is asked to keep them, in AnimatedModelPTBNJWTC, the skinned type with a color).  The files are written by test/make_test_vertex_colors_glb.py and test/make_test_skinned_groups_glb.py.
+// is asked to keep them, in SKINNED_PTBNJWTC, the skinned type with a color).  The files are written by test/make_test_vertex_colors_glb.py and test/make_test_skinned_groups_glb.py.
 
 #include <array>
 #include <cmath>
@@ -22,13 +22,15 @@
 
 #include "gltf_loader.h"
 #include "model_cache.h"
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #if defined(EDGE_TEST_ASSET_TOOLS)
 #include "model_convert.h"
 #endif
 #include "null_renderer.h"
 #include "scheduler.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_fixture.h"
 
 namespace
@@ -61,9 +63,9 @@ struct Fixture
 
 	std::string out(std::string const &name) const { return (dir / name).string(); }
 
-	std::shared_ptr<edge::StaticModelPTBNTC> load(std::string const &name)
+	std::shared_ptr<edge::Model> load(std::string const &name)
 	{
-		auto model = std::make_shared<edge::StaticModelPTBNTC>(renderer);
+		auto model = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNTC);
 		model->load_from_gltf(asset(name));
 		return model;
 	}
@@ -151,7 +153,7 @@ BOOST_AUTO_TEST_CASE(a_file_without_colors_is_refused_by_a_model_that_needs_them
 
 BOOST_AUTO_TEST_CASE(a_model_of_a_type_without_a_color_loads_the_file_and_leaves_the_colors_out)
 {
-	auto plain = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto plain = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	plain->load_from_gltf(asset("test_vertex_colors.glb"));
 	auto with = load("test_vertex_colors.glb");
 	BOOST_REQUIRE_EQUAL(plain->meshes().size(), 1u);
@@ -174,7 +176,7 @@ BOOST_AUTO_TEST_CASE(the_edge_file_keeps_the_colors_exactly_and_the_rest_of_the_
 {
 	auto original = load("test_vertex_colors.glb");
 	original->save_to_file(out("a.edge"));
-	auto loaded = std::make_shared<edge::StaticModelPTBNTC>(renderer);
+	auto loaded = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNTC);
 	loaded->load_from_file(out("a.edge"));
 	check_colors(colors_of(*loaded), {{1, 0, 0, 0.5f}, {0, 1, 0, 2.5f}, {0, 0, 1, 4}});
 	auto const &a = only_mesh(*original).vertices(), &b = only_mesh(*loaded).vertices();
@@ -186,19 +188,19 @@ BOOST_AUTO_TEST_CASE(the_edge_file_keeps_the_colors_exactly_and_the_rest_of_the_
 BOOST_AUTO_TEST_CASE(a_file_of_one_vertex_type_does_not_load_as_the_other)
 {
 	load("test_vertex_colors.glb")->save_to_file(out("colored.edge"));
-	auto plain = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto plain = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	plain->load_from_gltf(asset("test_vertex_colors_none.glb"));
 	plain->save_to_file(out("plain.edge"));
 
-	BOOST_CHECK_THROW(std::make_shared<edge::StaticModelPTBNT>(renderer)->load_from_file(out("colored.edge")), std::runtime_error);
-	BOOST_CHECK_THROW(std::make_shared<edge::StaticModelPTBNTC>(renderer)->load_from_file(out("plain.edge")), std::runtime_error);
+	BOOST_CHECK_THROW(std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT)->load_from_file(out("colored.edge")), std::runtime_error);
+	BOOST_CHECK_THROW(std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNTC)->load_from_file(out("plain.edge")), std::runtime_error);
 }
 
 BOOST_AUTO_TEST_CASE(an_instance_from_the_cache_has_the_colors_too)
 {
 	edge::ModelCache cache(renderer);
-	auto first = cache.load<edge::StaticModelPTBNTC>(asset("test_vertex_colors.glb"));
-	auto second = cache.load<edge::StaticModelPTBNTC>(asset("test_vertex_colors.glb"));
+	auto first = cache.load(asset("test_vertex_colors.glb"), edge::STATIC_PTBNTC);
+	auto second = cache.load(asset("test_vertex_colors.glb"), edge::STATIC_PTBNTC);
 	check_colors(colors_of(*first), {{1, 0, 0, 0.5f}, {0, 1, 0, 2.5f}, {0, 0, 1, 4}});
 	check_colors(colors_of(*second), {{1, 0, 0, 0.5f}, {0, 1, 0, 2.5f}, {0, 0, 1, 4}});
 }
@@ -224,19 +226,19 @@ BOOST_AUTO_TEST_CASE(a_glTF_with_colors_on_any_primitive_has_vertex_colors)
 BOOST_AUTO_TEST_CASE(a_glTF_with_colors_becomes_a_colored_static_model_file)
 {
 	edge::convert_gltf_to_edge(asset("test_vertex_colors.glb"), out("c.edge"), edge::GltfOptions());
-	auto model = std::make_shared<edge::StaticModelPTBNTC>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNTC);
 	model->load_from_file(out("c.edge"));
 	check_colors(colors_of(*model), {{1, 0, 0, 0.5f}, {0, 1, 0, 2.5f}, {0, 0, 1, 4}});
-	BOOST_CHECK_THROW(std::make_shared<edge::StaticModelPTBNT>(renderer)->load_from_file(out("c.edge")), std::runtime_error);
+	BOOST_CHECK_THROW(std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT)->load_from_file(out("c.edge")), std::runtime_error);
 }
 
 BOOST_AUTO_TEST_CASE(a_glTF_without_colors_still_becomes_a_plain_static_model_file)
 {
 	edge::convert_gltf_to_edge(asset("test_vertex_colors_none.glb"), out("p.edge"), edge::GltfOptions());
-	auto model = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	model->load_from_file(out("p.edge"));
 	BOOST_CHECK_EQUAL(model->meshes().size(), 1u);
-	BOOST_CHECK_THROW(std::make_shared<edge::StaticModelPTBNTC>(renderer)->load_from_file(out("p.edge")), std::runtime_error);
+	BOOST_CHECK_THROW(std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNTC)->load_from_file(out("p.edge")), std::runtime_error);
 }
 
 /// A skinned file's colors are left out unless asked for: a character with a color layer it does not use (as exporters often write them;
@@ -246,14 +248,14 @@ BOOST_AUTO_TEST_CASE(a_skinned_glTF_with_colors_still_becomes_an_animated_model_
 	BOOST_CHECK(edge::gltf_contents(asset("test_skinned_colors.glb")).skin);
 	BOOST_CHECK(edge::gltf_contents(asset("test_skinned_colors.glb")).vertex_colors);
 	edge::convert_gltf_to_edge(asset("test_skinned_colors.glb"), out("s.edge"), edge::GltfOptions());
-	auto model = std::make_shared<edge::AnimatedModelPTBNJWT>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWT);
 	model->load_from_file(out("s.edge"));
 	BOOST_CHECK_EQUAL(model->meshes().size(), 1u);
 }
 
 BOOST_AUTO_TEST_CASE(a_skinned_model_of_the_coloured_type_has_the_colors_of_the_glTF)
 {
-	auto model = std::make_shared<edge::AnimatedModelPTBNJWTC>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWTC);
 	model->load_from_gltf(asset("test_skinned_colors.glb"));
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
 	auto const &mesh = dynamic_cast<edge::AnimatedMeshPTBNJWTC const &>(*model->meshes()[0]);
@@ -267,7 +269,7 @@ BOOST_AUTO_TEST_CASE(a_skinned_model_of_the_coloured_type_has_the_colors_of_the_
 		BOOST_CHECK_GT(v.weights.i[0] + v.weights.i[1], 0.0f);          // and the skin
 	}
 	// a skinned file without colors is refused by it, as by the static coloured type
-	BOOST_CHECK_THROW(std::make_shared<edge::AnimatedModelPTBNJWTC>(renderer)->load_from_gltf(asset("test_skinned_groups.glb")),
+	BOOST_CHECK_THROW(std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWTC)->load_from_gltf(asset("test_skinned_groups.glb")),
 		std::runtime_error);
 }
 
@@ -277,16 +279,16 @@ BOOST_AUTO_TEST_CASE(asked_to_the_converter_keeps_a_skinned_glTF_s_colors_in_the
 	keep.skinned_colors = true;
 	edge::convert_gltf_to_edge(asset("test_skinned_colors.glb"), out("c.edge"), edge::GltfOptions(), edge::LodOptions(), 0, edge::TextureOptions(),
 		keep);
-	auto model = std::make_shared<edge::AnimatedModelPTBNJWTC>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWTC);
 	model->load_from_file(out("c.edge"));
 	auto const &mesh = dynamic_cast<edge::AnimatedMeshPTBNJWTC const &>(*model->meshes().at(0));
 	for (edge::VERTEX_PTBNJWTC const &v : mesh.vertices())
 		BOOST_CHECK_EQUAL(v.color.i[0], 1.0f);
-	BOOST_CHECK_THROW(std::make_shared<edge::AnimatedModelPTBNJWT>(renderer)->load_from_file(out("c.edge")), std::runtime_error);
+	BOOST_CHECK_THROW(std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWT)->load_from_file(out("c.edge")), std::runtime_error);
 	// a skinned file without colors stays the plain skinned type however asked
 	edge::convert_gltf_to_edge(asset("test_skinned_groups.glb"), out("g.edge"), edge::GltfOptions(), edge::LodOptions(), 0, edge::TextureOptions(),
 		keep);
-	std::make_shared<edge::AnimatedModelPTBNJWT>(renderer)->load_from_file(out("g.edge"));
+	std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWT)->load_from_file(out("g.edge"));
 }
 
 #endif

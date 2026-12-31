@@ -12,14 +12,13 @@
 #include <stdexcept>
 #include <system_error>
 
-#include "animated_model.h"
+#include "model.h"
 #include "log.h"
 #include "mesh_lod.h"
 #include "mesh_tiles.h"
 #include "model_textures.h"
 #include "null_renderer.h"
 #include "model_data.h"
-#include "static_model.h"
 
 namespace edge
 {
@@ -55,11 +54,10 @@ std::string describe(GltfOptions const &options, LodOptions const &lods, float t
 		" compact_vertices=" + (convert.compact_vertices ? "1" : "0");
 }
 
-template <class M>
-std::vector<std::size_t> convert_as(std::shared_ptr<Renderer> const &renderer, std::string const &gltf_file, std::string const &temporary, GltfOptions const &options,
+std::vector<std::size_t> convert_as(MeshType const &type, std::shared_ptr<Renderer> const &renderer, std::string const &gltf_file, std::string const &temporary, GltfOptions const &options,
 	LodOptions const &lods, float tile_metres, TextureOptions const &textures, ConvertOptions const &how, bool bake)
 {
-	auto model = std::make_shared<M>(renderer);
+	auto model = std::make_shared<Model>(renderer, type);
 	model->load_from_gltf(gltf_file, options);
 	ModelData serialized = model->serialize();
 	if (tile_metres > 0)
@@ -157,7 +155,7 @@ std::vector<std::size_t> convert_gltf_to_edge(std::string const &gltf_file, std:
 		{
 			if (contents.vertex_colors && convert.skinned_colors)
 			{
-				triangles = convert_as<AnimatedModelPTBNJWTC>(renderer, gltf_file, temporary, keeping, lods, tile_metres, textures, convert, bake);
+				triangles = convert_as(SKINNED_PTBNJWTC, renderer, gltf_file, temporary, keeping, lods, tile_metres, textures, convert, bake);
 			}
 			else
 			{
@@ -165,16 +163,16 @@ std::vector<std::size_t> convert_gltf_to_edge(std::string const &gltf_file, std:
 				{
 					EDGE_LOG_WARN("{}: a skinned glTF's vertex colors (COLOR_0) are dropped (ConvertOptions::skinned_colors keeps them)", gltf_file);
 				}
-				triangles = convert_as<AnimatedModelPTBNJWT>(renderer, gltf_file, temporary, keeping, lods, tile_metres, textures, convert, bake);
+				triangles = convert_as(SKINNED_PTBNJWT, renderer, gltf_file, temporary, keeping, lods, tile_metres, textures, convert, bake);
 			}
 		}
 		else if (contents.vertex_colors)
 		{
-			triangles = convert_as<StaticModelPTBNTC>(renderer, gltf_file, temporary, keeping, lods, tile_metres, textures, convert, bake);
+			triangles = convert_as(STATIC_PTBNTC, renderer, gltf_file, temporary, keeping, lods, tile_metres, textures, convert, bake);
 		}
 		else
 		{
-			triangles = convert_as<StaticModelPTBNT>(renderer, gltf_file, temporary, keeping, lods, tile_metres, textures, convert, bake);
+			triangles = convert_as(STATIC_PTBNT, renderer, gltf_file, temporary, keeping, lods, tile_metres, textures, convert, bake);
 		}
 		std::filesystem::rename(temporary, edge_file);
 		return triangles;

@@ -14,30 +14,32 @@
 
 #include <boost/test/unit_test.hpp>
 
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "model_data.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_fixture.h"
 
 namespace
 {
 
-std::shared_ptr<edge::StaticModelPTBNT> make_model()
+std::shared_ptr<edge::Model> make_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
 
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	return std::make_shared<edge::StaticModelPTBNT>(renderer);
+	return std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 }
 
-std::shared_ptr<edge::StaticModelPTBNT> make_static_model()
+std::shared_ptr<edge::Model> make_static_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
 
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	return std::make_shared<edge::StaticModelPTBNT>(renderer);
+	return std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 }
 
 std::string make_asset_path(std::string const &asset_name)
@@ -45,9 +47,9 @@ std::string make_asset_path(std::string const &asset_name)
 	return edge::TestFixture::graphic_sources_path() + "test/data/" + asset_name;
 }
 
-std::shared_ptr<edge::StaticModelPTBNT> load_model_from_asset(std::string const &asset_name)
+std::shared_ptr<edge::Model> load_model_from_asset(std::string const &asset_name)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> model = make_model();
+	std::shared_ptr<edge::Model> model = make_model();
 	model->load_from_gltf(make_asset_path(asset_name));
 	return model;
 }
@@ -106,7 +108,7 @@ void check_material_equal(std::shared_ptr<edge::Material> const &lhs, std::share
 	}
 }
 
-std::ptrdiff_t find_joint_index(edge::StaticModelPTBNT const &model, std::shared_ptr<edge::Joint> const &joint_ptr)
+std::ptrdiff_t find_joint_index(edge::Model const &model, std::shared_ptr<edge::Joint> const &joint_ptr)
 {
 	if (!joint_ptr)
 	{
@@ -123,7 +125,7 @@ std::ptrdiff_t find_joint_index(edge::StaticModelPTBNT const &model, std::shared
 	return -1;
 }
 
-std::ptrdiff_t find_mesh_index(edge::StaticModelPTBNT const &model, std::shared_ptr<edge::Mesh> const &mesh_ptr)
+std::ptrdiff_t find_mesh_index(edge::Model const &model, std::shared_ptr<edge::Mesh> const &mesh_ptr)
 {
 	if (!mesh_ptr)
 	{
@@ -190,7 +192,7 @@ void check_mesh_equal(edge::StaticMeshPTBNT const &lhs, edge::StaticMeshPTBNT co
 	}
 }
 
-void check_joint_equal(edge::StaticModelPTBNT const &lhs_model, edge::StaticModelPTBNT const &rhs_model,
+void check_joint_equal(edge::Model const &lhs_model, edge::Model const &rhs_model,
 	std::shared_ptr<edge::Joint> const &lhs, std::shared_ptr<edge::Joint> const &rhs)
 {
 	BOOST_REQUIRE(lhs);
@@ -210,7 +212,7 @@ void check_joint_equal(edge::StaticModelPTBNT const &lhs_model, edge::StaticMode
 	BOOST_CHECK_EQUAL(lhs_mesh_index, rhs_mesh_index);
 }
 
-void check_model_roundtrip_equal(edge::StaticModelPTBNT const &lhs, edge::StaticModelPTBNT const &rhs)
+void check_model_roundtrip_equal(edge::Model const &lhs, edge::Model const &rhs)
 {
 	BOOST_CHECK_EQUAL(lhs.meshes().size(), rhs.meshes().size());
 	BOOST_CHECK_EQUAL(lhs.joints().size(), rhs.joints().size());
@@ -242,14 +244,14 @@ void check_model_roundtrip_equal(edge::StaticModelPTBNT const &lhs, edge::Static
 
 void run_roundtrip_check(std::string const &asset_name, std::string const &label)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> source = load_model_from_asset(asset_name);
+	std::shared_ptr<edge::Model> source = load_model_from_asset(asset_name);
 
 	std::filesystem::path const output_path = make_roundtrip_output_path(label);
 	source->save_to_file(output_path.string());
 	BOOST_REQUIRE(std::filesystem::exists(output_path));
 	BOOST_CHECK_GT(std::filesystem::file_size(output_path), 0u);
 
-	std::shared_ptr<edge::StaticModelPTBNT> loaded = make_model();
+	std::shared_ptr<edge::Model> loaded = make_model();
 	loaded->load_from_file(output_path.string());
 
 	std::error_code remove_error;
@@ -274,7 +276,7 @@ BOOST_AUTO_TEST_CASE(save_load_roundtrip_materials)
 
 BOOST_AUTO_TEST_CASE(save_load_roundtrip_static_model)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> source = make_static_model();
+	std::shared_ptr<edge::Model> source = make_static_model();
 	source->load_from_gltf(make_asset_path("test_gltf_loder_plane.glb"));
 
 	std::filesystem::path const output_path = make_roundtrip_output_path("static_model");
@@ -282,7 +284,7 @@ BOOST_AUTO_TEST_CASE(save_load_roundtrip_static_model)
 	BOOST_REQUIRE(std::filesystem::exists(output_path));
 	BOOST_CHECK_GT(std::filesystem::file_size(output_path), 0u);
 
-	std::shared_ptr<edge::StaticModelPTBNT> loaded = make_static_model();
+	std::shared_ptr<edge::Model> loaded = make_static_model();
 	loaded->load_from_file(output_path.string());
 
 	std::error_code remove_error;

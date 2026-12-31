@@ -99,7 +99,7 @@ def test_the_bindings_names_are_pyedges_as_before():
     script = (
         "import pyedge\n"
         "from pyedge import *\n"
-        "assert Renderer is pyedge.Renderer and StaticModelPTBNT is pyedge.StaticModelPTBNT\n"
+        "assert Renderer is pyedge.Renderer and Model is pyedge.Model and STATIC_PTBNT is pyedge.STATIC_PTBNT\n"
         "assert 'Renderer' in pyedge.__all__ and not [n for n in pyedge.__all__ if n.startswith('_')]\n"
         "assert 'Renderer' in dir(pyedge)\n"
         "try:\n"

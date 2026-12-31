@@ -17,7 +17,6 @@
 namespace edge
 {
 
-template<vertex_layout V> class BasicStaticModel;
 
 template<vertex_layout V = VERTEX_PNT>
 class BasicStaticMesh: public Mesh {
@@ -36,7 +35,6 @@ public:
 		rove::matrix<4,4> const &world_matrix, unsigned lod, Mesh::triangle_visitor const &visit) const override;
 	std::shared_ptr<Mesh> shallow_copy() const override;
 
-	BasicStaticModel<V> *model();
 
 	void check() override;
 

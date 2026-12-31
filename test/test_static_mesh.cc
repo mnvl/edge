@@ -5,7 +5,8 @@
 #include <cstring>
 #include <boost/test/unit_test.hpp>
 
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "test_fixture.h"
@@ -13,11 +14,11 @@
 namespace
 {
 
-std::shared_ptr<edge::StaticModelPTBNT> make_model()
+std::shared_ptr<edge::Model> make_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	return std::make_shared<edge::StaticModelPTBNT>(renderer);
+	return std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 }
 
 std::string make_asset_path(std::string const &asset_name)

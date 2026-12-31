@@ -26,7 +26,8 @@
 #include "pixel.h"
 #include "render_target.h"
 #include "model_data.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_vulkan_fixture.h"
 #include "texture.h"
 #include "vertex.h"
@@ -799,7 +800,7 @@ BOOST_AUTO_TEST_CASE(a_model_s_textures_are_sent_in_one_submit)
 		material.diffuse_textures = {i};
 		serialized.materials.push_back(material);
 	}
-	std::shared_ptr<StaticModelPTBNT> const model = std::make_shared<StaticModelPTBNT>(renderer);
+	std::shared_ptr<Model> const model = std::make_shared<Model>(renderer, STATIC_PTBNT);
 	uint64_t const before = renderer->single_time_submit_count();
 	model->load(serialized, true);
 	BOOST_CHECK_EQUAL(renderer->single_time_submit_count(), before + 1);

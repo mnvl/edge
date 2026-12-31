@@ -13,7 +13,7 @@ ASSET = Path(__file__).resolve().parent / "data" / "test_figure.glb"
 
 
 def _model(renderer):
-    model = pyedge.AnimatedModelPTBNJWT(renderer)
+    model = pyedge.Model(renderer, pyedge.SKINNED_PTBNJWT)
     model.load_from_gltf(str(ASSET))
     return model
 

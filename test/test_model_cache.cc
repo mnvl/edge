@@ -14,11 +14,13 @@
 #include <boost/test/unit_test.hpp>
 
 #include "animated_mesh.h"
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "model_cache.h"
 #include "null_renderer.h"
 #include "static_mesh.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_fixture.h"
 #include "test_triangles.h"
 
@@ -82,8 +84,8 @@ BOOST_FIXTURE_TEST_SUITE(model_cache, CacheFixture)
 
 BOOST_AUTO_TEST_CASE(instances_share_geometry_and_textures_but_not_materials)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_directions.glb"));
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_directions.glb"));
+	auto a = cache.load(asset("test_gltf_loder_directions.glb"), edge::STATIC_PTBNT);
+	auto b = cache.load(asset("test_gltf_loder_directions.glb"), edge::STATIC_PTBNT);
 
 	BOOST_REQUIRE(a != b);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 1u);
@@ -124,8 +126,8 @@ BOOST_AUTO_TEST_CASE(instances_share_geometry_and_textures_but_not_materials)
 
 BOOST_AUTO_TEST_CASE(triangles_draw_with_the_instances_own_materials)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_materials.glb"));
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_materials.glb"));
+	auto a = cache.load(asset("test_gltf_loder_materials.glb"), edge::STATIC_PTBNT);
+	auto b = cache.load(asset("test_gltf_loder_materials.glb"), edge::STATIC_PTBNT);
 
 	std::size_t checked = 0;
 	for (auto const &mesh : a->meshes())
@@ -147,8 +149,8 @@ BOOST_AUTO_TEST_CASE(triangles_draw_with_the_instances_own_materials)
 
 BOOST_AUTO_TEST_CASE(material_state_set_on_one_instance_stays_there)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_materials.glb"));
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_materials.glb"));
+	auto a = cache.load(asset("test_gltf_loder_materials.glb"), edge::STATIC_PTBNT);
+	auto b = cache.load(asset("test_gltf_loder_materials.glb"), edge::STATIC_PTBNT);
 	rove::vec<4> const before = b->materials()[0]->extra_parameter(0);
 
 	a->set_materials_extra_parameter(0, rove::vec<4>(7.0f, 0.0f, 0.0f, 0.0f));
@@ -159,17 +161,17 @@ BOOST_AUTO_TEST_CASE(material_state_set_on_one_instance_stays_there)
 	BOOST_CHECK(b->materials()[0]->cull_mode() != edge::Material::CullMode::CW);
 
 	// And a third instance starts from the file, not from what a did.
-	auto c = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_materials.glb"));
+	auto c = cache.load(asset("test_gltf_loder_materials.glb"), edge::STATIC_PTBNT);
 	BOOST_CHECK_EQUAL(c->materials()[0]->extra_parameter(0).x, before.x);
 }
 
 BOOST_AUTO_TEST_CASE(an_instance_matches_a_direct_load)
 {
-	auto direct = std::make_shared<edge::AnimatedModelPTBNJWT>(renderer);
+	auto direct = std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWT);
 	direct->load_from_gltf(asset("test_figure.glb"));
-	auto instance = cache.load<edge::AnimatedModelPTBNJWT>(asset("test_figure.glb"));
+	auto instance = cache.load(asset("test_figure.glb"), edge::SKINNED_PTBNJWT);
 	// A second instance, so the one compared is not the first copy made.
-	instance = cache.load<edge::AnimatedModelPTBNJWT>(asset("test_figure.glb"));
+	instance = cache.load(asset("test_figure.glb"), edge::SKINNED_PTBNJWT);
 
 	BOOST_REQUIRE_EQUAL(instance->meshes().size(), direct->meshes().size());
 	BOOST_REQUIRE_EQUAL(instance->joints().size(), direct->joints().size());
@@ -198,8 +200,8 @@ BOOST_AUTO_TEST_CASE(an_instance_matches_a_direct_load)
 
 BOOST_AUTO_TEST_CASE(each_instance_poses_alone)
 {
-	auto a = cache.load<edge::AnimatedModelPTBNJWT>(asset("test_gltf_loder_animation.glb"));
-	auto b = cache.load<edge::AnimatedModelPTBNJWT>(asset("test_gltf_loder_animation.glb"));
+	auto a = cache.load(asset("test_gltf_loder_animation.glb"), edge::SKINNED_PTBNJWT);
+	auto b = cache.load(asset("test_gltf_loder_animation.glb"), edge::SKINNED_PTBNJWT);
 	BOOST_REQUIRE(!a->animations().empty());
 
 	a->pose(-1000.0f);
@@ -228,8 +230,8 @@ BOOST_AUTO_TEST_CASE(each_instance_poses_alone)
 
 BOOST_AUTO_TEST_CASE(model_type_is_part_of_the_key)
 {
-	auto as_static = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_animation.glb"));
-	auto as_animated = cache.load<edge::AnimatedModelPTBNJWT>(asset("test_gltf_loder_animation.glb"));
+	auto as_static = cache.load(asset("test_gltf_loder_animation.glb"), edge::STATIC_PTBNT);
+	auto as_animated = cache.load(asset("test_gltf_loder_animation.glb"), edge::SKINNED_PTBNJWT);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 2u);
 	BOOST_CHECK(dynamic_cast<edge::StaticMeshPTBNT const *>(as_static->meshes()[0].get()));
 	BOOST_CHECK(dynamic_cast<edge::AnimatedMeshPTBNJWT const *>(as_animated->meshes()[0].get()));
@@ -239,13 +241,13 @@ BOOST_AUTO_TEST_CASE(edge_files_load_through_the_cache)
 {
 	std::string const path = "model_cache_test.edge";
 	{
-		auto source = std::make_shared<edge::StaticModelPTBNT>(renderer);
+		auto source = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 		source->load_from_gltf(asset("test_gltf_loder_directions.glb"));
 		source->save_to_file(path);
 	}
-	auto direct = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto direct = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	direct->load_from_file(path);
-	auto instance = cache.load<edge::StaticModelPTBNT>(path);
+	auto instance = cache.load(path, edge::STATIC_PTBNT);
 	std::remove(path.c_str());
 
 	BOOST_REQUIRE_EQUAL(instance->meshes().size(), direct->meshes().size());
@@ -255,25 +257,25 @@ BOOST_AUTO_TEST_CASE(edge_files_load_through_the_cache)
 
 BOOST_AUTO_TEST_CASE(a_failed_load_caches_nothing)
 {
-	BOOST_CHECK_THROW(cache.load<edge::StaticModelPTBNT>(asset("no_such_model.glb")), std::exception);
+	BOOST_CHECK_THROW(cache.load(asset("no_such_model.glb"), edge::STATIC_PTBNT), std::exception);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 0u);
-	BOOST_CHECK_THROW(cache.load<edge::StaticModelPTBNT>(asset("no_such_model.glb")), std::exception);
+	BOOST_CHECK_THROW(cache.load(asset("no_such_model.glb"), edge::STATIC_PTBNT), std::exception);
 
-	BOOST_CHECK_THROW(cache.load<edge::StaticModelPTBNT>(
-		asset("test_gltf_loder_animation_invalid_times.gltf")), std::exception);
+	BOOST_CHECK_THROW(cache.load(
+		asset("test_gltf_loder_animation_invalid_times.gltf"), edge::STATIC_PTBNT), std::exception);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 0u);
 }
 
 BOOST_AUTO_TEST_CASE(instances_outlive_a_cleared_cache)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	auto const bytes = vertex_bytes<edge::VERTEX_PTBNT>(a->meshes()[0]);
 	cache.clear();
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 0u);
 	BOOST_CHECK(vertex_bytes<edge::VERTEX_PTBNT>(a->meshes()[0]) == bytes);
 
 	// Cleared means read again: the new instance has buffers of its own.
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto b = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 1u);
 	BOOST_CHECK(static_mesh<edge::VERTEX_PTBNT>(a->meshes()[0]).vertex_buffer() !=
 		static_mesh<edge::VERTEX_PTBNT>(b->meshes()[0]).vertex_buffer());
@@ -285,7 +287,7 @@ BOOST_AUTO_TEST_CASE(instances_outlive_a_cleared_cache)
 namespace
 {
 
-std::weak_ptr<edge::VertexBuffer> buffer_of(std::shared_ptr<edge::StaticModelPTBNT> const &model)
+std::weak_ptr<edge::VertexBuffer> buffer_of(std::shared_ptr<edge::Model> const &model)
 {
 	return static_mesh<edge::VERTEX_PTBNT>(model->meshes()[0]).vertex_buffer();
 }
@@ -294,18 +296,18 @@ std::weak_ptr<edge::VertexBuffer> buffer_of(std::shared_ptr<edge::StaticModelPTB
 
 BOOST_AUTO_TEST_CASE(a_model_stays_cached_while_an_instance_of_it_lives)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
+	auto b = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	auto const buffer = buffer_of(a).lock();
 	a.reset();
-	auto c = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto c = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	BOOST_CHECK(buffer_of(c).lock() == buffer);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 1u);
 }
 
 BOOST_AUTO_TEST_CASE(a_model_no_instance_uses_is_released)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	std::weak_ptr<edge::VertexBuffer> const buffer = buffer_of(a);
 	BOOST_REQUIRE(!buffer.expired());
 	a.reset();
@@ -315,44 +317,44 @@ BOOST_AUTO_TEST_CASE(a_model_no_instance_uses_is_released)
 
 BOOST_AUTO_TEST_CASE(a_released_model_is_read_again)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	auto const bytes = vertex_bytes<edge::VERTEX_PTBNT>(a->meshes()[0]);
 	a.reset();
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto b = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	BOOST_CHECK(vertex_bytes<edge::VERTEX_PTBNT>(b->meshes()[0]) == bytes);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 1u);
 }
 
 BOOST_AUTO_TEST_CASE(sweep_drops_the_entries_of_released_models)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_directions.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
+	auto b = cache.load(asset("test_gltf_loder_directions.glb"), edge::STATIC_PTBNT);
 	auto const b_buffer = buffer_of(b);
 	a.reset();
 	BOOST_CHECK_EQUAL(cache.sweep(), 1u);
 	BOOST_CHECK_EQUAL(cache.sweep(), 0u);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 1u);
 	// the live entry kept: loaded again, the same buffers
-	auto c = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_directions.glb"));
+	auto c = cache.load(asset("test_gltf_loder_directions.glb"), edge::STATIC_PTBNT);
 	BOOST_CHECK(buffer_of(c).lock() == b_buffer.lock());
 }
 
 BOOST_AUTO_TEST_CASE(a_prototype_held_outside_the_cache_stays_cached)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	std::shared_ptr<edge::Model const> const held = a->prototype();
 	auto const buffer = buffer_of(a);
 	a.reset();
 	BOOST_CHECK_EQUAL(cache.sweep(), 0u);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 1u);
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto b = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	BOOST_CHECK(b->prototype() == held);
 	BOOST_CHECK(buffer_of(b).lock() == buffer.lock());
 }
 
 BOOST_AUTO_TEST_CASE(a_cleared_instance_releases_its_prototype)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	a->clear();
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 0u);
 	BOOST_CHECK_EQUAL(cache.sweep(), 1u);
@@ -360,10 +362,10 @@ BOOST_AUTO_TEST_CASE(a_cleared_instance_releases_its_prototype)
 
 BOOST_AUTO_TEST_CASE(a_model_loaded_on_its_own_holds_nothing)
 {
-	auto direct = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto direct = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	direct->load_from_gltf(asset("cone.glb"));
 	BOOST_CHECK(!direct->prototype());
-	auto instance = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto instance = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	BOOST_REQUIRE(instance->prototype());
 	instance->clear();
 	BOOST_CHECK(!instance->prototype());
@@ -373,11 +375,10 @@ BOOST_AUTO_TEST_CASE(a_model_loaded_on_its_own_holds_nothing)
 
 BOOST_AUTO_TEST_CASE(an_instance_of_a_shared_prototype_holds_it)
 {
-	auto prototype = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto prototype = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	prototype->load_from_gltf(asset("cone.glb"));
-	std::weak_ptr<edge::StaticModelPTBNT> watch = prototype;
-	auto instance = std::make_shared<edge::StaticModelPTBNT>(
-		std::shared_ptr<edge::StaticModelPTBNT const>(prototype));
+	std::weak_ptr<edge::Model> watch = prototype;
+	auto instance = std::make_shared<edge::Model>(std::shared_ptr<edge::Model const>(prototype));
 	BOOST_CHECK(instance->prototype() == prototype);
 	prototype.reset();
 	BOOST_CHECK(!watch.expired());
@@ -385,9 +386,24 @@ BOOST_AUTO_TEST_CASE(an_instance_of_a_shared_prototype_holds_it)
 	BOOST_CHECK(watch.expired());
 }
 
+BOOST_FIXTURE_TEST_CASE(a_file_loaded_as_two_mesh_types_is_two_prototypes_each_of_its_type, CacheFixture)
+{
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
+	auto b = cache.load(asset("cone.glb"), edge::STATIC_PNT);
+	auto c = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
+	BOOST_CHECK(a->mesh_type() == edge::STATIC_PTBNT);
+	BOOST_CHECK(b->mesh_type() == edge::STATIC_PNT);
+	BOOST_CHECK(a->prototype() != b->prototype());
+	BOOST_CHECK(a->prototype() == c->prototype());
+	BOOST_CHECK_EQUAL(cache.prototypes_count(), 2u);
+	BOOST_CHECK(dynamic_cast<edge::StaticMeshPNT const *>(b->meshes().at(0).get()));
+	BOOST_CHECK_THROW(cache.load(asset("cone.glb"), edge::MeshType{true, edge::VERTEX_PNT::FORMAT}), std::invalid_argument);
+	BOOST_CHECK_EQUAL(cache.prototypes_count(), 2u);
+}
+
 BOOST_AUTO_TEST_CASE(a_null_prototype_is_refused)
 {
-	BOOST_CHECK_THROW(edge::StaticModelPTBNT(std::shared_ptr<edge::StaticModelPTBNT const>()),
+	BOOST_CHECK_THROW(edge::Model(std::shared_ptr<edge::Model const>()),
 		std::invalid_argument);
 }
 
@@ -397,8 +413,8 @@ BOOST_AUTO_TEST_CASE(a_null_prototype_is_refused)
 
 BOOST_AUTO_TEST_CASE(instances_share_the_cpu_geometry)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_directions.glb"));
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_directions.glb"));
+	auto a = cache.load(asset("test_gltf_loder_directions.glb"), edge::STATIC_PTBNT);
+	auto b = cache.load(asset("test_gltf_loder_directions.glb"), edge::STATIC_PTBNT);
 	BOOST_REQUIRE(!a->meshes().empty());
 	for (std::size_t i = 0; i < a->meshes().size(); ++i)
 	{
@@ -408,8 +424,8 @@ BOOST_AUTO_TEST_CASE(instances_share_the_cpu_geometry)
 		BOOST_CHECK(ma.vertices().data() == mb.vertices().data());
 		BOOST_CHECK(ma.indices().data() == mb.indices().data());
 	}
-	auto animated_a = cache.load<edge::AnimatedModelPTBNJWT>(asset("test_gltf_loder_animation.glb"));
-	auto animated_b = cache.load<edge::AnimatedModelPTBNJWT>(asset("test_gltf_loder_animation.glb"));
+	auto animated_a = cache.load(asset("test_gltf_loder_animation.glb"), edge::SKINNED_PTBNJWT);
+	auto animated_b = cache.load(asset("test_gltf_loder_animation.glb"), edge::SKINNED_PTBNJWT);
 	auto const *pa = dynamic_cast<edge::AnimatedMeshPTBNJWT const *>(animated_a->meshes()[0].get());
 	auto const *pb = dynamic_cast<edge::AnimatedMeshPTBNJWT const *>(animated_b->meshes()[0].get());
 	BOOST_REQUIRE(pa && pb && !pa->vertices().empty());
@@ -419,8 +435,8 @@ BOOST_AUTO_TEST_CASE(instances_share_the_cpu_geometry)
 
 BOOST_AUTO_TEST_CASE(geometry_given_to_an_instance_is_its_own)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
+	auto b = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	auto const &ma = static_mesh<edge::VERTEX_PTBNT>(a->meshes()[0]);
 	auto const &mb = static_mesh<edge::VERTEX_PTBNT>(b->meshes()[0]);
 	std::vector<edge::BasicStaticMesh<edge::VERTEX_PTBNT>::index_type> const original(ma.indices().begin(), ma.indices().end());
@@ -432,7 +448,7 @@ BOOST_AUTO_TEST_CASE(geometry_given_to_an_instance_is_its_own)
 	BOOST_CHECK(std::ranges::equal(ma.indices(), original));
 	BOOST_CHECK(ma.indices().data() != mb.indices().data());
 	// the prototype's are as they were: another instance has them, shared with the first
-	auto c = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto c = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	auto const &mc = static_mesh<edge::VERTEX_PTBNT>(c->meshes()[0]);
 	BOOST_CHECK(std::ranges::equal(mc.indices(), original));
 	BOOST_CHECK(mc.indices().data() == ma.indices().data());
@@ -454,12 +470,12 @@ BOOST_FIXTURE_TEST_SUITE(model_cache_keeping_its_models, KeepingCacheFixture)
 
 BOOST_AUTO_TEST_CASE(a_model_no_instance_uses_stays_cached)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	std::weak_ptr<edge::VertexBuffer> const buffer = model_cache::buffer_of(a);
 	a.reset();
 	BOOST_CHECK(!buffer.expired());
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 1u);
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto b = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	BOOST_CHECK(model_cache::buffer_of(b).lock() == buffer.lock());
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 1u);
 }
@@ -468,7 +484,7 @@ BOOST_AUTO_TEST_CASE(a_file_is_read_once_for_the_caches_life)
 {
 	std::string const path = "model_cache_keeping_test.edge";
 	{
-		auto source = std::make_shared<edge::StaticModelPTBNT>(renderer);
+		auto source = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 		source->load_from_gltf(asset("cone.glb"));
 		source->save_to_file(path);
 	}
@@ -479,15 +495,15 @@ BOOST_AUTO_TEST_CASE(a_file_is_read_once_for_the_caches_life)
 		return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 	});
 	for (int i = 0; i < 3; ++i)
-		BOOST_REQUIRE(!cache.load<edge::StaticModelPTBNT>(path)->meshes().empty());     // each let go at once
+		BOOST_REQUIRE(!cache.load(path, edge::STATIC_PTBNT)->meshes().empty());     // each let go at once
 	std::remove(path.c_str());
 	BOOST_CHECK_EQUAL(reads, 1);
 }
 
 BOOST_AUTO_TEST_CASE(sweep_releases_the_models_nothing_else_holds)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
-	auto b = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_directions.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
+	auto b = cache.load(asset("test_gltf_loder_directions.glb"), edge::STATIC_PTBNT);
 	std::weak_ptr<edge::VertexBuffer> const a_buffer = model_cache::buffer_of(a), b_buffer = model_cache::buffer_of(b);
 	BOOST_CHECK_EQUAL(cache.sweep(), 0u);           // both have instances
 	a.reset();
@@ -496,22 +512,22 @@ BOOST_AUTO_TEST_CASE(sweep_releases_the_models_nothing_else_holds)
 	BOOST_CHECK_EQUAL(cache.sweep(), 0u);
 	BOOST_CHECK(a_buffer.expired());
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 1u);
-	auto c = cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_directions.glb"));
+	auto c = cache.load(asset("test_gltf_loder_directions.glb"), edge::STATIC_PTBNT);
 	BOOST_CHECK(model_cache::buffer_of(c).lock() == b_buffer.lock());
 }
 
 BOOST_AUTO_TEST_CASE(a_prototype_held_outside_the_cache_is_not_swept)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	std::shared_ptr<edge::Model const> const held = a->prototype();
 	a.reset();
 	BOOST_CHECK_EQUAL(cache.sweep(), 0u);
-	BOOST_CHECK(cache.load<edge::StaticModelPTBNT>(asset("cone.glb"))->prototype() == held);
+	BOOST_CHECK(cache.load(asset("cone.glb"), edge::STATIC_PTBNT)->prototype() == held);
 }
 
 BOOST_AUTO_TEST_CASE(clear_releases_every_model_and_keeps_the_instances)
 {
-	auto a = cache.load<edge::StaticModelPTBNT>(asset("cone.glb"));
+	auto a = cache.load(asset("cone.glb"), edge::STATIC_PTBNT);
 	std::weak_ptr<edge::VertexBuffer> const buffer = model_cache::buffer_of(a);
 	cache.clear();
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 0u);
@@ -522,7 +538,7 @@ BOOST_AUTO_TEST_CASE(clear_releases_every_model_and_keeps_the_instances)
 
 BOOST_AUTO_TEST_CASE(a_failed_load_caches_nothing)
 {
-	BOOST_CHECK_THROW(cache.load<edge::StaticModelPTBNT>(asset("no_such_model.glb")), std::exception);
+	BOOST_CHECK_THROW(cache.load(asset("no_such_model.glb"), edge::STATIC_PTBNT), std::exception);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 0u);
 	BOOST_CHECK_EQUAL(cache.sweep(), 0u);
 }

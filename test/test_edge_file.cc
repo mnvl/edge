@@ -25,7 +25,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include "animated_mesh.h"
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "camera.h"
 #include "gltf_loader.h"
 #include "material.h"
@@ -35,14 +36,15 @@
 #include "scheduler.h"
 #include "model_data.h"
 #include "model_file.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_fixture.h"
 #include "texture.h"
 
 namespace
 {
 
-using Animated = edge::AnimatedModelPTBNJWT;
+constexpr edge::MeshType Animated = edge::SKINNED_PTBNJWT;
 
 std::string asset(std::string const &name)
 {
@@ -61,19 +63,18 @@ struct Fixture
 		std::filesystem::remove(file, ignored);
 	}
 
-	template <class M>
-	std::shared_ptr<M> from_gltf(std::string const &name, edge::GltfOptions const &options = edge::GltfOptions())
+	template <edge::MeshType M>
+	std::shared_ptr<edge::Model> from_gltf(std::string const &name, edge::GltfOptions const &options = edge::GltfOptions())
 	{
-		auto model = std::make_shared<M>(renderer);
+		auto model = std::make_shared<edge::Model>(renderer, M);
 		model->load_from_gltf(asset(name), options);
 		return model;
 	}
 
-	template <class M>
-	std::shared_ptr<M> reloaded(M const &model)
+	std::shared_ptr<edge::Model> reloaded(edge::Model const &model)
 	{
 		model.save_to_file(file.string());
-		auto loaded = std::make_shared<M>(renderer);
+		auto loaded = std::make_shared<edge::Model>(renderer, model.mesh_type());
 		loaded->load_from_file(file.string());
 		return loaded;
 	}
@@ -104,10 +105,10 @@ struct Fixture
 	}
 
 	/// What a load of the file throws: a std::runtime_error that names @p expected.
-	template <class M>
+	template <edge::MeshType M>
 	void refused(std::string const &expected)
 	{
-		auto loaded = std::make_shared<M>(renderer);
+		auto loaded = std::make_shared<edge::Model>(renderer, M);
 		try
 		{
 			loaded->load_from_file(file.string());
@@ -120,10 +121,10 @@ struct Fixture
 	}
 
 	/// The size of the file of a model of one mesh of @p count vertices.
-	template <class M, class V>
+	template <edge::MeshType M, class V>
 	std::uintmax_t file_size_with(size_t count)
 	{
-		auto model = std::make_shared<M>(renderer);
+		auto model = std::make_shared<edge::Model>(renderer, M);
 		std::shared_ptr<edge::Mesh> const mesh = model->add_mesh();
 		std::vector<edge::GenericVertex> vertices(count);
 		std::memset(vertices.data(), 0, vertices.size() * sizeof(edge::GenericVertex));
@@ -132,7 +133,7 @@ struct Fixture
 		mesh->set_vertices(vertices, V::FORMAT);
 		unsigned indices[] = {0, 1, 2};
 		mesh->set_indices(indices);
-		if constexpr (std::is_same_v<M, Animated>)
+		if constexpr (M == Animated)
 			static_cast<edge::AnimatedMeshPTBNJWT &>(*mesh).set_pose_bounds(rove::aabb<3>(rove::vec<3>(0, 0, 0), rove::vec<3>(1, 1, 1)));
 		model->save_to_file(file.string());
 		return std::filesystem::file_size(file);
@@ -316,14 +317,14 @@ BOOST_FIXTURE_TEST_SUITE(edge_file, Fixture)
 
 /// Every glTF of the tests that loads, of each kind ModelCache loads: loaded from the glTF and loaded from the .edge file it saves, the
 /// model is the same, as the file it saves again says byte for byte (serialize() is all a model keeps).  The one model two loaders make.
-template <class M> void the_same_from_either_file(Fixture &f, std::string const &name)
+template <edge::MeshType M> void the_same_from_either_file(Fixture &f, std::string const &name)
 {
 	edge::GltfOptions keep;
 	keep.compress_textures = false;
 	auto const direct = f.from_gltf<M>(name, keep);
 	direct->save_to_file(f.file.string());
 	std::vector<char> const first = f.bytes();
-	auto const loaded = std::make_shared<M>(f.renderer);
+	auto const loaded = std::make_shared<edge::Model>(f.renderer, M);
 	loaded->load_from_file(f.file.string());
 	loaded->save_to_file(f.file.string());
 	BOOST_CHECK_MESSAGE(f.bytes() == first, name << ": the model from its .edge file is not the one from the glTF");
@@ -344,15 +345,15 @@ BOOST_AUTO_TEST_CASE(every_test_model_is_the_same_from_its_gltf_and_from_its_edg
 		if (contents.skin)
 			the_same_from_either_file<Animated>(*this, name);
 		else if (contents.vertex_colors)
-			the_same_from_either_file<edge::StaticModelPTBNTC>(*this, name);
+			the_same_from_either_file<edge::STATIC_PTBNTC>(*this, name);
 		else
-			the_same_from_either_file<edge::StaticModelPTBNT>(*this, name);
+			the_same_from_either_file<edge::STATIC_PTBNT>(*this, name);
 	}
 }
 
 BOOST_AUTO_TEST_CASE(a_saved_model_says_the_pipeline_that_wrote_it_and_no_converter_s_options)
 {
-	auto const model = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_plane.glb");
+	auto const model = from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_plane.glb");
 	model->save_to_file(file.string());
 	edge::ModelData const saved = edge::Model::read_file(file.string());
 	BOOST_TEST(saved.pipeline == std::string(edge::pipeline_hash()));
@@ -362,7 +363,7 @@ BOOST_AUTO_TEST_CASE(a_saved_model_says_the_pipeline_that_wrote_it_and_no_conver
 // read_file() is how a program reads a .edge file's structures: the whole file is the model, and nothing else
 BOOST_AUTO_TEST_CASE(read_file_refuses_a_byte_after_the_model_and_a_file_cut_short)
 {
-	from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
+	from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
 	std::vector<char> const whole = bytes();
 	BOOST_TEST(!edge::Model::read_file(file.string()).meshes.empty());
 
@@ -382,7 +383,7 @@ BOOST_AUTO_TEST_CASE(read_file_refuses_a_byte_after_the_model_and_a_file_cut_sho
 // (reading is in large pieces: a file longer than one, of a length that is no whole number of them, comes back byte for byte)
 BOOST_AUTO_TEST_CASE(read_file_reads_a_file_of_many_megabytes_whole)
 {
-	from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
+	from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
 	edge::ModelData large = edge::Model::read_file(file.string());
 	edge::TextureData noise;
 	noise.filename = "noise";
@@ -411,7 +412,7 @@ BOOST_AUTO_TEST_CASE(a_file_that_cannot_be_read_whole_is_refused_by_its_name)
 			return std::string(e.what()).find(name) != std::string::npos && std::string(e.what()).find(why) != std::string::npos;
 		});
 	};
-	from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
+	from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
 	std::vector<char> const whole = bytes();
 	for (std::size_t const length : {std::size_t(0), std::size_t(1), std::size_t(7), whole.size() / 2, whole.size() - 1})
 	{
@@ -468,14 +469,14 @@ BOOST_AUTO_TEST_CASE(a_skinned_models_custom_attributes_come_back)
 
 BOOST_AUTO_TEST_CASE(a_static_models_custom_attributes_of_every_width_come_back)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_attributes.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_attributes.glb");
 	auto loaded = reloaded(*original);
 	same_model(*original, *loaded);
 }
 
 BOOST_AUTO_TEST_CASE(pbr_materials_and_their_textures_come_back)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loader_pbr.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loader_pbr.glb");
 	auto loaded = reloaded(*original);
 	same_model(*original, *loaded);
 	bool saw_metallic_roughness = false, saw_emissive = false;
@@ -495,7 +496,7 @@ BOOST_AUTO_TEST_CASE(srgb_and_mipmapped_textures_come_back_as_such)
 	game.compress_textures = false;
 	game.srgb_color = true;
 	game.mipmaps = true;
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loader_pbr.glb", game);
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loader_pbr.glb", game);
 	auto loaded = reloaded(*original);
 	same_model(*original, *loaded);
 	bool saw_srgb = false, saw_mips = false;
@@ -513,7 +514,7 @@ BOOST_AUTO_TEST_CASE(srgb_and_mipmapped_textures_come_back_as_such)
 /// A DDS carries its own mip levels, and every one of them must come back.
 BOOST_AUTO_TEST_CASE(a_dds_textures_provided_mip_levels_come_back)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loader_dds.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loader_dds.glb");
 	auto loaded = reloaded(*original);
 	same_model(*original, *loaded);
 	bool saw_levels = false;
@@ -526,7 +527,7 @@ BOOST_AUTO_TEST_CASE(a_dds_textures_provided_mip_levels_come_back)
 
 BOOST_AUTO_TEST_CASE(joint_animations_come_back)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_animation.glb");
 	BOOST_REQUIRE(!original->animations().empty());
 	auto loaded = reloaded(*original);
 	same_model(*original, *loaded);
@@ -572,8 +573,8 @@ BOOST_AUTO_TEST_CASE(loading_through_the_cache_gives_instances_with_their_own_cl
 	auto original = from_gltf<Animated>("test_figure.glb");
 	original->save_to_file(file.string());
 	edge::ModelCache cache(renderer);
-	auto a = cache.load<Animated>(file.string());
-	auto b = cache.load<Animated>(file.string());
+	auto a = cache.load(file.string(), Animated);
+	auto b = cache.load(file.string(), Animated);
 	BOOST_CHECK_EQUAL(cache.prototypes_count(), 1u);
 	BOOST_REQUIRE_EQUAL(a->animations().size(), original->animations().size());
 	a->animations().at(2)->pose(0.5f);
@@ -589,11 +590,11 @@ BOOST_AUTO_TEST_CASE(loading_through_the_cache_gives_instances_with_their_own_cl
 /// The CPU copy of a texture is the loader's choice (the game frees it after the upload), not the file's.
 BOOST_AUTO_TEST_CASE(a_load_can_drop_the_cpu_copy_of_the_textures)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loader_pbr.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loader_pbr.glb");
 	original->save_to_file(file.string());
-	auto kept = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto kept = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	kept->load_from_file(file.string(), true);
-	auto dropped = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto dropped = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	dropped->load_from_file(file.string(), false);
 	bool checked = false;
 	for (size_t m = 0; m < kept->materials().size(); ++m)
@@ -611,7 +612,7 @@ BOOST_AUTO_TEST_CASE(a_model_whose_textures_kept_no_cpu_copy_cannot_be_saved_and
 {
 	edge::GltfOptions gpu_only;
 	gpu_only.keep_cpu_copy = false;
-	auto const model = from_gltf<edge::StaticModelPTBNT>("test_gltf_loader_pbr.glb", gpu_only);
+	auto const model = from_gltf<edge::STATIC_PTBNT>("test_gltf_loader_pbr.glb", gpu_only);
 	try
 	{
 		model->save_to_file(file.string());
@@ -625,7 +626,7 @@ BOOST_AUTO_TEST_CASE(a_model_whose_textures_kept_no_cpu_copy_cannot_be_saved_and
 
 BOOST_AUTO_TEST_CASE(a_skinned_mesh_without_a_pose_box_cannot_be_saved)
 {
-	auto model = std::make_shared<Animated>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, Animated);
 	model->add_mesh();
 	BOOST_CHECK_THROW(model->save_to_file(file.string()), std::logic_error);
 }
@@ -653,63 +654,59 @@ BOOST_AUTO_TEST_CASE(a_file_with_the_wrong_magic_is_refused)
 	std::vector<char> data = bytes();
 	data[0] ^= 0x55;
 	write(data);
-	auto loaded = std::make_shared<Animated>(renderer);
+	auto loaded = std::make_shared<edge::Model>(renderer, Animated);
 	BOOST_CHECK_THROW(loaded->load_from_file(file.string()), std::runtime_error);
 }
 
 /// Every cut of the file short of its end is an error, never a half-loaded model.
 BOOST_AUTO_TEST_CASE(a_truncated_file_is_refused_wherever_it_is_cut)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_animation.glb");
 	original->save_to_file(file.string());
 	std::vector<char> const whole = bytes();
 	for (size_t keep = 0; keep < whole.size(); keep += std::max<size_t>(1, whole.size() / 64))
 	{
 		write(std::vector<char>(whole.begin(), whole.begin() + std::ptrdiff_t(keep)));
-		auto loaded = std::make_shared<edge::StaticModelPTBNT>(renderer);
+		auto loaded = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 		BOOST_CHECK_THROW(loaded->load_from_file(file.string()), std::exception);
 	}
 }
 
 BOOST_AUTO_TEST_CASE(bytes_after_the_end_of_the_model_are_refused)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_animation.glb");
 	original->save_to_file(file.string());
 	std::vector<char> data = bytes();
 	data.push_back(0);
 	write(data);
-	auto loaded = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto loaded = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	BOOST_CHECK_THROW(loaded->load_from_file(file.string()), std::runtime_error);
 }
 
 /// A vertex takes the file the components of the mesh's vertex type and no more: a static mesh does not carry joints and weights.
 BOOST_AUTO_TEST_CASE(a_vertex_costs_the_file_only_the_components_of_its_type)
 {
-	auto const vertex_cost = [this](auto model, auto vertex) {
-		using M = typename decltype(model)::type;
-		using V = typename decltype(vertex)::type;
-		return file_size_with<M, V>(4) - file_size_with<M, V>(3);
-	};
-	BOOST_CHECK_EQUAL(vertex_cost(std::type_identity<edge::StaticModelPNT>(), std::type_identity<edge::VERTEX_PNT>()), 12u + 12u + 8u);
-	BOOST_CHECK_EQUAL(vertex_cost(std::type_identity<edge::StaticModelPTBNT>(), std::type_identity<edge::VERTEX_PTBNT>()), 4u * 12u + 8u);
-	BOOST_CHECK_EQUAL(vertex_cost(std::type_identity<edge::StaticModelPTBNTC>(), std::type_identity<edge::VERTEX_PTBNTC>()), 4u * 12u + 8u + 16u);
-	BOOST_CHECK_EQUAL(vertex_cost(std::type_identity<Animated>(), std::type_identity<edge::VERTEX_PTBNJWT>()), 4u * 12u + 32u + 32u + 8u);
+	BOOST_CHECK_EQUAL((file_size_with<edge::STATIC_PNT, edge::VERTEX_PNT>(4) - file_size_with<edge::STATIC_PNT, edge::VERTEX_PNT>(3)), 12u + 12u + 8u);
+	BOOST_CHECK_EQUAL((file_size_with<edge::STATIC_PTBNT, edge::VERTEX_PTBNT>(4) - file_size_with<edge::STATIC_PTBNT, edge::VERTEX_PTBNT>(3)), 4u * 12u + 8u);
+	BOOST_CHECK_EQUAL((file_size_with<edge::STATIC_PTBNTC, edge::VERTEX_PTBNTC>(4) - file_size_with<edge::STATIC_PTBNTC, edge::VERTEX_PTBNTC>(3)),
+		4u * 12u + 8u + 16u);
+	BOOST_CHECK_EQUAL((file_size_with<Animated, edge::VERTEX_PTBNJWT>(4) - file_size_with<Animated, edge::VERTEX_PTBNJWT>(3)), 4u * 12u + 32u + 32u + 8u);
 }
 
 BOOST_AUTO_TEST_CASE(a_custom_attribute_of_another_length_than_the_vertices_is_refused)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_attributes.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_attributes.glb");
 	original->save_to_file(file.string());
 	edge::ModelData model = serialized();
 	edge::CustomAttributeData &attribute = model.meshes.at(0).custom_attributes.at(0);
 	attribute.values.resize(attribute.values.size() - attribute.components);
 	write(model);
-	refused<edge::StaticModelPTBNT>(attribute.name);
+	refused<edge::STATIC_PTBNT>(attribute.name);
 }
 
 BOOST_AUTO_TEST_CASE(a_custom_attribute_of_another_length_than_the_vertices_is_not_saved)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_attributes.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_attributes.glb");
 	std::shared_ptr<edge::Mesh> const mesh = original->meshes().at(0);
 	std::map<std::string, edge::Mesh::CustomAttribute> attributes = mesh->custom_attributes();
 	attributes.begin()->second.values.push_back(0);
@@ -720,7 +717,7 @@ BOOST_AUTO_TEST_CASE(a_custom_attribute_of_another_length_than_the_vertices_is_n
 /// A rotation key of no length is damage, as glTF refuses one: rove refuses to turn by it (it was the identity), and the file says which clip.
 BOOST_AUTO_TEST_CASE(a_rotation_key_that_is_no_rotation_is_refused)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_animation.glb");
 	original->save_to_file(file.string());
 	edge::ModelData model = serialized();
 	BOOST_REQUIRE(!model.animations.empty() && !model.animations.at(0).samplers.empty());
@@ -728,14 +725,14 @@ BOOST_AUTO_TEST_CASE(a_rotation_key_that_is_no_rotation_is_refused)
 	BOOST_REQUIRE(sampler.times.size() >= 2 && sampler.values.size() == sampler.times.size() * edge::SAMPLER_KEY_VALUES);
 	std::fill_n(sampler.values.begin() + edge::SAMPLER_KEY_VALUES + 3, 4, 0.0f);      // the second key's rotation
 	write(model);
-	refused<edge::StaticModelPTBNT>("rotation keyframe");
+	refused<edge::STATIC_PTBNT>("rotation keyframe");
 }
 
 /// A sampler's keys are two arrays: its times, then their numbers (translation xyz, rotation xyzw, scale xyz) one key after another.
 /// Its numbers not ten a key is damage, whichever way they are off.
 BOOST_AUTO_TEST_CASE(a_sampler_whose_numbers_are_not_ten_a_key_is_refused)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_animation.glb");
 	original->save_to_file(file.string());
 	edge::ModelData const whole = serialized();
 	BOOST_REQUIRE(!whole.animations.empty() && !whole.animations.at(0).samplers.empty());
@@ -746,15 +743,15 @@ BOOST_AUTO_TEST_CASE(a_sampler_whose_numbers_are_not_ten_a_key_is_refused)
 		std::vector<float> &values = model.animations.at(0).samplers.at(0).values;
 		values.resize(std::size_t(int(values.size()) + off), 1.0f);
 		write(model);
-		refused<edge::StaticModelPTBNT>("clip '" + clip + "'");
-		refused<edge::StaticModelPTBNT>(std::to_string(values.size()) + " numbers");
+		refused<edge::STATIC_PTBNT>("clip '" + clip + "'");
+		refused<edge::STATIC_PTBNT>(std::to_string(values.size()) + " numbers");
 	}
 }
 
 /// A key takes the file its time and its ten numbers and nothing else: no length of its own.
 BOOST_AUTO_TEST_CASE(a_key_costs_the_file_its_time_and_ten_numbers)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_animation.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_animation.glb");
 	original->save_to_file(file.string());
 	edge::ModelData const whole = serialized();
 	edge::SamplerData const &sampler = whole.animations.at(0).samplers.at(0);
@@ -772,7 +769,7 @@ BOOST_AUTO_TEST_CASE(a_key_costs_the_file_its_time_and_ten_numbers)
 	BOOST_CHECK_EQUAL(size_with(3) - size_with(1), 2u * (4u + 10u * 4u));
 	// and the cut clip loads, its sampler of three keys
 	size_with(3);
-	auto loaded = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto loaded = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	loaded->load_from_file(file.string());
 	BOOST_CHECK_EQUAL(loaded->animations().at(0)->samplers.at(0).samples_count(), 3u);
 }
@@ -807,7 +804,7 @@ BOOST_AUTO_TEST_CASE(a_samplers_bytes_are_its_joint_times_and_numbers)
 /// A length the file has no room for is damage, found before anything that long is made: not an allocation of terabytes.
 BOOST_AUTO_TEST_CASE(a_damaged_length_is_refused_before_it_is_allocated)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_attributes.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_attributes.glb");
 	original->save_to_file(file.string());
 	edge::ModelData model = serialized();
 	std::string const marker = "_DAMAGED_LENGTH_FOLLOWS";
@@ -819,13 +816,13 @@ BOOST_AUTO_TEST_CASE(a_damaged_length_is_refused_before_it_is_allocated)
 	std::uint64_t const length = std::uint64_t(1) << 62;           // after the name: the components (4 bytes), then the count of values
 	std::memcpy(&*(at + std::ptrdiff_t(marker.size()) + 4), &length, 8);
 	write(data);
-	refused<edge::StaticModelPTBNT>("damaged");
+	refused<edge::STATIC_PTBNT>("damaged");
 }
 
 /// Triangles may have no material (a model built by hand): they are saved with none and come back with none.
 BOOST_AUTO_TEST_CASE(triangles_without_a_material_come_back_without_one)
 {
-	auto original = from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_plane.glb");
+	auto original = from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_plane.glb");
 	std::shared_ptr<edge::Mesh> const mesh = original->meshes().at(0);
 	edge::Mesh::triangles_list_type groups = mesh->triangles();
 	for (edge::Mesh::Triangles &triangles : groups)
@@ -899,7 +896,7 @@ BOOST_AUTO_TEST_CASE(the_file_s_numbers_are_as_wide_on_every_machine)
 
 BOOST_AUTO_TEST_CASE(a_missing_file_is_an_error)
 {
-	auto loaded = std::make_shared<Animated>(renderer);
+	auto loaded = std::make_shared<edge::Model>(renderer, Animated);
 	BOOST_CHECK_THROW(loaded->load_from_file((file.parent_path() / "no_such_model.edge").string()), std::runtime_error);
 }
 
@@ -908,7 +905,7 @@ BOOST_AUTO_TEST_CASE(a_model_from_its_bytes_is_the_model_from_its_file)
 {
 	from_gltf<Animated>("test_figure.glb")->save_to_file(file.string());
 	std::vector<char> const whole = bytes();
-	auto loaded = std::make_shared<Animated>(renderer);
+	auto loaded = std::make_shared<edge::Model>(renderer, Animated);
 	loaded->load_from_bytes(std::string_view(whole.data(), whole.size()), "figure in memory");
 	std::filesystem::remove(file);
 	loaded->save_to_file(file.string());
@@ -918,7 +915,7 @@ BOOST_AUTO_TEST_CASE(a_model_from_its_bytes_is_the_model_from_its_file)
 // The bytes are held to what a file is: one byte more or one less is refused, the error naming what the caller called them.
 BOOST_AUTO_TEST_CASE(bytes_cut_short_or_longer_are_refused_by_their_name)
 {
-	from_gltf<edge::StaticModelPTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
+	from_gltf<edge::STATIC_PTBNT>("test_gltf_loder_plane.glb")->save_to_file(file.string());
 	std::vector<char> const whole = bytes();
 	std::string longer(whole.begin(), whole.end());
 	longer += '\0';
@@ -929,7 +926,7 @@ BOOST_AUTO_TEST_CASE(bytes_cut_short_or_longer_are_refused_by_their_name)
 		names("plane.edge in the archive has bytes after the end of the model"));
 	BOOST_CHECK_EXCEPTION(edge::Model::read_bytes(std::string_view(whole.data(), whole.size() - 1), "plane.edge in the archive"),
 		std::runtime_error, names("plane.edge in the archive is damaged"));
-	auto loaded = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto loaded = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	BOOST_CHECK_THROW(loaded->load_from_bytes(std::string_view(), "nothing"), std::runtime_error);
 }
 
@@ -945,8 +942,8 @@ BOOST_AUTO_TEST_CASE(a_cache_reads_edge_files_with_the_reader_it_is_given)
 		asked.push_back(name);
 		return std::string(whole.begin(), whole.end());
 	});
-	auto a = cache.load<Animated>("models/player.edge");
-	auto b = cache.load<Animated>("models/player.edge");
+	auto a = cache.load("models/player.edge", Animated);
+	auto b = cache.load("models/player.edge", Animated);
 	BOOST_TEST(asked == std::vector<std::string>{"models/player.edge"}, boost::test_tools::per_element());
 	BOOST_TEST(a->joints().size() == b->joints().size());
 	BOOST_TEST(!a->joints().empty());
@@ -961,11 +958,11 @@ BOOST_AUTO_TEST_CASE(a_cache_s_reader_failing_caches_nothing_and_a_gltf_is_not_r
 		++asked;
 		throw std::runtime_error("no " + name + " in the archive");
 	});
-	BOOST_CHECK_THROW(cache.load<edge::StaticModelPTBNT>("ball.edge"), std::runtime_error);
-	BOOST_CHECK_THROW(cache.load<edge::StaticModelPTBNT>("ball.edge"), std::runtime_error);
+	BOOST_CHECK_THROW(cache.load("ball.edge", edge::STATIC_PTBNT), std::runtime_error);
+	BOOST_CHECK_THROW(cache.load("ball.edge", edge::STATIC_PTBNT), std::runtime_error);
 	BOOST_TEST(asked == 2);
 	BOOST_TEST(cache.prototypes_count() == 0u);
-	BOOST_TEST(cache.load<edge::StaticModelPTBNT>(asset("test_gltf_loder_plane.glb")) != nullptr);
+	BOOST_TEST(cache.load(asset("test_gltf_loder_plane.glb"), edge::STATIC_PTBNT) != nullptr);
 	BOOST_TEST(asked == 2);
 }
 

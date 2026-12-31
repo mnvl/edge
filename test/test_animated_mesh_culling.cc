@@ -11,7 +11,8 @@
 #include <rove/frustum.h>
 #include <rove/scalar.h>
 
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "animated_mesh.h"
 #include "camera.h"
 #include "joint.h"
@@ -29,20 +30,20 @@
 namespace
 {
 
-using model_type = edge::AnimatedModelPTBNJWT;
+constexpr edge::MeshType model_type = edge::SKINNED_PTBNJWT;
 using mesh_type = edge::AnimatedMeshPTBNJWT;
 
 struct CullingFixture
 {
 	std::shared_ptr<edge::Renderer> renderer;
 	std::shared_ptr<edge::Scheduler> scheduler;
-	std::shared_ptr<model_type> model;
+	std::shared_ptr<edge::Model> model;
 
 	CullingFixture()
 	{
 		renderer = std::make_shared<edge::NullRenderer>(320, 200);
 		scheduler = std::make_shared<edge::Scheduler>(renderer);
-		model = std::make_shared<model_type>(renderer);
+		model = std::make_shared<edge::Model>(renderer, model_type);
 		model->load_from_gltf(edge::TestFixture::graphic_sources_path() + "test/data/test_figure.glb");
 		BOOST_REQUIRE(!model->animations().empty());
 		BOOST_REQUIRE(!model->joints().empty());

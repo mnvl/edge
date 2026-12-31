@@ -49,6 +49,26 @@ std::size_t ModelCache::sweep()
 	return dropped;
 }
 
+std::shared_ptr<Model> ModelCache::load(std::string const &filename, MeshType const &mesh_type)
+{
+	auto const key = std::make_pair(mesh_type, filename);
+	std::shared_ptr<Model> prototype;
+	auto it = prototypes_.find(key);
+	if (it != prototypes_.end())
+		prototype = it->second.model.lock();
+	if (!prototype)
+	{
+		auto loaded = std::make_shared<Model>(renderer_, mesh_type);
+		load_file(*loaded, filename);
+		prototypes_[key] = Entry{loaded, keep_ == Keep::ALWAYS ? loaded : nullptr};
+		prototype = loaded;
+	}
+	// The instance holds the prototype from here on (Model::prototype()).
+	auto instance = std::make_shared<Model>(std::shared_ptr<Model const>(prototype));
+	instance->bind_animations();
+	return instance;
+}
+
 void ModelCache::load_file(Model &model, std::string const &filename) const
 {
 	std::string const edge_suffix = ".edge";

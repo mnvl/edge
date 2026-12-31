@@ -28,7 +28,7 @@ except (ModuleNotFoundError, ImportError) as exc:
 
 
 def _load_file(path: Path, renderer) -> None:
-    model = pyedge.StaticModelPTBNT(renderer)
+    model = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     if path.suffix.lower() in (".gltf", ".glb"):
         model.load_from_gltf(str(path))
     else:

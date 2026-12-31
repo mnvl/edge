@@ -8,22 +8,23 @@
 #include <memory>
 #include <stdexcept>
 
-#include "animated_model.h"
+#include "animated_mesh.h"
 #include "camera.h"
-#include "static_model.h"
+#include "model.h"
+#include "model_data.h"
 #include "null_renderer.h"
 #include "scheduler.h"
-#include "static_model.h"
+#include "static_mesh.h"
 #include "test_fixture.h"
 #include "test_triangles.h"
 
 namespace
 {
 
-std::shared_ptr<edge::StaticModelPTBNT> make_model()
+std::shared_ptr<edge::Model> make_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
-	return std::make_shared<edge::StaticModelPTBNT>(renderer);
+	return std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 }
 
 std::string make_asset_path(std::string const &asset_name)
@@ -31,7 +32,7 @@ std::string make_asset_path(std::string const &asset_name)
 	return edge::TestFixture::graphic_sources_path() + "test/data/" + asset_name;
 }
 
-std::shared_ptr<edge::StaticModelPTBNT> load_model(std::string const &asset_name)
+std::shared_ptr<edge::Model> load_model(std::string const &asset_name)
 {
 	auto model = make_model();
 	model->load_from_gltf(make_asset_path(asset_name));
@@ -262,7 +263,7 @@ BOOST_AUTO_TEST_CASE(bounds_after_reload_following_clear)
 BOOST_AUTO_TEST_CASE(bounds_valid_for_a_skinned_model)
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
-	auto model = std::make_shared<edge::AnimatedModelPTBNJWT>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWT);
 	model->load_from_gltf(make_asset_path("test_gltf_loder_joint.glb"));
 	model->pose(0.0f);
 	check_non_degenerate(model->bounds(identity_matrix()));
@@ -273,10 +274,10 @@ BOOST_AUTO_TEST_CASE(bounds_valid_for_a_skinned_model)
 BOOST_AUTO_TEST_CASE(instance_has_the_bounds_of_its_source)
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
-	auto source = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto source = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	source->load_from_gltf(make_asset_path("test_gltf_loder_plane.glb"));
 
-	edge::StaticModelPTBNT copy{std::shared_ptr<edge::StaticModelPTBNT const>(source)};
+	edge::Model copy{std::shared_ptr<edge::Model const>(source)};
 	check_close(source->bounds(identity_matrix()), copy.bounds(identity_matrix()));
 }
 
@@ -292,9 +293,9 @@ BOOST_AUTO_TEST_CASE(bounds_cover_every_mesh_of_the_materials_asset)
 
 BOOST_AUTO_TEST_CASE(a_model_needs_a_renderer)
 {
-	BOOST_CHECK_THROW(std::make_shared<edge::StaticModelPTBNT>(std::shared_ptr<edge::Renderer>()), std::invalid_argument);
-	BOOST_CHECK_THROW(std::make_shared<edge::StaticModelPTBNT>(std::shared_ptr<edge::Renderer>()), std::invalid_argument);
-	BOOST_CHECK_THROW(std::make_shared<edge::AnimatedModelPTBNJWT>(std::shared_ptr<edge::Renderer>()), std::invalid_argument);
+	BOOST_CHECK_THROW(std::make_shared<edge::Model>(std::shared_ptr<edge::Renderer>(), edge::STATIC_PTBNT), std::invalid_argument);
+	BOOST_CHECK_THROW(std::make_shared<edge::Model>(std::shared_ptr<edge::Renderer>(), edge::STATIC_PTBNT), std::invalid_argument);
+	BOOST_CHECK_THROW(std::make_shared<edge::Model>(std::shared_ptr<edge::Renderer>(), edge::SKINNED_PTBNJWT), std::invalid_argument);
 }
 
 // The scheduler is the draw's, not the model's: one model draws into whichever scheduler of its renderer it is given, and each
@@ -319,11 +320,11 @@ std::uint64_t offered(std::shared_ptr<edge::Scheduler> const &scheduler)
 	return scheduler->offered_calls_count() - before;
 }
 
-template <class M>
+template <edge::MeshType M>
 void check_draws_go_to_the_scheduler_given(std::string const &asset_name)
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
-	auto model = std::make_shared<M>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, M);
 	model->load_from_gltf(make_asset_path(asset_name));
 	model->pose(0.0f);
 	auto a = std::make_shared<edge::Scheduler>(renderer);
@@ -355,19 +356,19 @@ void check_draws_go_to_the_scheduler_given(std::string const &asset_name)
 
 BOOST_AUTO_TEST_CASE(a_static_model_draws_into_the_scheduler_it_is_given)
 {
-	check_draws_go_to_the_scheduler_given<edge::StaticModelPTBNT>("test_gltf_loder_materials.glb");
+	check_draws_go_to_the_scheduler_given<edge::STATIC_PTBNT>("test_gltf_loder_materials.glb");
 }
 
 BOOST_AUTO_TEST_CASE(a_skinned_model_draws_into_the_scheduler_it_is_given)
 {
-	check_draws_go_to_the_scheduler_given<edge::AnimatedModelPTBNJWT>("test_figure.glb");
+	check_draws_go_to_the_scheduler_given<edge::SKINNED_PTBNJWT>("test_figure.glb");
 }
 
 BOOST_AUTO_TEST_CASE(a_scheduler_of_another_renderer_is_refused_and_given_nothing)
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
 	std::shared_ptr<edge::Renderer> other(new edge::NullRenderer(320, 200));
-	auto model = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	model->load_from_gltf(make_asset_path("test_gltf_loder_plane.glb"));
 	auto foreign = std::make_shared<edge::Scheduler>(other);
 	auto const camera = camera_at_the_origin();
@@ -382,7 +383,7 @@ BOOST_AUTO_TEST_CASE(a_scheduler_of_another_renderer_is_refused_and_given_nothin
 BOOST_AUTO_TEST_CASE(a_scheduler_whose_renderer_is_gone_is_refused)
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
-	auto model = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	model->load_from_gltf(make_asset_path("test_gltf_loder_plane.glb"));
 	std::shared_ptr<edge::Scheduler> orphan;
 	{
@@ -393,20 +394,103 @@ BOOST_AUTO_TEST_CASE(a_scheduler_whose_renderer_is_gone_is_refused)
 	BOOST_CHECK_THROW(model->draw(*orphan, camera_at_the_origin(), identity_matrix()), std::invalid_argument);
 }
 
+// --- a model is of meshes of one type, the one it is made with ---------------------------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(a_model_is_of_the_mesh_type_it_is_made_with_and_makes_meshes_of_it)
+{
+	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
+	edge::MeshType const types[] = {edge::STATIC_PNT, edge::STATIC_PTBNT, edge::STATIC_PTBNTC, edge::SKINNED_PNJWT, edge::SKINNED_PTBNJWT,
+		edge::SKINNED_PTBNJWTC};
+	for (edge::MeshType const &type : types)
+	{
+		BOOST_TEST_CONTEXT(edge::describe(type))
+		{
+			BOOST_TEST(edge::Model::has_meshes_of(type));
+			auto const model = std::make_shared<edge::Model>(renderer, type);
+			BOOST_CHECK(model->mesh_type() == type);
+			BOOST_TEST(model->meshes().empty());
+			std::shared_ptr<edge::Mesh> const mesh = model->add_mesh();
+			BOOST_REQUIRE(mesh);
+			BOOST_CHECK(mesh->type() == type);
+			BOOST_REQUIRE(model->meshes().size() == 1u);
+			BOOST_CHECK(model->meshes()[0] == mesh);
+			BOOST_CHECK(mesh->model() == model.get());
+			// an instance is of its prototype's type
+			BOOST_CHECK(edge::Model(std::shared_ptr<edge::Model const>(model)).mesh_type() == type);
+		}
+	}
+	// the six are six
+	for (std::size_t a = 0; a < 6; ++a)
+		for (std::size_t b = a + 1; b < 6; ++b)
+			BOOST_CHECK(types[a] != types[b]);
+	BOOST_CHECK(dynamic_cast<edge::StaticMeshPTBNT *>(std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT)->add_mesh().get()));
+	BOOST_CHECK(dynamic_cast<edge::AnimatedMeshPTBNJWTC *>(std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWTC)->add_mesh().get()));
+}
+
+BOOST_AUTO_TEST_CASE(a_model_of_a_type_no_mesh_is_of_is_refused)
+{
+	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
+	edge::MeshType const none[] = {
+		edge::MeshType(),                                                    // no component
+		{true, edge::VERTEX_PTBNT::FORMAT},                                  // a skin without joints and weights
+		{true, edge::VERTEX_PNT::FORMAT},
+		{false, edge::VERTEX_PTBNJWT::FORMAT},                               // joints and weights and no skin
+		{false, edge::VERTEX_PT::FORMAT},                                    // a vertex of edge's that no model's mesh has
+		{false, edge::VERTEX_PTBNT::FORMAT | (1u << 30)},                    // a component edge does not know
+		{false, edge::GenericVertex::FORMAT_POSITION},
+	};
+	for (edge::MeshType const &type : none)
+	{
+		BOOST_TEST_CONTEXT("skinned " << type.skinned << ", format " << type.format)
+		{
+			BOOST_TEST(!edge::Model::has_meshes_of(type));
+			BOOST_CHECK_THROW(edge::Model(renderer, type), std::invalid_argument);
+		}
+	}
+	BOOST_CHECK_THROW(edge::Model(std::shared_ptr<edge::Renderer>(), edge::STATIC_PTBNT), std::invalid_argument);
+}
+
+BOOST_AUTO_TEST_CASE(a_model_loads_data_of_its_type_alone)
+{
+	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
+	auto const source = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
+	source->load_from_gltf(make_asset_path("test_gltf_loder_plane.glb"));
+	edge::ModelData const data = source->serialize();
+	BOOST_REQUIRE(!data.meshes.empty());
+	BOOST_CHECK(data.meshes[0].type == edge::STATIC_PTBNT);
+	for (edge::MeshType const &type : {edge::STATIC_PNT, edge::STATIC_PTBNTC, edge::SKINNED_PTBNJWT})
+	{
+		auto const other = std::make_shared<edge::Model>(renderer, type);
+		BOOST_CHECK_THROW(other->load(data, true), std::runtime_error);
+	}
+	auto const same = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
+	same->load(data, true);
+	BOOST_TEST(same->meshes().size() == source->meshes().size());
+}
+
+BOOST_AUTO_TEST_CASE(pose_bounds_of_a_model_that_is_not_skinned_are_nothing_to_work_out)
+{
+	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
+	auto const model = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
+	model->load_from_gltf(make_asset_path("test_gltf_loder_plane.glb"));
+	rove::aabb<3> const before = model->bounds(identity_matrix());
+	model->compute_pose_bounds(0.5f);
+	check_close(before, model->bounds(identity_matrix()));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 // ============================================================================
 // Model-level frustum culling tests
 //
-// These use StaticModelPTBNT, which inherits Model::draw() without overriding
-// it, so the model-level frustum guard added in this change is exercised.
+// These use a model of STATIC_PTBNT: Model::draw() and its frustum guard.
 // ============================================================================
 
 namespace
 {
 
 /// Shared fixture that creates a NullRenderer + Scheduler pair, loads a plane
-/// model as a StaticModelPTBNT, and provides helper cameras and world matrices
+/// model as one of STATIC_PTBNT, and provides helper cameras and world matrices
 /// for frustum cull testing.
 struct FrustumCullFixture
 {
@@ -419,11 +503,11 @@ struct FrustumCullFixture
 		scheduler = std::make_shared<edge::Scheduler>(renderer);
 	}
 
-	/// Loads the plane test asset into a StaticModelPTBNT of the shared renderer;
+	/// Loads the plane test asset into a model of STATIC_PTBNT of the shared renderer;
 	/// the tests draw it into @c scheduler.
-	std::shared_ptr<edge::StaticModelPTBNT> load_plane() const
+	std::shared_ptr<edge::Model> load_plane() const
 	{
-		auto model = std::make_shared<edge::StaticModelPTBNT>(renderer);
+		auto model = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 		model->load_from_gltf(make_asset_path("test_gltf_loder_plane.glb"));
 		model->pose(0.0f);
 		return model;

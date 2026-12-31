@@ -8,35 +8,11 @@
 #include <set>
 #include <stdexcept>
 
-#include "animated_model.h"
+#include "model.h"
 #include "model_data.h"
-#include "static_model.h"
 
 namespace edge
 {
-
-namespace
-{
-
-/// A model of the type whose meshes are @p mesh_type; none for a type nothing loads.
-std::shared_ptr<Model> model_of_type(MeshType const &mesh_type, std::shared_ptr<Renderer> const &renderer)
-{
-	if (mesh_type == BasicStaticMesh<VERTEX_PTBNT>::class_type())
-		return std::make_shared<StaticModelPTBNT>(renderer);
-	if (mesh_type == BasicStaticMesh<VERTEX_PTBNTC>::class_type())
-		return std::make_shared<StaticModelPTBNTC>(renderer);
-	if (mesh_type == BasicStaticMesh<VERTEX_PNT>::class_type())
-		return std::make_shared<StaticModelPNT>(renderer);
-	if (mesh_type == BasicAnimatedMesh<VERTEX_PTBNJWT>::class_type())
-		return std::make_shared<AnimatedModelPTBNJWT>(renderer);
-	if (mesh_type == BasicAnimatedMesh<VERTEX_PTBNJWTC>::class_type())
-		return std::make_shared<AnimatedModelPTBNJWTC>(renderer);
-	if (mesh_type == BasicAnimatedMesh<VERTEX_PNJWT>::class_type())
-		return std::make_shared<AnimatedModelPNJWT>(renderer);
-	return std::shared_ptr<Model>();
-}
-
-}
 
 std::shared_ptr<Model> load_model(std::shared_ptr<Renderer> const &renderer, std::string const &filename, GltfOptions const &options)
 {
@@ -55,9 +31,9 @@ std::shared_ptr<Model> load_model(std::shared_ptr<Renderer> const &renderer, std
 			throw std::runtime_error("model file " + filename + " has meshes of " + std::to_string(types.size()) + " types (" + names +
 				"): a model is of one");
 		}
-		std::shared_ptr<Model> const model = model_of_type(*types.begin(), renderer);
-		if (!model)
+		if (!Model::has_meshes_of(*types.begin()))
 			throw std::runtime_error("model file " + filename + " has meshes that are a " + describe(*types.begin()) + ", which no model of edge's loads");
+		std::shared_ptr<Model> const model = std::make_shared<Model>(renderer, *types.begin());
 		try
 		{
 			model->load(serialized, options.keep_cpu_copy);
@@ -71,13 +47,8 @@ std::shared_ptr<Model> load_model(std::shared_ptr<Renderer> const &renderer, std
 	if (extension == ".glb" || extension == ".gltf")
 	{
 		GltfContents const contents = gltf_contents(filename);
-		std::shared_ptr<Model> model;
-		if (contents.skin)
-			model = std::make_shared<AnimatedModelPTBNJWT>(renderer);
-		else if (contents.vertex_colors)
-			model = std::make_shared<StaticModelPTBNTC>(renderer);
-		else
-			model = std::make_shared<StaticModelPTBNT>(renderer);
+		MeshType const type = contents.skin ? SKINNED_PTBNJWT : contents.vertex_colors ? STATIC_PTBNTC : STATIC_PTBNT;
+		std::shared_ptr<Model> const model = std::make_shared<Model>(renderer, type);
 		model->load_from_gltf(filename, options);
 		return model;
 	}

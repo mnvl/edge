@@ -19,7 +19,8 @@
 #include "camera.h"
 #include "draw_call.h"
 #include "material.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "null_renderer.h"
 #include "pixel.h"
 #include "render_target.h"
@@ -302,7 +303,7 @@ BOOST_AUTO_TEST_CASE(the_gltf_loader_prefers_msft_texture_dds)
 {
 	std::shared_ptr<Renderer> renderer(new NullRenderer(320, 200));
 	std::shared_ptr<Scheduler> scheduler(new Scheduler(renderer));
-	auto model = std::make_shared<StaticModelPTBNT>(renderer);
+	auto model = std::make_shared<Model>(renderer, STATIC_PTBNT);
 	GltfOptions o;
 	o.compress_textures = false;
 	o.srgb_color = true;
@@ -358,7 +359,7 @@ BOOST_AUTO_TEST_CASE(a_large_external_dds_is_read_at_disk_speed)
 	}
 	std::shared_ptr<Renderer> renderer(new NullRenderer(320, 200));
 	std::shared_ptr<Scheduler> scheduler(new Scheduler(renderer));
-	auto model = std::make_shared<StaticModelPTBNT>(renderer);
+	auto model = std::make_shared<Model>(renderer, STATIC_PTBNT);
 	GltfOptions o;
 	o.compress_textures = false;
 	o.mipmaps = false;

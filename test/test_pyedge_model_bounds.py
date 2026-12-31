@@ -112,7 +112,7 @@ def _assert_bounds_are_silhouette(renderer, scheduler, model, world, reference_s
 
 def _reference_size(renderer, path: Path) -> float:
     """The mesh's size in its bind pose, only to frame the views."""
-    static = pyedge.StaticModelPTBNT(renderer)
+    static = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     static.load_from_gltf(str(path))
     size = static.bounds(_identity()).diagonal()
     return max(size.x, size.y, size.z)
@@ -129,7 +129,7 @@ def test_animated_model_bounds_are_the_drawn_skinned_mesh(renderer, asset, anima
     path = asset
     assert path.exists(), path
     scheduler = renderer.create_scheduler()
-    model = pyedge.AnimatedModelPTBNJWT(renderer)
+    model = pyedge.Model(renderer, pyedge.SKINNED_PTBNJWT)
     model.load_from_gltf(str(path))
     model.always_visible = True  # culling is not under test; the draw is the oracle
     if animation is not None:
@@ -153,7 +153,7 @@ def test_static_model_bounds_are_the_drawn_mesh(renderer, asset):
     path = asset
     assert path.exists(), path
     scheduler = renderer.create_scheduler()
-    model = pyedge.StaticModelPTBNT(renderer)
+    model = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     model.load_from_gltf(str(path))
     model.always_visible = True
     world = pyrove.mat4()

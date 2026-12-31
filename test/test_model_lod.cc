@@ -23,7 +23,8 @@
 #include <rove/intersect.h>
 
 #include "animated_mesh.h"
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "camera.h"
 #include "mesh_lod.h"
 #include "model_cache.h"
@@ -32,14 +33,15 @@
 #include "scheduler.h"
 #include "model_data.h"
 #include "model_file.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_fixture.h"
 #include "test_triangles.h"
 
 namespace
 {
 
-using Animated = edge::AnimatedModelPTBNJWT;
+constexpr edge::MeshType Animated = edge::SKINNED_PTBNJWT;
 
 std::string asset(std::string const &name)
 {
@@ -67,10 +69,10 @@ struct Fixture
 
 	std::string out(std::string const &name) const { return (dir / name).string(); }
 
-	template <class M>
-	std::shared_ptr<M> loaded(std::string const &file)
+	template <edge::MeshType M>
+	std::shared_ptr<edge::Model> loaded(std::string const &file)
 	{
-		auto model = std::make_shared<M>(renderer);
+		auto model = std::make_shared<edge::Model>(renderer, M);
 		model->load_from_file(file);
 		return model;
 	}
@@ -233,7 +235,7 @@ BOOST_AUTO_TEST_CASE(the_levels_survive_saving_and_loading_again_and_an_instance
 		BOOST_CHECK_EQUAL(offered(*again, k), offered(*lod, k));
 	}
 	edge::ModelCache cache(renderer);
-	auto instance = cache.load<Animated>(shared_models().lod);
+	auto instance = cache.load(shared_models().lod, Animated);
 	BOOST_CHECK_EQUAL(instance->lod_count(), 3u);
 	for (unsigned k = 0; k < 3; ++k)
 		BOOST_CHECK_EQUAL(offered(*instance, k), offered(*lod, k));
@@ -242,8 +244,8 @@ BOOST_AUTO_TEST_CASE(the_levels_survive_saving_and_loading_again_and_an_instance
 BOOST_AUTO_TEST_CASE(a_levels_materials_are_the_models_own_not_the_prototypes)
 {
 	edge::ModelCache cache(renderer);
-	auto a = cache.load<Animated>(shared_models().lod);
-	auto b = cache.load<Animated>(shared_models().lod);
+	auto a = cache.load(shared_models().lod, Animated);
+	auto b = cache.load(shared_models().lod, Animated);
 	for (auto const &mesh : a->meshes())
 		for (auto const &lod : mesh->lods())
 			for (auto const &group : lod.triangles)
@@ -311,7 +313,7 @@ BOOST_AUTO_TEST_CASE(the_triangles_walked_are_of_level_zero_unless_another_is_as
 {
 	// a static model of a welded grid of 8192 triangles, with and without levels
 	std::shared_ptr<edge::Renderer> r = renderer;
-	auto plane = std::make_shared<edge::StaticModelPTBNT>(r);
+	auto plane = std::make_shared<edge::Model>(r, edge::STATIC_PTBNT);
 	plane->load_from_gltf(asset("test_gltf_loder_plane.glb"));
 	edge::ModelData model = plane->serialize();
 	edge::MeshData &mesh = model.meshes.at(0);
@@ -339,8 +341,8 @@ BOOST_AUTO_TEST_CASE(the_triangles_walked_are_of_level_zero_unless_another_is_as
 	edge::Model::write_file(model, out("plain.edge"));
 	edge::add_lods(mesh, two_levels());
 	edge::Model::write_file(model, out("lod.edge"));
-	auto plain = loaded<edge::StaticModelPTBNT>(out("plain.edge"));
-	auto lod = loaded<edge::StaticModelPTBNT>(out("lod.edge"));
+	auto plain = loaded<edge::STATIC_PTBNT>(out("plain.edge"));
+	auto lod = loaded<edge::STATIC_PTBNT>(out("lod.edge"));
 	BOOST_REQUIRE_EQUAL(lod->lod_count(), 3u);
 	rove::matrix<4,4> identity;
 	identity.identity();
@@ -364,8 +366,8 @@ BOOST_AUTO_TEST_CASE(a_model_converted_with_tiles_is_many_meshes_with_the_same_t
 {
 	edge::convert_gltf_to_edge(asset("cylinder_30_degrees.glb"), out("whole.edge"), edge::GltfOptions());
 	edge::convert_gltf_to_edge(asset("cylinder_30_degrees.glb"), out("tiled.edge"), edge::GltfOptions(), edge::LodOptions(), 0.5f);
-	auto whole = loaded<edge::StaticModelPTBNT>(out("whole.edge"));
-	auto tiled = loaded<edge::StaticModelPTBNT>(out("tiled.edge"));
+	auto whole = loaded<edge::STATIC_PTBNT>(out("whole.edge"));
+	auto tiled = loaded<edge::STATIC_PTBNT>(out("tiled.edge"));
 	BOOST_CHECK_EQUAL(whole->meshes().size(), 1u);
 	BOOST_CHECK_GT(tiled->meshes().size(), 3u);
 	BOOST_CHECK_EQUAL(offered(*tiled, 0), offered(*whole, 0));
@@ -384,7 +386,7 @@ BOOST_AUTO_TEST_CASE(a_level_that_runs_past_the_files_indices_is_refused_on_load
 	edge::ModelData model = edge::Model::read_file(out("ok.edge"));
 	model.meshes.at(0).lods.at(0).triangles.at(0).triangles_count += 100000;
 	edge::Model::write_file(model, out("bad.edge"));
-	auto bad = std::make_shared<Animated>(renderer);
+	auto bad = std::make_shared<edge::Model>(renderer, Animated);
 	BOOST_CHECK_THROW(bad->load_from_file(out("bad.edge")), std::runtime_error);
 }
 
@@ -395,7 +397,7 @@ BOOST_AUTO_TEST_CASE(a_level_with_another_number_of_groups_than_the_meshs_is_ref
 	edge::ModelData model = edge::Model::read_file(out("ok.edge"));
 	model.meshes.at(0).lods.at(0).triangles.pop_back();
 	edge::Model::write_file(model, out("bad.edge"));
-	auto bad = std::make_shared<Animated>(renderer);
+	auto bad = std::make_shared<edge::Model>(renderer, Animated);
 	BOOST_CHECK_THROW(bad->load_from_file(out("bad.edge")), std::runtime_error);
 }
 

@@ -14,9 +14,11 @@
 
 #include "gltf_loader.h"
 #include "material.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "model_cache.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "test_fixture.h"
@@ -32,11 +34,11 @@ std::string asset(std::string const &name)
 	return edge::TestFixture::graphic_sources_path() + "test/data/" + name;
 }
 
-std::shared_ptr<edge::StaticModelPTBNT> load(std::shared_ptr<edge::Renderer> const &renderer, std::string const &name,
+std::shared_ptr<edge::Model> load(std::shared_ptr<edge::Renderer> const &renderer, std::string const &name,
 	edge::GltfOptions const &options = edge::GltfOptions())
 {
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	auto model = std::make_shared<edge::StaticModelPTBNT>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 	model->load_from_gltf(asset(name), options);
 	return model;
 }
@@ -47,7 +49,7 @@ std::shared_ptr<edge::Renderer> null_renderer()
 	return renderer;
 }
 
-std::shared_ptr<edge::Material> material(std::shared_ptr<edge::StaticModelPTBNT> const &model, std::string const &name)
+std::shared_ptr<edge::Material> material(std::shared_ptr<edge::Model> const &model, std::string const &name)
 {
 	for (auto const &m : model->materials())
 		if (m->name() == name)
@@ -139,8 +141,8 @@ BOOST_AUTO_TEST_CASE(a_model_cache_loads_with_its_options)
 				return m;
 		return std::shared_ptr<edge::Material>();
 	};
-	auto a = find(plain.load<edge::StaticModelPTBNT>(asset("test_gltf_loader_pbr.glb")));
-	auto b = find(game.load<edge::StaticModelPTBNT>(asset("test_gltf_loader_pbr.glb")));
+	auto a = find(plain.load(asset("test_gltf_loader_pbr.glb"), edge::STATIC_PTBNT));
+	auto b = find(game.load(asset("test_gltf_loader_pbr.glb"), edge::STATIC_PTBNT));
 	BOOST_REQUIRE(a && b);
 	BOOST_CHECK(!a->diffuse_texture()->is_srgb());
 	BOOST_CHECK(b->diffuse_texture()->is_srgb());

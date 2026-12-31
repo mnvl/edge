@@ -36,7 +36,7 @@ def test_a_model_knows_its_levels_and_their_error(tmp_path):
     edge_file = tmp_path / "m.edge"
     pyedge.convert_gltf_to_edge(str(SKINNED), str(edge_file), lods=[0.5, 0.2, 0.06])
     renderer = _renderer()
-    model = pyedge.AnimatedModelPTBNJWT(renderer)
+    model = pyedge.Model(renderer, pyedge.SKINNED_PTBNJWT)
     model.load_from_file(str(edge_file))
 
     assert model.lod_count == 4
@@ -52,7 +52,7 @@ def test_a_model_made_without_levels_has_one(tmp_path):
     edge_file = tmp_path / "m.edge"
     pyedge.convert_gltf_to_edge(str(STATIC), str(edge_file))
     renderer = _renderer()
-    model = pyedge.StaticModelPTBNT(renderer)
+    model = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     model.load_from_file(str(edge_file))
     assert model.lod_count == 1
     assert model.lod_error(0) == 0.0
@@ -60,7 +60,7 @@ def test_a_model_made_without_levels_has_one(tmp_path):
 
 def test_a_gltf_loaded_directly_has_one_level():
     renderer = _renderer()
-    model = pyedge.AnimatedModelPTBNJWT(renderer)
+    model = pyedge.Model(renderer, pyedge.SKINNED_PTBNJWT)
     model.load_from_gltf(str(SKINNED))
     assert model.lod_count == 1
 
@@ -114,7 +114,7 @@ def test_a_models_levels_scaled_as_placed_are_chosen_where_each_error_fits(tmp_p
     edge_file = tmp_path / "m.edge"
     pyedge.convert_gltf_to_edge(str(SKINNED), str(edge_file), lods=[0.5, 0.2, 0.06])
     renderer = _renderer()
-    model = pyedge.AnimatedModelPTBNJWT(renderer)
+    model = pyedge.Model(renderer, pyedge.SKINNED_PTBNJWT)
     model.load_from_file(str(edge_file))
     errors = [model.lod_error(level) for level in range(model.lod_count)]
     for scale in (1.0, 3.0):
@@ -128,7 +128,7 @@ def test_a_models_levels_scaled_as_placed_are_chosen_where_each_error_fits(tmp_p
 def test_the_triangles_are_of_the_level_asked_for_and_of_level_zero_unasked(tmp_path):
     edge_file = tmp_path / "m.edge"
     triangles = pyedge.convert_gltf_to_edge(str(SKINNED), str(edge_file), lods=[0.5, 0.2])
-    model = pyedge.AnimatedModelPTBNJWT(_renderer())
+    model = pyedge.Model(_renderer(), pyedge.SKINNED_PTBNJWT)
     model.load_from_file(str(edge_file))
     world = pyrove.mat4()
     world.identity()

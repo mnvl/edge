@@ -148,7 +148,7 @@ void bind_model_data(nb::module_ &m)
                     indices_of(indices), material);
             }, "name"_a, "positions"_a, "indices"_a, "texcoords"_a = nb::none(), "normals"_a = nb::none(), "tangents"_a = nb::none(),
             "binormals"_a = nb::none(), "material"_a = -1,
-            "A mesh of these triangles and a joint that holds it, both of this name; the mesh's index.  A StaticModelPTBNT loads it")
+            "A mesh of these triangles and a joint that holds it, both of this name; the mesh's index.  A model of STATIC_PTBNT loads it")
         .def("append_geometry", [](edge::ModelData &self, size_t mesh, Positions positions, nb::object const &indices,
                 nb::object const &texcoords, nb::object const &normals, nb::object const &tangents, nb::object const &binormals, std::int64_t material) {
                 edge::append_geometry(self, mesh, vertices_of(positions, texcoords, normals, tangents, binormals), indices_of(indices), material);

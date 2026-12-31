@@ -395,7 +395,7 @@ def test_loading_a_model_lets_python_run(renderer):
 
     def load():
         for _ in range(4):
-            models.append(pyedge.AnimatedModelPTBNJWT(renderer))
+            models.append(pyedge.Model(renderer, pyedge.SKINNED_PTBNJWT))
             models[-1].load_from_gltf(str(DATA / "test_figure.glb"))
 
     took, stall = _stall_during(load)
@@ -411,14 +411,14 @@ def test_a_caches_first_load_lets_python_run(renderer):
     def load():
         for _ in range(4):                       # a cache of its own each time: each load reads the file
             cache = pyedge.ModelCache(renderer)
-            kept.append((cache, cache.load(pyedge.AnimatedModelPTBNJWT, str(DATA / "test_figure.glb"))))
+            kept.append((cache, cache.load(str(DATA / "test_figure.glb"), pyedge.SKINNED_PTBNJWT)))
 
     took, stall = _stall_during(load)
     del kept
     assert took > 0.2, f"loading took {took:.3f} s: too short to tell"
     assert stall < 0.05, f"ModelCache.load: the main thread could not run for {stall:.3f} s"
-    model = pyedge.ModelCache(renderer).load(pyedge.AnimatedModelPTBNJWT, str(DATA / "test_figure.glb"))
-    assert isinstance(model, pyedge.AnimatedModelPTBNJWT)
+    model = pyedge.ModelCache(renderer).load(str(DATA / "test_figure.glb"), pyedge.SKINNED_PTBNJWT)
+    assert model.mesh_type == pyedge.SKINNED_PTBNJWT
 
 
 def test_walking_the_triangles_lets_python_run(renderer):
@@ -429,7 +429,7 @@ def test_walking_the_triangles_lets_python_run(renderer):
     k = (np.arange(n)[:, None] * (n + 1) + np.arange(n)[None, :]).ravel().astype(np.uint32)
     triangles = np.concatenate([np.stack([k, k + 1, k + n + 2], 1), np.stack([k, k + n + 2, k + n + 1], 1)])
     data.add_geometry("ground", positions, triangles)
-    model = pyedge.StaticModelPTBNT(renderer)
+    model = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     model.load(data)
     out = {}
     _assert_runs_alongside(lambda: out.setdefault("triangles", model.triangles(identity())), "triangles")

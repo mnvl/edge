@@ -9,7 +9,6 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <typeindex>
 #include <utility>
 
 #include "forward.h"
@@ -21,7 +20,7 @@ namespace edge
 /// Reads each model file once per renderer and hands out instances of it.  Of one thread at a time, as everything of its renderer is
 /// (README: Threads): nothing here locks.
 ///
-/// The first load of a (model type, filename) parses the file and uploads it
+/// The first load of a (mesh type, filename) parses the file and uploads it
 /// into a prototype that is never drawn; every load, the first included,
 /// returns a new instance holding that prototype (Model(std::shared_ptr<Model
 /// const> const &)): it shares the prototype's GPU vertex and index
@@ -53,12 +52,10 @@ public:
 	explicit ModelCache(std::shared_ptr<Renderer> const &renderer, GltfOptions const &gltf_options = GltfOptions(),
 		Keep keep = Keep::WHILE_USED);
 
-	/// A new instance of @p filename as a model of type @p M, of this cache's
-	/// renderer (it draws into any scheduler of it).  A glTF file is read with
-	/// load_from_gltf(), a .edge file with load_from_file().  A file that fails
-	/// to load leaves nothing cached.
-	template <class M>
-	std::shared_ptr<M> load(std::string const &filename);
+	/// A new instance of @p filename as a model of meshes of @p mesh_type, of this cache's renderer (it draws into any scheduler of
+	/// it).  A glTF file is read with load_from_gltf(), a .edge file with load_from_file().  A file that fails to load leaves
+	/// nothing cached.
+	std::shared_ptr<Model> load(std::string const &filename, MeshType const &mesh_type);
 
 	/// How a .edge file is read from here on: its bytes are what @p reader gives for the name load() was given, and the disk is not
 	/// asked (a program that keeps its models in an archive of its own).  What the reader throws reaches load()'s caller, and nothing is
@@ -84,32 +81,11 @@ private:
 	std::shared_ptr<Renderer> const renderer_;
 	GltfOptions const gltf_options_;
 	Keep const keep_;
-	std::map<std::pair<std::type_index, std::string>, Entry> prototypes_;
+	std::map<std::pair<MeshType, std::string>, Entry> prototypes_;
 	FileReader reader_;
 
 	void load_file(Model &model, std::string const &filename) const;
 };
 
-template <class M>
-std::shared_ptr<M> ModelCache::load(std::string const &filename)
-{
-	auto const key = std::make_pair(std::type_index(typeid(M)), filename);
-	std::shared_ptr<Model> prototype;
-	auto it = prototypes_.find(key);
-	if (it != prototypes_.end())
-		prototype = it->second.model.lock();
-	if (!prototype)
-	{
-		auto loaded = std::make_shared<M>(renderer_);
-		load_file(*loaded, filename);
-		prototypes_[key] = Entry{loaded, keep_ == Keep::ALWAYS ? loaded : nullptr};
-		prototype = loaded;
-	}
-
-	// The instance holds the prototype from here on (Model::prototype()).
-	auto instance = std::make_shared<M>(std::static_pointer_cast<M const>(prototype));
-	instance->bind_animations();
-	return instance;
-}
 
 }

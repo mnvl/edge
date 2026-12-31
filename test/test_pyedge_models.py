@@ -32,7 +32,7 @@ def _asset_path(name: str) -> str:
 def test_render_models_load_gltf_assets():
     renderer = pyedge.Renderer(backend="null")
 
-    plane = pyedge.StaticModelPTBNT(renderer)
+    plane = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     plane.load_from_gltf(_asset_path("test_gltf_loder_plane.glb"))
     plane.check()
 
@@ -48,7 +48,7 @@ def test_render_models_load_gltf_assets():
     plane.clear_materials_shader_program()
     assert first_material.shader_program is None
 
-    animated = pyedge.AnimatedModelPTBNJWT(renderer)
+    animated = pyedge.Model(renderer, pyedge.SKINNED_PTBNJWT)
     animated.load_from_gltf(_asset_path("test_gltf_loder_animation.glb"))
     animated.check()
     assert animated.animations_count >= 1
@@ -121,9 +121,9 @@ def test_model_data_loads_into_a_static_model_with_and_without_a_file(tmp_path: 
 
     edge_file = tmp_path / "data_to_static.edge"
     data.write_file(str(edge_file))
-    from_file = pyedge.StaticModelPTBNT(renderer)
+    from_file = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     from_file.load_from_file(str(edge_file))
-    direct = pyedge.StaticModelPTBNT(renderer)
+    direct = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     direct.load(data)
     world = pyrove.mat4()
     world.identity()
@@ -137,13 +137,13 @@ def test_model_data_loads_into_a_static_model_with_and_without_a_file(tmp_path: 
 
     # a model of other vertices does not take it
     with pytest.raises(RuntimeError):
-        pyedge.StaticModelPNT(renderer).load(data)
+        pyedge.Model(renderer, pyedge.STATIC_PNT).load(data)
 
 
 def test_the_triangles_of_a_static_model_are_arrays_placed_by_the_world_matrix():
     renderer = pyedge.Renderer(backend="null")
 
-    model = pyedge.StaticModelPTBNT(renderer)
+    model = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     model.load_from_gltf(_asset_path("test_gltf_loder_plane.glb"))
 
     world = pyrove.mat4()
@@ -164,22 +164,22 @@ def test_the_triangles_of_a_static_model_are_arrays_placed_by_the_world_matrix()
     moved[0, 0, 0] = 1.0
 
 
-def test_load_model_gives_the_class_the_file_is(tmp_path):
-    """A .edge file's meshes name the model's class, a glTF's contents decide it: what opens any model need not know it."""
+def test_load_model_gives_a_model_of_the_mesh_type_the_file_is(tmp_path):
+    """A .edge file's meshes name the model's mesh type, a glTF's contents decide it: what opens any model need not know it."""
     renderer = pyedge.Renderer(backend="null")
-    assert type(pyedge.load_model(renderer, _asset_path("test_gltf_loder_plane.glb"))) is pyedge.StaticModelPTBNT
+    assert pyedge.load_model(renderer, _asset_path("test_gltf_loder_plane.glb")).mesh_type == pyedge.STATIC_PTBNT
     coloured = pyedge.load_model(renderer, _asset_path("test_vertex_colors.glb"))
-    assert type(coloured) is pyedge.StaticModelPTBNTC
-    assert type(pyedge.load_model(renderer, _asset_path("test_skinned_groups.glb"))) is pyedge.AnimatedModelPTBNJWT
+    assert coloured.mesh_type == pyedge.STATIC_PTBNTC
+    assert pyedge.load_model(renderer, _asset_path("test_skinned_groups.glb")).mesh_type == pyedge.SKINNED_PTBNJWT
 
     # coloured files, static and skinned, open as what they are
     coloured.save_to_file(str(tmp_path / "c.edge"))
-    assert type(pyedge.load_model(renderer, str(tmp_path / "c.edge"))) is pyedge.StaticModelPTBNTC
-    skinned = pyedge.AnimatedModelPTBNJWTC(renderer)
+    assert pyedge.load_model(renderer, str(tmp_path / "c.edge")).mesh_type == pyedge.STATIC_PTBNTC
+    skinned = pyedge.Model(renderer, pyedge.SKINNED_PTBNJWTC)
     skinned.load_from_gltf(_asset_path("test_skinned_colors.glb"))
     skinned.save_to_file(str(tmp_path / "s.edge"))
     again = pyedge.load_model(renderer, str(tmp_path / "s.edge"))
-    assert type(again) is pyedge.AnimatedModelPTBNJWTC
+    assert type(again) is pyedge.Model and again.mesh_type == pyedge.SKINNED_PTBNJWTC
     assert again.meshes_count == skinned.meshes_count
 
     with pytest.raises(ValueError):
@@ -191,7 +191,7 @@ def test_load_model_gives_the_class_the_file_is(tmp_path):
 def test_a_model_drawn_as_instances_draws_each_instance_in_view():
     renderer = pyedge.Renderer(backend="null")
     scheduler = renderer.create_scheduler()
-    cone = pyedge.StaticModelPTBNT(renderer)
+    cone = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     cone.load_from_gltf(_asset_path("cone.glb"))
     camera = pyedge.Camera()
     camera.set_orthographic_projection(10.0, 10.0, 0.1, 20.0)
@@ -229,7 +229,7 @@ def test_a_model_draws_into_the_scheduler_it_is_given():
     """The scheduler is the draw's, not the model's: one model, two schedulers, each flushing what was drawn into it."""
     renderer = pyedge.Renderer(backend="null")
     a, b = renderer.create_scheduler(), renderer.create_scheduler()
-    cone = pyedge.StaticModelPTBNT(renderer)
+    cone = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     cone.load_from_gltf(_asset_path("cone.glb"))
     camera = pyedge.Camera()
     camera.set_orthographic_projection(10.0, 10.0, 0.1, 20.0)
@@ -259,7 +259,7 @@ def test_a_model_draws_into_the_scheduler_it_is_given():
 def test_a_scheduler_of_another_renderer_is_refused():
     renderer = pyedge.Renderer(backend="null")
     foreign = pyedge.Renderer(backend="null").create_scheduler()
-    cone = pyedge.StaticModelPTBNT(renderer)
+    cone = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     cone.load_from_gltf(_asset_path("cone.glb"))
     camera = pyedge.Camera()
     world = pyrove.mat4()
@@ -273,6 +273,64 @@ def test_a_scheduler_of_another_renderer_is_refused():
 def test_a_model_takes_no_scheduler():
     renderer = pyedge.Renderer(backend="null")
     with pytest.raises(TypeError):
-        pyedge.StaticModelPTBNT(renderer, renderer.create_scheduler())
+        pyedge.Model(renderer, renderer.create_scheduler(), pyedge.STATIC_PTBNT)
     with pytest.raises(TypeError):
-        pyedge.ModelCache(renderer).load(pyedge.StaticModelPTBNT, _asset_path("cone.glb"), renderer.create_scheduler())
+        pyedge.ModelCache(renderer).load(_asset_path("cone.glb"), renderer.create_scheduler(), pyedge.STATIC_PTBNT)
+
+
+# --- one Model, of the mesh type it is made with ---
+
+_MESH_TYPES = {
+    "STATIC_PNT": (False, "VERTEX_FORMAT_PNT"), "STATIC_PTBNT": (False, "VERTEX_FORMAT_PTBNT"),
+    "STATIC_PTBNTC": (False, "VERTEX_FORMAT_PTBNTC"), "SKINNED_PNJWT": (True, "VERTEX_FORMAT_PNJWT"),
+    "SKINNED_PTBNJWT": (True, "VERTEX_FORMAT_PTBNJWT"), "SKINNED_PTBNJWTC": (True, "VERTEX_FORMAT_PTBNJWTC"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_MESH_TYPES))
+def test_a_mesh_type_is_whether_it_is_skinned_and_its_vertex_format(name):
+    skinned, vertex_format = _MESH_TYPES[name]
+    mesh_type = getattr(pyedge, name)
+    assert (mesh_type.skinned, mesh_type.vertex_format) == (skinned, getattr(pyedge, vertex_format))
+    same = pyedge.MeshType(skinned, getattr(pyedge, vertex_format))
+    assert same == mesh_type and hash(same) == hash(mesh_type) and not (same != mesh_type)
+    assert repr(mesh_type) == "pyedge." + name
+    others = [getattr(pyedge, other) for other in _MESH_TYPES if other != name]
+    assert all(mesh_type != other for other in others) and mesh_type not in others
+    assert mesh_type != None and mesh_type != name and mesh_type != (skinned, getattr(pyedge, vertex_format))  # noqa: E711
+    model = pyedge.Model(pyedge.Renderer(backend="null"), mesh_type)
+    assert type(model) is pyedge.Model and model.mesh_type == mesh_type and model.meshes_count == 0
+
+
+def test_a_model_of_a_mesh_type_no_mesh_is_of_is_refused():
+    renderer = pyedge.Renderer(backend="null")
+    for skinned, vertex_format in [(True, pyedge.VERTEX_FORMAT_PTBNT), (False, pyedge.VERTEX_FORMAT_PTBNJWT), (False, 0),
+                                   (False, pyedge.VERTEX_FORMAT_PT)]:
+        odd = pyedge.MeshType(skinned, vertex_format)
+        assert "MeshType(" in repr(odd)
+        with pytest.raises(ValueError):
+            pyedge.Model(renderer, odd)
+    for not_a_type in (None, "STATIC_PTBNT", 3, pyedge.VERTEX_FORMAT_PTBNT):
+        with pytest.raises(TypeError):
+            pyedge.Model(renderer, not_a_type)
+    with pytest.raises(TypeError):
+        pyedge.Model(renderer)
+
+
+def test_a_model_loads_a_file_of_its_mesh_type_alone(tmp_path):
+    renderer = pyedge.Renderer(backend="null")
+    plain = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
+    plain.load_from_gltf(_asset_path("test_gltf_loder_plane.glb"))
+    plain.save_to_file(str(tmp_path / "plain.edge"))
+    for other in (pyedge.STATIC_PNT, pyedge.STATIC_PTBNTC, pyedge.SKINNED_PTBNJWT):
+        with pytest.raises(RuntimeError, match="type"):
+            pyedge.Model(renderer, other).load_from_file(str(tmp_path / "plain.edge"))
+    same = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
+    same.load_from_file(str(tmp_path / "plain.edge"))
+    assert same.meshes_count == plain.meshes_count > 0
+
+
+@pytest.mark.parametrize("gone", ["StaticModelPNT", "StaticModelPTBNT", "StaticModelPTBNTC", "AnimatedModelPNJWT", "AnimatedModelPTBNJWT",
+                                  "AnimatedModelPTBNJWTC"])
+def test_the_six_model_classes_are_gone(gone):
+    assert not hasattr(pyedge, gone)

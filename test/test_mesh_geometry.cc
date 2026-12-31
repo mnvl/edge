@@ -17,13 +17,15 @@
 #include <rove/matrix.h>
 
 #include "animated_mesh.h"
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "generic_vertex.h"
 #include "index_buffer.h"
 #include "model_cache.h"
 #include "renderer.h"
 #include "static_mesh.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_backends.h"
 #include "test_fixture.h"
 #include "vertex.h"
@@ -62,7 +64,7 @@ auto copy_of(R const &range)
 	return std::vector<std::remove_cvref_t<decltype(range[0])>>(range.begin(), range.end());
 }
 
-Mesh_ &mesh_of(std::shared_ptr<StaticModelPTBNT> const &model)
+Mesh_ &mesh_of(std::shared_ptr<Model> const &model)
 {
 	return dynamic_cast<Mesh_ &>(*model->meshes().at(0));
 }
@@ -87,7 +89,7 @@ struct NullCache
 	std::shared_ptr<NullRenderer> renderer = std::make_shared<NullRenderer>(64, 64);
 	ModelCache cache{renderer};
 
-	std::shared_ptr<StaticModelPTBNT> load() { return cache.load<StaticModelPTBNT>(asset("cylinder_30_degrees.glb")); }
+	std::shared_ptr<Model> load() { return cache.load(asset("cylinder_30_degrees.glb"), STATIC_PTBNT); }
 };
 
 }
@@ -98,9 +100,9 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(a_meshs_geometry_is_on_the_cpu_once, Fixture, AllB
 {
 	Fixture fixture;
 	ModelCache cache(fixture.renderer);
-	auto const a = cache.template load<AnimatedModelPTBNJWT>(asset("test_figure.glb"));
-	auto const b = cache.template load<AnimatedModelPTBNJWT>(asset("test_figure.glb"));
-	auto const c = cache.template load<StaticModelPTBNT>(asset("cylinder_30_degrees.glb"));
+	auto const a = cache.load(asset("test_figure.glb"), SKINNED_PTBNJWT);
+	auto const b = cache.load(asset("test_figure.glb"), SKINNED_PTBNJWT);
+	auto const c = cache.load(asset("cylinder_30_degrees.glb"), STATIC_PTBNT);
 	std::size_t meshes = 0;
 	auto const check = [&](auto const &mesh) {
 		++meshes;
@@ -153,7 +155,7 @@ BOOST_FIXTURE_TEST_CASE(vertices_given_to_an_instance_are_its_own, NullCache)
 
 BOOST_FIXTURE_TEST_CASE(vertices_set_again_are_written_in_the_buffer_there_is, NullCache)
 {
-	auto const model = std::make_shared<StaticModelPTBNT>(renderer);
+	auto const model = std::make_shared<Model>(renderer, STATIC_PTBNT);
 	model->load_from_gltf(asset("cylinder_30_degrees.glb"));
 	Mesh_ &mesh = mesh_of(model);
 	std::shared_ptr<VertexBuffer> const buffer = mesh.vertex_buffer();
@@ -165,7 +167,7 @@ BOOST_FIXTURE_TEST_CASE(vertices_set_again_are_written_in_the_buffer_there_is, N
 
 BOOST_FIXTURE_TEST_CASE(no_vertices_are_refused_and_the_mesh_keeps_what_it_had, NullCache)
 {
-	auto const model = std::make_shared<StaticModelPTBNT>(renderer);
+	auto const model = std::make_shared<Model>(renderer, STATIC_PTBNT);
 	model->load_from_gltf(asset("cylinder_30_degrees.glb"));
 	Mesh_ &mesh = mesh_of(model);
 	std::size_t const had = mesh.vertices().size();
@@ -178,7 +180,7 @@ BOOST_FIXTURE_TEST_CASE(no_vertices_are_refused_and_the_mesh_keeps_what_it_had, 
 
 BOOST_FIXTURE_TEST_CASE(more_or_fewer_vertices_are_as_many_as_are_given, NullCache)
 {
-	auto const model = std::make_shared<StaticModelPTBNT>(renderer);
+	auto const model = std::make_shared<Model>(renderer, STATIC_PTBNT);
 	model->load_from_gltf(asset("cylinder_30_degrees.glb"));
 	Mesh_ &mesh = mesh_of(model);
 	std::size_t const had = mesh.vertices().size();

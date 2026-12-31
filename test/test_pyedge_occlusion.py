@@ -24,7 +24,7 @@ def materials(model):
 
 
 def test_a_material_has_occlusion_and_its_strength(renderer):
-    model = pyedge.StaticModelPTBNT(renderer)
+    model = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     model.load_from_gltf(str(DATA / "test_occlusion.gltf"))
     found = materials(model)
     assert (found["orm"].occlusion, found["orm"].occlusion_strength) == (True, 0.5)
@@ -50,7 +50,7 @@ def test_occlusion_is_set_and_its_strength_is_0_to_1(renderer):
 
 def test_occlusion_that_cannot_be_packed_is_refused_naming_the_file(renderer):
     for name in ("test_occlusion_uv1.gltf", "test_occlusion_dds.gltf", "test_occlusion_strength.gltf"):
-        model = pyedge.StaticModelPTBNT(renderer)
+        model = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
         with pytest.raises(RuntimeError, match=name.replace(".", r"\.") + ".*occlusion"):
             model.load_from_gltf(str(DATA / name))
 
@@ -58,7 +58,7 @@ def test_occlusion_that_cannot_be_packed_is_refused_naming_the_file(renderer):
 @pytest.mark.skipif(not hasattr(pyedge, "convert_gltf_to_edge"), reason="pyedge is built without edge's asset tools (EDGE_ASSET_TOOLS)")
 def test_converted_occlusion_survives_the_file(renderer, tmp_path):
     pyedge.convert_gltf_to_edge(str(DATA / "test_occlusion.gltf"), str(tmp_path / "o.edge"))
-    model = pyedge.StaticModelPTBNT(renderer)
+    model = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     model.load_from_file(str(tmp_path / "o.edge"))
     found = materials(model)
     assert (found["orm"].occlusion, found["orm"].occlusion_strength) == (True, 0.5)

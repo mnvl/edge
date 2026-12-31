@@ -16,7 +16,6 @@
 namespace edge
 {
 
-template<skinned_vertex_layout V> class BasicAnimatedModel;
 
 template<skinned_vertex_layout V = VERTEX_PNJWT>
 class BasicAnimatedMesh: public BasicStaticMesh<V> {
@@ -25,8 +24,6 @@ public:
 	~BasicAnimatedMesh() override;
 
 	std::shared_ptr<Mesh> shallow_copy() const override;
-
-    BasicAnimatedModel<V> *model();
 
 	void check() override;
 	MeshType type() const override;
@@ -54,7 +51,7 @@ public:
 
 	/// The model-space box that holds the mesh in the bind pose and in every pose of its model's clips (any time from 0 to the last key):
 	/// the union of its vertices over them, grown by half the farthest any vertex moves between two successive samples of a clip (so that
-	/// the motion between samples is inside) and by the pose margin.  Worked out by BasicAnimatedModel::compute_pose_bounds(), read from the file
+	/// the motion between samples is inside) and by the pose margin.  Worked out by Model::compute_pose_bounds(), read from the file
 	/// or set with set_pose_bounds(), and what save_geometry() saves.  Throws std::logic_error before it was.
 	rove::aabb<3> const &pose_bounds() const;
 
@@ -72,7 +69,7 @@ public:
 	/// is.  New vertices forget it.
 	void set_hand_pose_bounds(rove::aabb<3> const &bounds);
 	/// The box that holds the mesh in every pose, its clips' and those made by hand: pose_bounds() and set_hand_pose_bounds() both, for a
-	/// model posed by something other than its clips.  BasicAnimatedModel::compute_pose_bounds() after it sets pose_bounds() alone.
+	/// model posed by something other than its clips.  Model::compute_pose_bounds() after it sets pose_bounds() alone.
 	/// New vertices forget it.
 	void set_pose_bounds(rove::aabb<3> const &bounds);
 
@@ -98,8 +95,12 @@ public:
 	/// joint's matrix written without a rebuild is not seen.  Throws std::logic_error for a mesh with no model.
 	std::vector<rove::matrix<4,4>> const &skin_matrices() const;
 
+	/// Model::compute_pose_bounds() of @p model, whose meshes are these: the pose box of each (pose_bounds()), over the bind pose and
+	/// every clip sampled POSE_SAMPLES_PER_SECOND times a second.
+	static void compute_pose_bounds(Model &model, float margin);
+
 private:
-	friend class BasicAnimatedModel<V>;
+	static constexpr int POSE_SAMPLES_PER_SECOND = 60;
 
 	mutable std::vector<rove::matrix<4,4>> palette_;
 	mutable std::uint64_t palette_pose_ = 0;      // the pose palette_ is of; 0, no pose has that number: none yet

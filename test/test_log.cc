@@ -24,7 +24,8 @@
 #include "log.h"
 #include "null_renderer.h"
 #include "scheduler.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_fixture.h"
 
 namespace
@@ -259,7 +260,7 @@ BOOST_AUTO_TEST_CASE(a_gltf_load_is_in_the_log)
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
 	{
 		RecordingSink sink(edge::LogLevel::info);
-		std::make_shared<edge::StaticModelPTBNT>(renderer)->load_from_gltf(asset);
+		std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT)->load_from_gltf(asset);
 		BOOST_TEST(sink.has("glTF primitive(s) from " + asset));
 		BOOST_TEST(!sink.has("vertices: count = ")); // debug, off at info
 		bool from_the_reader = false;
@@ -268,7 +269,7 @@ BOOST_AUTO_TEST_CASE(a_gltf_load_is_in_the_log)
 	}
 	{
 		RecordingSink sink(edge::LogLevel::debug);
-		std::make_shared<edge::StaticModelPTBNT>(renderer)->load_from_gltf(asset);
+		std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT)->load_from_gltf(asset);
 		BOOST_TEST(sink.has("vertices: count = "));
 		BOOST_TEST(sink.has("bounds = ("));
 	}

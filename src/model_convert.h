@@ -43,8 +43,8 @@ struct TextureOptions
 /// What a conversion makes besides (convert_gltf_to_edge()).
 struct ConvertOptions
 {
-	/// A skinned glTF's vertex colors (COLOR_0) are kept: an AnimatedModelPTBNJWTC file.  Otherwise they are left out with a warning,
-	/// and the file is an AnimatedModelPTBNJWT one, the skinned type a game loads.
+	/// A skinned glTF's vertex colors (COLOR_0) are kept: a file of SKINNED_PTBNJWTC meshes.  Otherwise they are left out with a warning,
+	/// and the file is of SKINNED_PTBNJWT ones, the skinned type a game loads.
 	bool skinned_colors = false;
 	/// Every mesh compact (compact_vertices(), after its levels of detail): its vertices in 16 bits over each float's range in the mesh
 	/// but the joint weights, its joint indices and indices as narrow as they fit.  A smaller file, its positions within half a step.
@@ -53,8 +53,8 @@ struct ConvertOptions
 
 /// Makes the .edge file @p edge_file from the glTF file @p gltf_file: loads it with @p options (the CPU copy of the textures is
 /// kept whatever they say, since it is what is saved) and writes the model, with the pose boxes of its skinned meshes.  The
-/// model is an AnimatedModelPTBNJWT when the glTF has a skin (AnimatedModelPTBNJWTC with vertex colors, when @p convert keeps them), a
-/// StaticModelPTBNTC when it has vertex colors (COLOR_0) and a StaticModelPTBNT when neither, the kinds a game loads through ModelCache
+/// model is of SKINNED_PTBNJWT meshes when the glTF has a skin (SKINNED_PTBNJWTC with vertex colors, when @p convert keeps them), of
+/// STATIC_PTBNTC when it has vertex colors (COLOR_0) and of STATIC_PTBNT when neither, the types a game loads through ModelCache
 /// (load_model() any of them); a file of the one kind does not load as another.  The file keeps the options (ModelData::options).  The same input gives the same bytes.
 ///
 /// With GltfOptions::compress_textures (the default) the textures are made BC7 with their whole mip chain, colour as sRGB when
