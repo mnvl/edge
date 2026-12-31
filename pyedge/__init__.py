@@ -18,7 +18,7 @@ import warnings
 from pathlib import Path
 from types import ModuleType
 
-__version__ = "3.1.0"
+__version__ = "3.2.0"
 
 
 def _binding_dirs() -> list[Path]:

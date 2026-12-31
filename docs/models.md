@@ -89,7 +89,8 @@ model->for_each_triangle(world, 0, [&](rove::triangle<3> const &triangle, int me
 octree.build();
 ```
 
-In Python, `triangles, meshes = model.triangles(world, lod=0)`: a float32 array `(n, 3, 3)` of corners and an int32 array `(n,)`.
+In Python, `triangles, meshes = model.triangles(world, lod=0)`: a float32 array `(n, 3, 3)` of corners and an int32 array `(n,)`. pyrove's
+`OctreeTriangle3.insert_triangles(triangles, meshes)` takes the two as they are (rove 3.2.0).
 
 ## Poses, cross-fades and layers
 
