@@ -5,6 +5,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-31
+
 ### Added
 
 - `Model::for_each_triangle(world, lod, visit)`: each triangle the model would draw, placed, at the current pose (a skinned mesh
