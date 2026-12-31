@@ -65,23 +65,23 @@ size_t texels_size(int width, int height, PixelFormat pixel_format, int provided
 
 }
 
-GenericVertex::format_type serialized_vertex_format(std::string const &serialization_type)
+std::string describe(MeshType const &type)
+{
+	return std::string(type.skinned ? "skinned" : "static") + " mesh of " + format_components_string(type.format);
+}
+
+GenericVertex::format_type vertex_format_of(MeshType const &type)
 {
 	GenericVertex::format_type known = 0;
 	for (VertexComponent const &component : VERTEX_COMPONENTS)
 	{
 		known |= component.bit;
 	}
-	std::size_t const colon = serialization_type.rfind(':');
-	char const *const end = serialization_type.data() + serialization_type.size();
-	GenericVertex::format_type format = 0;
-	auto const parsed = colon == std::string::npos ? std::from_chars_result{nullptr, std::errc::invalid_argument}
-		: std::from_chars(serialization_type.data() + colon + 1, end, format);
-	if (parsed.ec != std::errc() || parsed.ptr != end || format == 0 || (format & ~known) != 0)
+	if (type.format == 0 || (type.format & ~known) != 0)
 	{
-		throw std::runtime_error("mesh type '" + serialization_type + "' names no vertex format");
+		throw std::runtime_error("a mesh type of vertex format " + std::to_string(type.format) + " names no vertex format");
 	}
-	return format;
+	return type.format;
 }
 
 std::vector<std::uint8_t> pack_vertices(std::vector<GenericVertex> const &vertices, GenericVertex::format_type format)
@@ -390,7 +390,7 @@ std::vector<unsigned> unpack_compact_indices(std::vector<std::uint8_t> const &by
 
 void compact_vertices(MeshData &mesh)
 {
-	GenericVertex::format_type const format = serialized_vertex_format(mesh.serialization_type);
+	GenericVertex::format_type const format = vertex_format_of(mesh.type);
 	std::vector<GenericVertex> vertices = unpack_compact_vertices(pack_compact_vertices(mesh.vertices, format), format);
 	float moved = 0;
 	for (std::size_t i = 0; i < vertices.size(); ++i)
@@ -584,11 +584,6 @@ std::shared_ptr<Material> import_material(MaterialData const &serialized, std::v
 	return material_ptr;
 }
 
-std::string static_mesh_type(GenericVertex::format_type format)
-{
-	return "static_mesh:" + std::to_string(static_cast<unsigned>(format));
-}
-
 namespace
 {
 
@@ -635,20 +630,18 @@ std::size_t add_geometry(ModelData &model, std::string const &name, GenericVerte
 	check_geometry(model, vertices, indices, material);
 
 	MeshData mesh;
-	mesh.serialization_type = static_mesh_type(format);
-	mesh.id = name;
+	mesh.type = MeshType{false, format};
 	mesh.name = name;
-	mesh.bind_shape_matrix.identity();
 	mesh.vertices = vertices;
 	mesh.indices = indices;
 	mesh.triangles.push_back(triangles_group(0, 0, indices, material));
 
 	JointData joint;
 	joint.index = model.joints.size();
-	joint.id = name;
 	joint.name = name;
 	joint.mesh_index = static_cast<std::int64_t>(model.meshes.size());
 	joint.matrix.identity();
+	joint.local.identity();
 
 	model.meshes.push_back(std::move(mesh));
 	model.joints.push_back(std::move(joint));

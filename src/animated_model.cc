@@ -47,14 +47,10 @@ void BasicAnimatedModel<V>::compute_pose_bounds(float margin)
 	}
 
 	// The joints go back where they are when this is done.
-	std::vector<std::vector<rove::matrix<4,4>>> bind;
+	std::vector<rove::matrix<4,4>> bind;
 	for (std::shared_ptr<Joint> const &joint : joints())
 	{
-		bind.emplace_back();
-		for (Joint::Transform const &t : joint->transforms)
-		{
-			bind.back().push_back(t.matrix);
-		}
+		bind.push_back(joint->local);
 	}
 
 	struct Walk
@@ -110,10 +106,7 @@ void BasicAnimatedModel<V>::compute_pose_bounds(float margin)
 
 	for (size_t j = 0; j < joints().size(); ++j)
 	{
-		for (size_t t = 0; t < joints()[j]->transforms.size(); ++t)
-		{
-			joints()[j]->transforms[t].matrix = bind[j][t];
-		}
+		joints()[j]->local = bind[j];
 	}
 	rebuild_joints();
 

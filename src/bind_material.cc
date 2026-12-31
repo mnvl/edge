@@ -129,15 +129,9 @@ void bind_material(nb::module_ &m)
         .def("set_texture_blending_weights_texture", set_texture_blending_weights_texture, "texture"_a)
         .def("set_normal_map_texture", set_normal_map_texture, "texture"_a)
         // the names before 2026-11
-        .def("get_diffuse_textures_count", pyedge::deprecated("Material.get_diffuse_textures_count() is Material.diffuse_textures_count",
-            &Material::diffuse_textures_count))
-        .def("get_diffuse_texture", pyedge::deprecated("Material.get_diffuse_texture(i) is Material.diffuse_texture(i)",
-            nb::overload_cast<size_t>(&Material::diffuse_texture, nb::const_)), "index"_a = 0)
-        .def("get_shader_program", pyedge::deprecated("Material.get_shader_program() is Material.shader_program",
-            nb::overload_cast<>(&Material::shader_program, nb::const_)))
-        .def("get_shader_program", pyedge::deprecated("Material.get_shader_program(t) is Material.pass_shader_program(t)",
-            nb::overload_cast<uint32_t>(&Material::shader_program, nb::const_)), "pass_type"_a)
-        .def("get_parameters", pyedge::deprecated("Material.get_parameters() is Material.parameters", parameters))
-        .def("get_extra_parameter", pyedge::deprecated("Material.get_extra_parameter(i) is Material.extra_parameter(i)",
-            nb::overload_cast<size_t>(&Material::extra_parameter, nb::const_)), "index"_a);
+
+
+
+
+;
 }

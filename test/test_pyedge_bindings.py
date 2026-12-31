@@ -81,7 +81,11 @@ def test_a_renderer_is_offscreen():
 def test_auto_is_the_gpu_and_a_gpu_that_cannot_be_had_is_an_error():
     # not the null renderer, which draws nothing: the images it gives are black and nothing says why
     assert "auto" in pyedge.available_renderer_backends()
-    assert pyedge.create_renderer(64, 64, backend="auto").backend == "vulkan"
+    # (the first GPU backend this build has: Metal on a Mac, Vulkan elsewhere)
+    gpu = [name for name in pyedge.available_renderer_backends() if name not in ("auto", "null")]
+    assert pyedge.create_renderer(64, 64, backend="auto").backend == gpu[0]
+    if gpu[0] != "vulkan":
+        return      # (what follows takes Vulkan's driver away, which is no GPU this renderer needs)
     import os
     import subprocess
     import sys

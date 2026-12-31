@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `Model::for_each_triangle(world, lod, visit)`: each triangle the model would draw, placed, at the current pose (a skinned mesh
+  skinned), with its mesh's number; pyedge's `Model.triangles(world, lod)` gives them as a float32 array `(n, 3, 3)` and an int32 array
+  of the meshes. What a program builds of them (an octree, a navigation mesh, a physics shape) is its own.
 - A model made by hand, as data: `add_geometry(model, name, format, vertices, indices, material)` adds a static mesh of the vertex
   components of your choice and a joint that holds it to a `ModelData`, `append_geometry()` more triangles to a mesh, in a group of
   their own (`model_data.h`). pyedge: `ModelData` (`add_material`, `add_geometry`, `append_geometry` of numpy arrays, `write_file`,
@@ -24,6 +27,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- A mesh's type is `MeshType` (`mesh_type.h`): whether it is skinned and its vertex format, two fields. It was a string,
+  `"static_mesh:<number>"`, made and parsed back. `MeshData::type`, `Mesh::type()`, `Model::mesh_type()`,
+  `BasicStaticMesh<V>::class_type()` and `GltfLoader::read(file, options, type)` take the place of `serialization_type`,
+  `serialization_type()`, `mesh_serialization_type()`, `class_serialization_type()`, `static_mesh_type()` and
+  `serialized_vertex_format()`; `describe(type)` says it in an error ("static mesh of position|normal|texcoords").
+- A joint has one matrix in its parent, `Joint::local`, which a clip's sampler and `apply_pose()` write; `Joint::matrix` is still where it
+  is in the model. It had a list of transforms named by a `sid`, of which glTF made exactly one, and a sampler found its target by the
+  string. `Sampler::set_target(joint)` takes the joint alone. `.edge` is version 16.
 - `.edge` version 15, and only it is read (convert models again): the file is laid out by edge itself (`src/model_file.h`, which says
   the layout in a dozen lines), not by cereal's binary archive, and cereal is no longer a dependency (fetched, Conan's or vcpkg's).
   The bytes are what they were but for an optional (a skinned mesh's pose box), which is now "whether it is there, then it". Reading is as
@@ -118,6 +129,18 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
+- `Model::build_octree()`, `Mesh::insert_triangles()` and `Model::octree_type` (pyedge's `Model.build_octree()`): edge gives the
+  triangles (`for_each_triangle()`, `Model.triangles()`) and builds no collision structure. A `rove::octree` of them is
+  `octree(model.bounds(world), 16, 1e-5)`, an `insert(triangle, mesh)` for each, and `build()`.
+- pyedge's names of before 2026-11, which warned for a release: `get_x()` of what is a property (`Camera.get_view_matrix()`,
+  `Material.get_parameters()`, `Renderer.get_default_render_target()`, ...), `Model.get_bounds()`, `get_material()`, `get_joint()`,
+  `set_animation_time()`, `set_all_material_shader_program()`, `clear_all_material_shader_program()`,
+  `set_all_material_extra_parameter()`, `Animation.set_time()`, `Camera.set_eye_lookat_up()`, and the arguments that did nothing
+  (`writeonly`, `create_texture`'s `dynamic`).
+- What a model kept from COLLADA and glTF filled with constants: `Joint::transforms`, `Joint::transform_by_sid()`, `Sampler::sid()` and
+  `JointTransformData`; the `id` of a mesh and of a joint (`Mesh::id()`, `Joint::id`, `Model::mesh_by_id()`, `Model::joint_by_id()`,
+  pyedge's `Mesh.id` and `Joint.id`): they are known by name (`mesh_by_name()`, `joint_by_name()`; one the file does not name is still
+  `gltf_mesh_<n>` or `gltf_node_<n>`); and a mesh's bind shape matrix (`Mesh::bind_shape_matrix()`), which was always the identity.
 - `ModelBuilder` and `MeshBuilder` (`model_builder.h`, `mesh_builder.h`; `pyedge.ModelBuilder`, `pyedge.MeshBuilder`): a second model in
   memory beside `ModelData`, which needed a renderer and drew nothing. Make a model with `add_geometry()` on a `ModelData`; to read a
   glTF's vertices without a GPU, load it into a `StaticModelPTBNT` on a `NullRenderer` (`vertices()`, `indices()`) or read it with

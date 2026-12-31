@@ -75,16 +75,13 @@ def test_joint_matrix_is_identity_for_added_geometry(tmp_path: Path):
     world = pyrove.mat4()
     world.identity()
 
-    octree = loaded.build_octree(world)
-    bounds = octree.bounds
+    triangles, meshes = loaded.triangles(world)
 
-    # The quad spans [-1,1] in X and Y, 0 in Z.  Collider bounds must be
-    # non-degenerate (not collapsed to origin).
-    extent_x = bounds.hi.x - bounds.lo.x
-    extent_y = bounds.hi.y - bounds.lo.y
-    assert extent_x > 1.0, f"collider X extent too small: {extent_x}"
-    assert extent_y > 1.0, f"collider Y extent too small: {extent_y}"
-    assert octree.size == 2
+    # The quad spans [-1,1] in X and Y, 0 in Z: its triangles must not have collapsed to the origin.
+    corners = triangles.reshape(-1, 3)
+    assert corners[:, 0].max() - corners[:, 0].min() > 1.0
+    assert corners[:, 1].max() - corners[:, 1].min() > 1.0
+    assert triangles.shape == (2, 3, 3) and meshes.tolist() == [0, 0]
 
 
 def test_joint_weak_ptr_resolves_after_roundtrip(tmp_path: Path):
@@ -107,12 +104,8 @@ def test_joint_weak_ptr_resolves_after_roundtrip(tmp_path: Path):
     world = pyrove.mat4()
     world.identity()
 
-    octree = loaded.build_octree(world)
     # If weak_ptr failed, no triangles would be collected.
-    assert octree.size == 2, (
-        f"expected 2 triangles but got {octree.size} "
-        "(joint->mesh weak_ptr may have expired)"
-    )
+    assert len(loaded.triangles(world)[1]) == 2, "joint->mesh weak_ptr may have expired"
 
 
 def test_multi_mesh_collider_bounds_non_degenerate(tmp_path: Path):
@@ -138,13 +131,12 @@ def test_multi_mesh_collider_bounds_non_degenerate(tmp_path: Path):
     world = pyrove.mat4()
     world.identity()
 
-    octree = loaded.build_octree(world)
-    bounds = octree.bounds
-    assert octree.size == 6
-    # Bounds should span from (-1,-1) to (11,11) in XY.
-    assert bounds.lo.x < 0, f"lo.x should be negative: {bounds.lo.x}"
-    assert bounds.hi.x > 9, f"hi.x should be > 9: {bounds.hi.x}"
-    assert bounds.hi.y > 9, f"hi.y should be > 9: {bounds.hi.y}"
+    triangles, meshes = loaded.triangles(world)
+    assert len(meshes) == 6
+    # They should span from (-1,-1) to (11,11) in XY.
+    assert triangles[..., 0].min() < 0
+    assert triangles[..., 0].max() > 9
+    assert triangles[..., 1].max() > 9
 
 
 def test_model_data_renders_visible_pixels(tmp_path: Path):

@@ -22,23 +22,6 @@ std::shared_ptr<edge::StaticModelPTBNT> make_model()
 
 BOOST_AUTO_TEST_SUITE(mesh)
 
-BOOST_AUTO_TEST_CASE(bind_shape_matrix_defaults_to_identity)
-{
-	auto model = make_model();
-	std::shared_ptr<edge::Mesh> mesh = model->add_mesh();
-
-	rove::matrix<4,4> identity;
-	identity.identity();
-
-	for (std::size_t col = 0; col < 4; ++col)
-	{
-		for (std::size_t row = 0; row < 4; ++row)
-		{
-			BOOST_CHECK_SMALL(mesh->bind_shape_matrix().ij[col][row] - identity.ij[col][row], 1e-6f);
-		}
-	}
-}
-
 BOOST_AUTO_TEST_CASE(morph_targets_count_defaults_to_zero)
 {
 	auto model = make_model();
@@ -53,22 +36,20 @@ BOOST_AUTO_TEST_CASE(triangles_list_initially_empty)
 	BOOST_CHECK(mesh->triangles().empty());
 }
 
-BOOST_AUTO_TEST_CASE(serialization_type)
+BOOST_AUTO_TEST_CASE(a_mesh_says_what_it_is_and_it_is_what_its_model_takes)
 {
 	auto model = make_model();
 	std::shared_ptr<edge::Mesh> mesh = model->add_mesh();
-	std::string const type = mesh->serialization_type();
-	BOOST_CHECK(!type.empty());
-	BOOST_CHECK(type.find("static_mesh:") == 0);
+	BOOST_CHECK(!mesh->type().skinned);
+	BOOST_CHECK(mesh->type() == model->mesh_type());
+	BOOST_CHECK(mesh->type().format != 0);
 }
 
-BOOST_AUTO_TEST_CASE(id_and_name_settable)
+BOOST_AUTO_TEST_CASE(name_settable)
 {
 	auto model = make_model();
 	std::shared_ptr<edge::Mesh> mesh = model->add_mesh();
-	mesh->set_id("test_id");
 	mesh->set_name("test_name");
-	BOOST_CHECK_EQUAL(mesh->id(), "test_id");
 	BOOST_CHECK_EQUAL(mesh->name(), "test_name");
 }
 

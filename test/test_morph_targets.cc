@@ -100,7 +100,7 @@ struct Fixture
 				if (as_data)
 				{
 					ModelData const data = file.ends_with(".edge") ? Model::read_file(file)
-						: GltfLoader::read(file, GltfOptions(), StaticMeshPTBNT::class_serialization_type());
+						: GltfLoader::read(file, GltfOptions(), StaticMeshPTBNT::class_type());
 					std::make_shared<StaticModelPTBNT>(renderer)->load(data, true);
 				}
 				else
@@ -203,7 +203,7 @@ BOOST_AUTO_TEST_CASE(other_vertices_are_not_the_ones_they_move)
 
 BOOST_AUTO_TEST_CASE(geometry_appended_to_the_data_is_moved_by_no_target)
 {
-	ModelData data = GltfLoader::read(gltf("targets.gltf"), GltfOptions(), StaticMeshPTBNT::class_serialization_type());
+	ModelData data = GltfLoader::read(gltf("targets.gltf"), GltfOptions(), StaticMeshPTBNT::class_type());
 	BOOST_REQUIRE_EQUAL(data.meshes.at(0).morph_target_deltas.size(), 1u);
 	std::vector<GenericVertex> const before = data.meshes[0].morph_target_deltas[0];
 	std::vector<GenericVertex> const more = data.meshes[0].vertices;

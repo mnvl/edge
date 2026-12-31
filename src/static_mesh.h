@@ -32,8 +32,8 @@ public:
 		rove::matrix<4,4> const &world_matrix) const override;
 	rove::obb<3> conservative_bounds(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &owner,
 		rove::matrix<4,4> const &world_matrix) const override;
-	void insert_triangles(octree_type &octree, int id, std::vector<std::shared_ptr<Joint>> const &joints,
-		Joint const &owner, rove::matrix<4,4> const &world_matrix, unsigned lod) const override;
+	void for_each_triangle(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &owner,
+		rove::matrix<4,4> const &world_matrix, unsigned lod, Mesh::triangle_visitor const &visit) const override;
 	std::shared_ptr<Mesh> shallow_copy() const override;
 
 	BasicStaticModel<V> *model();
@@ -51,9 +51,9 @@ public:
 	void set_indices(unsigned *indices, size_t count) override;
 	void set_always_visible(bool flag) override;
 	std::size_t morph_targets_count() const override;
-	std::string serialization_type() const override;
-	/// What serialization_type() says of every mesh of this type.
-	static std::string class_serialization_type();
+	MeshType type() const override;
+	/// What type() says of every mesh of this class.
+	static MeshType class_type();
 	void save_geometry(MeshData &serialized) const override;
 	void load_geometry(MeshData const &serialized, bool pose_box_given) override;
 
@@ -70,7 +70,7 @@ public:
 	/// It did, to November 2026, on the CPU: set_morph_weights() added every target to every vertex and sent the whole vertex buffer
 	/// again.  It was taken out because
 	///   - a mesh had two sets of vertices, its base and the morphed ones in its buffer, and each reader had to know which it wanted:
-	///     the buffer was drawn morphed, while the bounds, the collision octree, the skinning and the file read the base, so that
+	///     the buffer was drawn morphed, while the bounds, the triangles walked, the skinning and the file read the base, so that
 	///     what was hit was not what was drawn;
 	///   - the weights were the buffer's, so every instance had a buffer of its own, and the vertices on the CPU again in it (and an
 	///     instance whose buffer was not its own moved all of them);

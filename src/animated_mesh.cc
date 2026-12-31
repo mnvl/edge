@@ -57,10 +57,6 @@ void BasicAnimatedMesh<V>::check()
 
 	if (this->vertex_array_->size())
 	{
-		if (rove::abs(this->bind_shape_matrix().determinant()) < ZERO_DETERMINANT)
-		{
-			EDGE_LOG_WARN("bind shape matrix is zero");
-		}
 
 		size_t vertices_with_zero_joins = 0;
 		size_t vertices_with_zero_weights = 0;
@@ -80,8 +76,8 @@ void BasicAnimatedMesh<V>::check()
 		}
 
 		if (vertices_with_zero_joins > 0 || vertices_with_zero_weights > 0) {
-			EDGE_LOG_WARN("mesh id = {}, name = {}: vertices with zero joints = {}, zero weights = {}, total = {}",
-				this->id(), this->name(),
+			EDGE_LOG_WARN("mesh {}: vertices with zero joints = {}, zero weights = {}, total = {}",
+				this->name(),
 				vertices_with_zero_joins, vertices_with_zero_weights,
 				this->vertex_array_->count());
 		}
@@ -89,15 +85,15 @@ void BasicAnimatedMesh<V>::check()
 }
 
 template <skinned_vertex_layout V>
-std::string BasicAnimatedMesh<V>::serialization_type() const
+MeshType BasicAnimatedMesh<V>::type() const
 {
-	return class_serialization_type();
+	return class_type();
 }
 
 template <skinned_vertex_layout V>
-std::string BasicAnimatedMesh<V>::class_serialization_type()
+MeshType BasicAnimatedMesh<V>::class_type()
 {
-	return std::string("animated_mesh:") + std::to_string(static_cast<unsigned>(V::FORMAT));
+	return MeshType{true, V::FORMAT};
 }
 
 template <skinned_vertex_layout V>
@@ -209,9 +205,7 @@ std::vector<rove::matrix<4,4>> BasicAnimatedMesh<V>::skin_matrices(std::vector<s
 	result.reserve(this->joint_index_transform().size());
 	for (std::size_t const joint_index : this->joint_index_transform())
 	{
-		result.push_back(joints[joint_index]->matrix *
-			this->inverted_bind_matrices()[joint_index] *
-			this->bind_shape_matrix());
+		result.push_back(joints[joint_index]->matrix * this->inverted_bind_matrices()[joint_index]);
 	}
 	return result;
 }
@@ -392,15 +386,15 @@ rove::aabb<3> BasicAnimatedMesh<V>::exact_bounds(std::vector<std::shared_ptr<Joi
 }
 
 template <skinned_vertex_layout V>
-void BasicAnimatedMesh<V>::insert_triangles(Mesh::octree_type &octree, int id, std::vector<std::shared_ptr<Joint>> const &joints,
-	Joint const &, rove::matrix<4,4> const &world_matrix, unsigned lod) const
+void BasicAnimatedMesh<V>::for_each_triangle(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &,
+	rove::matrix<4,4> const &world_matrix, unsigned lod, Mesh::triangle_visitor const &visit) const
 {
 	std::vector<SkinnedVertex> const vertices = skin(joints);
 	TriangleIterator<SkinnedVertex, typename BasicAnimatedMesh<V>::index_type, Mesh::Triangles>
 		tris(vertices, this->indices(), this->triangles_of_lod(lod), world_matrix);
 	for (auto const &tri : tris)
 	{
-		octree.insert(tri, id);
+		visit(tri);
 	}
 }
 

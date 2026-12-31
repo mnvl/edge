@@ -570,7 +570,6 @@ void GltfReader::build_animations()
 					fastgltf::TRS const base_trs = node_default_trs(asset_.nodes[node_index]);
 					SamplerData sampler;
 					sampler.joint_index = joint_index;
-					sampler.sid = "gltf_node_transform";
 
 					for (float time : sample_times)
 					{

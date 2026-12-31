@@ -204,8 +204,8 @@ BOOST_FIXTURE_TEST_CASE(what_is_valid_still_loads_and_draws, Files)
 	BOOST_TEST(loads_and_draws<Animated>(from_gltf<Animated>("test_figure.glb")->serialize()));
 }
 
-// A NaN is a number nobody can place: an octree over it ends, whether the bounds are refused or the tree is built
-BOOST_FIXTURE_TEST_CASE(an_octree_of_nan_positions_ends, Files)
+// A NaN is a number nobody can place: a model of them is refused when it is loaded
+BOOST_FIXTURE_TEST_CASE(a_model_of_nan_positions_is_refused, Files)
 {
 	edge::ModelData model = from_gltf<Static>("cone.glb")->serialize();
 	float const nan = std::numeric_limits<float>::quiet_NaN();

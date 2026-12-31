@@ -88,6 +88,7 @@ SET(EDGE_CORE_SOURCES
   scheduler.cc
   scheduler.h
   model_data.cc
+  mesh_type.h
   model_data.h
   shader_dirs.cc
   shader_dirs.h

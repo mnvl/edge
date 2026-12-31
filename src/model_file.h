@@ -216,9 +216,9 @@ template <class File> void file_fields(File &file, CustomAttributeData &a)
 // mesh's vertices and indices as pack_compact_vertices() and pack_compact_indices() make them)
 template <class File> void file_fields(File &file, MeshData &m)
 {
-	file(m.serialization_type, m.id, m.name, m.bind_shape_matrix, m.inverted_bind_matrices, m.joint_index_transform, m.triangles,
+	file(m.type.skinned, m.type.format, m.name, m.inverted_bind_matrices, m.joint_index_transform, m.triangles,
 		m.custom_attributes, m.pose_bounds, m.always_visible, m.compact);
-	GenericVertex::format_type const format = serialized_vertex_format(m.serialization_type);
+	GenericVertex::format_type const format = vertex_format_of(m.type);
 	std::vector<std::uint8_t> vertices, compact_indices;
 	std::vector<std::vector<std::uint8_t>> deltas;
 	if constexpr (!File::reads)
@@ -246,19 +246,14 @@ template <class File> void file_fields(File &file, MeshData &m)
 	}
 }
 
-template <class File> void file_fields(File &file, JointTransformData &t)
-{
-	file(t.sid, t.matrix);
-}
-
 template <class File> void file_fields(File &file, JointData &j)
 {
-	file(j.index, j.id, j.name, j.parent_index, j.child_indices, j.mesh_index, j.matrix, j.transforms);
+	file(j.index, j.name, j.parent_index, j.child_indices, j.mesh_index, j.matrix, j.local);
 }
 
 template <class File> void file_fields(File &file, SamplerData &s)
 {
-	file(s.joint_index, s.sid, s.times, s.values);
+	file(s.joint_index, s.times, s.values);
 }
 
 template <class File> void file_fields(File &file, AnimationData &a)

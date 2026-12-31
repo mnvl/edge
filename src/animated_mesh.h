@@ -29,9 +29,9 @@ public:
     BasicAnimatedModel<V> *model();
 
 	void check() override;
-	std::string serialization_type() const override;
-	/// What serialization_type() says of every mesh of this type.
-	static std::string class_serialization_type();
+	MeshType type() const override;
+	/// What type() says of every mesh of this class.
+	static MeshType class_type();
 
     void draw(Scheduler &scheduler, Joint *joint_ptr, std::shared_ptr<Camera> const &camera, rove::matrix<4,4> const &world_matrix, unsigned lod = 0) override;
 	/// One instanced draw for each triangle group: every instance in the pose the model is in (a crowd in step, as a cached pose
@@ -89,8 +89,8 @@ public:
 	V skinned_vertex(V const &vertex, std::span<rove::matrix<4,4> const> skin_matrices) const;
 
 	/// The triangles of level @p lod over the skinned vertices: the pose draw() shows.
-	void insert_triangles(Mesh::octree_type &octree, int id, std::vector<std::shared_ptr<Joint>> const &joints,
-		Joint const &owner, rove::matrix<4,4> const &world_matrix, unsigned lod) const override;
+	void for_each_triangle(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &owner,
+		rove::matrix<4,4> const &world_matrix, unsigned lod, Mesh::triangle_visitor const &visit) const override;
 
 	/// The matrices draw() hands vertex_skin.glsl, one per skin joint.  For a model set to a cached pose (Model::set_cached_pose()) the
 	/// palette in the mesh's pose cache, worked out by the first instance to stand in that pose.  Otherwise for the pose the model's joints
@@ -119,8 +119,7 @@ private:
 	rove::obb<3> placed_pose_bounds(rove::matrix<4,4> const &world_matrix) const;
 
 	/// The matrices draw() hands vertex_skin.glsl, one per skin joint:
-	/// joints[j]->matrix * inverted_bind_matrices[j] * bind_shape_matrix for
-	/// every j in joint_index_transform.
+	/// joints[j]->matrix * inverted_bind_matrices[j] for every j in joint_index_transform.
 	std::vector<rove::matrix<4,4>> skin_matrices(std::vector<std::shared_ptr<Joint>> const &joints) const;
 
 	struct SkinnedVertex

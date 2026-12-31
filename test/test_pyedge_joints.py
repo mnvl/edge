@@ -99,3 +99,13 @@ def test_joint_matrix_follows_the_animation_and_is_a_copy(model):
     copy = tip.matrix
     copy.identity()
     np.testing.assert_array_equal(tip.matrix.to_numpy(), halfway)
+
+
+def test_a_joint_and_a_mesh_are_known_by_name_alone():
+    model = pyedge.AnimatedModelPTBNJWT(pyedge.Renderer(backend="null"))
+    model.load_from_gltf(str(ASSET))
+    joints = [model.joint(i) for i in range(model.joints_count)]
+    assert joints and all(joint.name for joint in joints)
+    meshes = [joint.mesh for joint in joints if joint.mesh is not None]
+    assert meshes and all(mesh.name for mesh in meshes)
+    assert not hasattr(joints[0], "id") and not hasattr(meshes[0], "id")

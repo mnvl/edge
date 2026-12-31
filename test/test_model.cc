@@ -15,6 +15,7 @@
 #include "scheduler.h"
 #include "static_model.h"
 #include "test_fixture.h"
+#include "test_triangles.h"
 
 namespace
 {
@@ -41,16 +42,6 @@ std::shared_ptr<edge::StaticModelPTBNT> load_model(std::string const &asset_name
 
 BOOST_AUTO_TEST_SUITE(model)
 
-BOOST_AUTO_TEST_CASE(joint_by_id)
-{
-	auto model = load_model("test_gltf_loder_joint.glb");
-	BOOST_REQUIRE(!model->joints().empty());
-
-	std::string const &id = model->joints()[0]->id;
-	std::shared_ptr<edge::Joint> found = model->joint_by_id(id);
-	BOOST_CHECK_EQUAL(found.get(), model->joints()[0].get());
-}
-
 BOOST_AUTO_TEST_CASE(joint_by_name)
 {
 	auto model = load_model("test_gltf_loder_joint.glb");
@@ -64,20 +55,10 @@ BOOST_AUTO_TEST_CASE(joint_by_name)
 	}
 }
 
-BOOST_AUTO_TEST_CASE(joint_by_id_throws_for_missing)
+BOOST_AUTO_TEST_CASE(joint_by_name_throws_for_missing)
 {
 	auto model = load_model("test_gltf_loder_plane.glb");
-	BOOST_CHECK_THROW(model->joint_by_id("nonexistent_id"), std::runtime_error);
-}
-
-BOOST_AUTO_TEST_CASE(mesh_by_id)
-{
-	auto model = load_model("test_gltf_loder_plane.glb");
-	BOOST_REQUIRE(!model->meshes().empty());
-
-	std::string const &id = model->meshes()[0]->id();
-	std::shared_ptr<edge::Mesh> found = model->mesh_by_id(id);
-	BOOST_CHECK_EQUAL(found.get(), model->meshes()[0].get());
+	BOOST_CHECK_THROW(model->joint_by_name("nonexistent"), std::runtime_error);
 }
 
 BOOST_AUTO_TEST_CASE(mesh_by_name)
@@ -162,16 +143,33 @@ BOOST_AUTO_TEST_CASE(clear_empties_all)
 	BOOST_CHECK(model->materials().empty());
 }
 
-BOOST_AUTO_TEST_CASE(build_octree_works_for_a_static_model_on_the_null_renderer)
+// The plane is two triangles of four corners, placed by its node and then by the world matrix; each is of mesh 0.
+BOOST_AUTO_TEST_CASE(the_triangles_of_a_static_model_are_walked_placed)
 {
-	// StaticModelPTBNT meshes are now static, so build_octree should succeed
 	auto model = load_model("test_gltf_loder_plane.glb");
-
-	rove::matrix<4,4> identity;
+	rove::matrix<4,4> identity, moved;
 	identity.identity();
+	moved.identity();
+	moved.translate(10.0f, 0.0f, 0.0f);
 
-	model->pose(0.0f);
-	BOOST_CHECK_NO_THROW(model->build_octree(identity));
+	std::vector<WalkedTriangle> const here = triangles_of(*model, identity), there = triangles_of(*model, moved);
+	BOOST_REQUIRE_EQUAL(here.size(), 2u);
+	BOOST_REQUIRE_EQUAL(there.size(), 2u);
+	rove::aabb<3> const bounds = model->bounds(identity);
+	for (std::size_t i = 0; i < 2; ++i)
+	{
+		BOOST_CHECK_EQUAL(here[i].mesh, 0);
+		BOOST_CHECK_GT(here[i].triangle.area(), 0.0f);
+		rove::vec<3> const *const a[] = {&here[i].triangle.A, &here[i].triangle.B, &here[i].triangle.C};
+		rove::vec<3> const *const b[] = {&there[i].triangle.A, &there[i].triangle.B, &there[i].triangle.C};
+		for (int c = 0; c < 3; ++c)
+		{
+			BOOST_CHECK_SMALL(b[c]->x - a[c]->x - 10.0f, 1e-5f);
+			BOOST_CHECK_SMALL(b[c]->y - a[c]->y, 1e-5f);
+			for (int k = 0; k < 3; ++k)
+				BOOST_CHECK(a[c]->i[k] >= bounds.lo.i[k] - 1e-5f && a[c]->i[k] <= bounds.hi.i[k] + 1e-5f);
+		}
+	}
 }
 
 // ============================================================================

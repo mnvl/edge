@@ -39,7 +39,7 @@ MeshData skinned(std::size_t n, unsigned joints = 60)
 	std::mt19937 random(7);
 	std::uniform_real_distribution<float> unit(0, 1);
 	MeshData mesh;
-	mesh.serialization_type = "animated_mesh:127";
+	mesh.type = edge::MeshType{true, 127};
 	mesh.name = "body";
 	rove::aabb<3> box;
 	box.null();

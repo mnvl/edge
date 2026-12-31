@@ -15,11 +15,12 @@
 #include <rove/aabb.h>
 #include <rove/matrix.h>
 #include <rove/obb.h>
-#include <rove/octree.h>
+#include <functional>
 #include <rove/triangle.h>
 #include "material.h"
 #include "generic_vertex.h"
 #include "triangle_iterator.h"
+#include "mesh_type.h"
 
 namespace edge {
 
@@ -51,8 +52,6 @@ public:
 		triangles_list_type triangles;
 	};
 
-	std::string const &id() const { return id_; }
-	void set_id(std::string id) { id_ = std::move(id); }
 	std::string const &name() const { return name_; }
 	void set_name(std::string name) { name_ = std::move(name); }
 
@@ -73,10 +72,7 @@ public:
 		return lod == 0 || lods_.empty() ? triangles_ : lods_[std::min<std::size_t>(lod, lods_.size()) - 1].triangles;
 	}
 
-	/// A skinned mesh's: the matrix its vertices are given in (glTF's is the identity), the inverse bind matrix of each joint of its
-	/// skin, and the index among the model's joints of each joint of its skin.
-	rove::matrix<4,4> const &bind_shape_matrix() const { return bind_shape_matrix_; }
-	void set_bind_shape_matrix(rove::matrix<4,4> const &matrix) { bind_shape_matrix_ = matrix; }
+	/// A skinned mesh's: the inverse bind matrix of each joint of its skin, and the index among the model's joints of each joint of its skin.
 	inverted_bind_matrices_type const &inverted_bind_matrices() const { return inverted_bind_matrices_; }
 	void set_inverted_bind_matrices(inverted_bind_matrices_type matrices) { inverted_bind_matrices_ = std::move(matrices); }
 	joint_index_transform_type const &joint_index_transform() const { return joint_index_transform_; }
@@ -101,9 +97,8 @@ public:
 	Mesh(Model *model_ptr = nullptr);
 	virtual ~Mesh();
 
-	/// The collision octree Model::build_octree() fills: triangles, each
-	/// carrying the index of the mesh it came from.
-	using octree_type = rove::octree<rove::triangle<3>, int>;
+	/// What Model::for_each_triangle() hands each triangle to.
+	using triangle_visitor = std::function<void(rove::triangle<3> const &)>;
 
 	/// Where draw(owner, camera, world_matrix) puts the mesh, for the joints'
 	/// current matrices: a static mesh at its owner joint, a skinned one where
@@ -119,9 +114,9 @@ public:
 	virtual rove::obb<3> conservative_bounds(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &owner,
 		rove::matrix<4,4> const &world_matrix) const = 0;
 
-	/// Inserts the placed triangles of level of detail @p lod (a level past the last is the last) into `octree` with payload `id`.
-	virtual void insert_triangles(octree_type &octree, int id, std::vector<std::shared_ptr<Joint>> const &joints,
-		Joint const &owner, rove::matrix<4,4> const &world_matrix, unsigned lod) const = 0;
+	/// Each placed triangle of level of detail @p lod (a level past the last is the last), in the order it is drawn.
+	virtual void for_each_triangle(std::vector<std::shared_ptr<Joint>> const &joints, Joint const &owner,
+		rove::matrix<4,4> const &world_matrix, unsigned lod, triangle_visitor const &visit) const = 0;
 
 	virtual std::shared_ptr<Mesh> shallow_copy() const = 0;
 
@@ -144,7 +139,8 @@ public:
 	virtual void draw_instances(Scheduler &scheduler, Joint *joint_ptr, std::shared_ptr<Camera> const &camera, std::vector<rove::matrix<4,4>> const &world_matrices,
 		unsigned lod = 0);
 
-	virtual std::string serialization_type() const;
+	/// What the mesh is (MeshData::type): what a file's mesh must be for a model of these meshes to load it.
+	virtual MeshType type() const = 0;
 	/// Puts what a .edge file keeps of the mesh's own into @p serialized: its vertices, indices, morph targets, the
 	/// always-visible flag and a skinned mesh's pose box (the rest is the model's to fill).  Throws std::logic_error for a
 	/// skinned mesh whose pose box was never worked out, std::runtime_error for a mesh of a type that is not saved.
@@ -157,10 +153,9 @@ public:
 protected:
 	Model *model_;
 
-	std::string id_, name_;
+	std::string name_;
 	triangles_list_type triangles_;
 	std::vector<Lod> lods_;
-	rove::matrix<4,4> bind_shape_matrix_;
 	inverted_bind_matrices_type inverted_bind_matrices_;
 	joint_index_transform_type joint_index_transform_;
 	std::map<std::string, CustomAttribute> custom_attributes_;

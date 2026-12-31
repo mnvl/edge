@@ -71,15 +71,15 @@ rove::obb<3> BasicStaticMesh<T>::conservative_bounds(std::vector<std::shared_ptr
 }
 
 template <vertex_layout T>
-void BasicStaticMesh<T>::insert_triangles(octree_type &octree, int id, std::vector<std::shared_ptr<Joint>> const &,
-	Joint const &owner, rove::matrix<4,4> const &world_matrix, unsigned lod) const
+void BasicStaticMesh<T>::for_each_triangle(std::vector<std::shared_ptr<Joint>> const &, Joint const &owner,
+	rove::matrix<4,4> const &world_matrix, unsigned lod, Mesh::triangle_visitor const &visit) const
 {
 	build_model_joints();
 	TriangleIterator<T, index_type, Mesh::Triangles>
 		tris(vertices(), indices(), this->triangles_of_lod(lod), world_matrix * owner.matrix);
 	for (auto const &tri : tris)
 	{
-		octree.insert(tri, id);
+		visit(tri);
 	}
 }
 
@@ -371,15 +371,15 @@ std::size_t BasicStaticMesh<T>::morph_targets_count() const
 }
 
 template <vertex_layout T>
-std::string BasicStaticMesh<T>::serialization_type() const
+MeshType BasicStaticMesh<T>::type() const
 {
-	return class_serialization_type();
+	return class_type();
 }
 
 template <vertex_layout T>
-std::string BasicStaticMesh<T>::class_serialization_type()
+MeshType BasicStaticMesh<T>::class_type()
 {
-	return static_mesh_type(vertex_type::FORMAT);
+	return MeshType{false, vertex_type::FORMAT};
 }
 
 template <vertex_layout T>

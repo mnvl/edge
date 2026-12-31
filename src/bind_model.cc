@@ -9,6 +9,7 @@
 #include <string>
 
 #include <nanobind/nanobind.h>
+#include <nanobind/ndarray.h>
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/shared_ptr.h>
 #include <nanobind/stl/string.h>
@@ -73,7 +74,6 @@ void bind_render_model(nb::module_ &m, char const *model_name)
             nb::call_guard<nb::gil_scoped_release>())
         .def("clear", &ModelType::clear)
         .def("pose", &ModelType::pose, "time"_a, "Every clip at time (seconds), and the joints rebuilt")
-        .def("set_animation_time", pyedge::deprecated<ModelType>("Model.set_animation_time(t) is Model.pose(t)", &ModelType::pose), "time"_a)
         .def_prop_rw("always_visible", &ModelType::always_visible, &ModelType::set_always_visible,
             "Whether the model and its meshes are drawn whatever the camera sees")
         .def("set_always_visible", &ModelType::set_always_visible, "always_visible"_a)
@@ -87,10 +87,30 @@ void bind_render_model(nb::module_ &m, char const *model_name)
                 std::vector<rove::matrix<4,4>> const &world_matrices, unsigned lod) { model.draw_instances(scheduler, camera, world_matrices, lod); },
             "scheduler"_a, "camera"_a, "world_matrices"_a, "lod"_a = 0u,
             "The model once for each world matrix, in one instanced draw for each triangle group, each instance culled on its own.")
-        .def("build_octree", &ModelType::build_octree, "world_matrix"_a, "lod"_a = 0u, nb::call_guard<nb::gil_scoped_release>())
+        .def("triangles", [](ModelType const &self, rove::matrix<4,4> const &world_matrix, unsigned lod) {
+                std::vector<float> corners;
+                std::vector<std::int32_t> meshes;
+                {
+                    nb::gil_scoped_release release;
+                    self.for_each_triangle(world_matrix, lod, [&](rove::triangle<3> const &t, int mesh) {
+                        for (rove::vec<3> const &p : {t.A, t.B, t.C})
+                            corners.insert(corners.end(), {p.x, p.y, p.z});
+                        meshes.push_back(mesh);
+                    });
+                }
+                std::size_t const count = meshes.size();
+                auto *kept_corners = new std::vector<float>(std::move(corners));
+                auto *kept_meshes = new std::vector<std::int32_t>(std::move(meshes));
+                nb::capsule corners_owner(kept_corners, [](void *p) noexcept { delete static_cast<std::vector<float> *>(p); });
+                nb::capsule meshes_owner(kept_meshes, [](void *p) noexcept { delete static_cast<std::vector<std::int32_t> *>(p); });
+                return nb::make_tuple(
+                    nb::ndarray<nb::numpy, float, nb::shape<-1, 3, 3>>(kept_corners->data(), {count, 3, 3}, corners_owner),
+                    nb::ndarray<nb::numpy, std::int32_t, nb::shape<-1>>(kept_meshes->data(), {count}, meshes_owner));
+            }, "world_matrix"_a, "lod"_a = 0u,
+            "The triangles draw(camera, world_matrix, lod) would draw, placed, at the current pose (a skinned mesh skinned):\n"
+            "a float32 array (n, 3, 3) of their corners and an int32 array (n,) of each one's mesh, counted among the joints\n"
+            "that hold one.  What is built of them (an octree, a collider) is the caller's.")
         .def("bounds", static_cast<rove::aabb<3> (ModelType::*)(rove::matrix<4,4> const &) const>(&ModelType::bounds), "world_matrix"_a)
-        .def("get_bounds", pyedge::deprecated<ModelType>("Model.get_bounds(w) is Model.bounds(w)",
-            static_cast<rove::aabb<3> (ModelType::*)(rove::matrix<4,4> const &) const>(&ModelType::bounds)), "world_matrix"_a)
         .def("check", &ModelType::check)
         .def("capture_pose", [](ModelType const &self) { return edge::capture_pose(self); },
             "The joints as they are, a Pose.")
@@ -129,38 +149,16 @@ void bind_render_model(nb::module_ &m, char const *model_name)
             }
             return self.materials()[index];
         }, "index"_a)
-        .def("get_material", pyedge::deprecated<ModelType>("Model.get_material(i) is Model.material(i)", [](ModelType &self, size_t index) {
-            if (index >= self.materials().size())
-            {
-                throw std::out_of_range("material index is out of range");
-            }
-            return self.materials()[index];
-        }), "index"_a)
         .def("set_materials_shader_program", &ModelType::set_materials_shader_program, "program"_a,
             "The shader program of every material")
-        .def("set_all_material_shader_program", pyedge::deprecated<ModelType>(
-            "Model.set_all_material_shader_program(p) is Model.set_materials_shader_program(p)", &ModelType::set_materials_shader_program),
-            "program"_a)
         .def("clear_materials_shader_program", &ModelType::clear_materials_shader_program)
-        .def("clear_all_material_shader_program", pyedge::deprecated<ModelType>(
-            "Model.clear_all_material_shader_program() is Model.clear_materials_shader_program()",
-            &ModelType::clear_materials_shader_program))
         .def("set_materials_extra_parameter", &ModelType::set_materials_extra_parameter, "index"_a, "value"_a,
             "Extra parameter index of every material")
-        .def("set_all_material_extra_parameter", pyedge::deprecated<ModelType>(
-            "Model.set_all_material_extra_parameter(i, v) is Model.set_materials_extra_parameter(i, v)",
-            &ModelType::set_materials_extra_parameter),
-            "index"_a, "value"_a)
         .def("joint", [](ModelType &self, size_t index) {
             if (index >= self.joints().size())
                 throw std::out_of_range("joint index is out of range");
             return self.joints()[index];
-        }, "index"_a)
-        .def("get_joint", pyedge::deprecated<ModelType>("Model.get_joint(i) is Model.joint(i)", [](ModelType &self, size_t index) {
-            if (index >= self.joints().size())
-                throw std::out_of_range("joint index is out of range");
-            return self.joints()[index];
-        }), "index"_a);
+        }, "index"_a);
 }
 
 }  // namespace
@@ -176,7 +174,6 @@ void bind_model(nb::module_ &m)
 
     nb::class_<edge::Joint>(m, "Joint")
         .def_prop_ro("index", [](edge::Joint const &self) { return self.index; })
-        .def_prop_ro("id", [](edge::Joint const &self) { return self.id; })
         .def_prop_ro("name", [](edge::Joint const &self) { return self.name; })
         .def_prop_ro("mesh", [](edge::Joint const &self) { return self.mesh.lock(); })
         .def_prop_ro("parent", [](edge::Joint const &self) { return self.parent.lock(); },
@@ -186,7 +183,6 @@ void bind_model(nb::module_ &m)
             "(or the load) left it: where draw() puts a mesh hanging off this joint.");
 
     nb::class_<edge::Mesh>(m, "Mesh")
-        .def_prop_ro("id", [](edge::Mesh const &self) { return self.id(); })
         .def_prop_ro("name", [](edge::Mesh const &self) { return self.name(); })
         .def_prop_ro("materials", [](edge::Mesh const &self) {
             std::vector<std::shared_ptr<edge::Material>> result;

@@ -68,6 +68,21 @@ renderer.finish_frame()
 pixels = rt.color_texture.download()  # bytes, BGRX format
 ```
 
+## The triangles of a model
+
+edge draws a model and builds nothing to collide with. `Model::for_each_triangle(world, lod, visit)` hands over each triangle
+`draw(camera, world, lod)` would draw, placed by the world matrix, at the pose the model is in (a skinned mesh skinned on the CPU),
+with the number of its mesh among the joints that hold one. What is made of them is the program's: an octree, a navigation mesh, a
+physics engine's shape.
+
+```cpp
+rove::octree<rove::triangle<3>, int> octree(model->bounds(world), 16, rove::scalar(1e-5));
+model->for_each_triangle(world, 0, [&](rove::triangle<3> const &triangle, int mesh) { octree.insert(triangle, mesh); });
+octree.build();
+```
+
+In Python, `triangles, meshes = model.triangles(world, lod=0)`: a float32 array `(n, 3, 3)` of corners and an int32 array `(n,)`.
+
 ## Poses, cross-fades and layers
 
 `capture_pose(model)` takes the joints as data (`pose.h`); `clip_pose(model, clip, time, base)` is `base` with what the clip animates,
@@ -91,7 +106,7 @@ except what the renderer owns, and what made it:
   column at a time, every float but the joint weights in 16 bits over its range in the mesh, joint indices and indices as narrow as they
   fit: `compact_vertices()`, `pack_compact_vertices()` in `src/model_data.h`), morph targets (data: below), triangle groups with material indices, skin (inverse bind matrices), custom attributes (any glTF vertex attribute whose name starts with an underscore, kept as floats for the application), and for a
   skinned mesh its pose box
-- Joints: hierarchy (parent and the order of the children), matrices, transforms
+- Joints: hierarchy (parent and the order of the children), and each one's matrix in its parent and in the model
 - Animations: the clips and their joint samplers, a sampler's keys as two arrays (14): the times, then ten numbers a key (translation,
   rotation, scale), each read in one copy
 

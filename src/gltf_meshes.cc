@@ -482,14 +482,10 @@ std::int64_t GltfReader::build_mesh(std::size_t mesh_index, std::optional<std::s
 		throw load_error("glTF '" + filename_ + "': mesh " + std::to_string(mesh_index) + " has no primitives");
 	}
 
-	mesh.serialization_type = mesh_type_;
-	mesh.id = "gltf_mesh_" + std::to_string(mesh_index);
-	if (skin_index)
-	{
-		mesh.id += "_skin_" + std::to_string(*skin_index);
-	}
-	mesh.name = gltf_mesh.name.empty() ? mesh.id : std::string(gltf_mesh.name.c_str());
-	mesh.bind_shape_matrix.identity();
+	mesh.type = mesh_type_;
+	// (a mesh the file does not name is named by where it is in the file)
+	mesh.name = !gltf_mesh.name.empty() ? std::string(gltf_mesh.name.c_str())
+		: "gltf_mesh_" + std::to_string(mesh_index) + (skin_index ? "_skin_" + std::to_string(*skin_index) : std::string());
 	for (auto &entry : mesh_custom)
 	{
 		mesh.custom_attributes.push_back(std::move(entry.second));
@@ -505,7 +501,7 @@ std::int64_t GltfReader::build_mesh(std::size_t mesh_index, std::optional<std::s
 	}
 
 	// what the model's vertex type has and the glTF does not: a color is not made up (white, say), the rest left as nothing
-	GenericVertex::format_type const wanted = serialized_vertex_format(mesh_type_);
+	GenericVertex::format_type const wanted = vertex_format_of(mesh_type_);
 	if ((wanted & GenericVertex::FORMAT_COLOR) != 0 && (mesh_vertex_format & GenericVertex::FORMAT_COLOR) == 0)
 	{
 		throw std::runtime_error("mesh '" + mesh.name + "' has no vertex colors (COLOR_0), which a model of this vertex type needs");

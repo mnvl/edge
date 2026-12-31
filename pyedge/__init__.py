@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2004-2026 Manvel Avetisian
 
-"""edge's Python bindings: renderers (Vulkan, null), models, materials, cameras and textures.
+"""edge's Python bindings: renderers (Vulkan, Metal, null), models, materials, cameras and textures.
 
 An installed pyedge (pip) has its compiled module, _pyedge, inside the package, and edge's shaders beside it.  A source checkout finds the
 module CMake built: $EDGE_PYTHON_BINDINGS_DIR, else build/lib of the checkout or of the project it is a subdirectory of.

@@ -30,9 +30,8 @@
 - **A resource is held by RAII**: a buffer's or a texture's bytes by a `Mapping` (`read()`, `write()`), never a lock to be paired with
   an unlock; a choice is an enum (`BufferUsage`, `Contents`), not a `bool` argument.
 - **pyedge** follows the C++: what takes nothing and reads a value is a property, read-write where it can be set (`camera.view_matrix`,
-  `camera.view_matrix = m`), and the setter is also the method `set_x(v)` of the C++ name, neither deprecated; the rest are methods of
-  the C++ names (`material.diffuse_texture(i)`, `camera.look_at(eye, at, up)`). A name that is gone is kept, with a
-  `DeprecationWarning` naming the new one (`pyedge::deprecated`), for a release.
+  `camera.view_matrix = m`), and the setter is also the method `set_x(v)` of the C++ name, both; the rest are methods of
+  the C++ names (`material.diffuse_texture(i)`, `camera.look_at(eye, at, up)`).
 - **New code** is held to the C++20 forms by `.clang-tidy`.
 
 ## Rendering Pipeline

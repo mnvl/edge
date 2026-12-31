@@ -25,7 +25,7 @@ void split_into_tiles(ModelData &model, float tile_metres)
 	}
 	MeshData const &mesh = model.meshes[0];
 	JointData const &joint = model.joints[0];
-	if (mesh.serialization_type.rfind("static_mesh", 0) != 0 || mesh.pose_bounds || !mesh.joint_index_transform.empty())
+	if (mesh.type.skinned || mesh.pose_bounds || !mesh.joint_index_transform.empty())
 	{
 		throw std::invalid_argument("mesh '" + mesh.name + "' is skinned: only a static mesh can be cut into tiles");
 	}
@@ -76,10 +76,8 @@ void split_into_tiles(ModelData &model, float tile_metres)
 	for (auto const &[square, tile] : tiles)
 	{
 		MeshData part;
-		part.serialization_type = mesh.serialization_type;
-		part.id = mesh.id;
+		part.type = mesh.type;
 		part.name = mesh.name + "." + std::to_string(square.first - first_column) + "." + std::to_string(square.second - first_row);
-		part.bind_shape_matrix = mesh.bind_shape_matrix;
 		part.inverted_bind_matrices = mesh.inverted_bind_matrices;
 		part.always_visible = mesh.always_visible;
 		for (CustomAttributeData const &attribute : mesh.custom_attributes)
@@ -131,7 +129,6 @@ void split_into_tiles(ModelData &model, float tile_metres)
 		}
 		JointData tile_joint = joint;
 		tile_joint.index = joints.size();
-		tile_joint.id = joint.id + "." + std::to_string(joints.size());
 		tile_joint.name = part.name;
 		tile_joint.parent_index = -1;
 		tile_joint.child_indices.clear();

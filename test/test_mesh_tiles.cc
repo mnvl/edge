@@ -32,7 +32,7 @@ edge::ModelData ground(int w, int d)
 	edge::ModelData model;
 	model.materials.resize(2);
 	edge::MeshData mesh;
-	mesh.serialization_type = "static_mesh:PTBNT";
+	mesh.type = edge::MeshType{false, edge::VERTEX_PTBNT::FORMAT};
 	mesh.name = "ground";
 	edge::CustomAttributeData id;
 	id.name = "_ID";
@@ -68,7 +68,6 @@ edge::ModelData ground(int w, int d)
 	}
 	model.meshes.push_back(mesh);
 	edge::JointData joint;
-	joint.id = "root";
 	joint.name = "ground";
 	joint.mesh_index = 0;
 	joint.matrix.identity();
@@ -275,7 +274,7 @@ BOOST_AUTO_TEST_CASE(a_model_that_is_not_one_static_mesh_is_refused_and_left_as_
 	BOOST_CHECK_EQUAL(two.meshes.size(), 2u);
 
 	edge::ModelData skinned = ground(8, 8);
-	skinned.meshes[0].serialization_type = "animated_mesh:PTBNJWT";
+	skinned.meshes[0].type = edge::MeshType{true, edge::VERTEX_PTBNJWT::FORMAT};
 	BOOST_CHECK_THROW(edge::split_into_tiles(skinned, 4.0f), std::invalid_argument);
 
 	edge::ModelData morphed = ground(8, 8);

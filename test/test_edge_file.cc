@@ -227,14 +227,9 @@ void same_model(edge::Model const &a, edge::Model const &b)
 	{
 		edge::Joint const &ja = *a.joints()[i], &jb = *b.joints()[i];
 		std::string const what = "joint " + std::to_string(i) + " '" + ja.name + "'";
-		BOOST_CHECK_MESSAGE(ja.index == jb.index && ja.id == jb.id && ja.name == jb.name, what);
+		BOOST_CHECK_MESSAGE(ja.index == jb.index && ja.name == jb.name, what);
 		same_matrix(ja.matrix, jb.matrix, 0, what + " matrix");
-		BOOST_REQUIRE_EQUAL(ja.transforms.size(), jb.transforms.size());
-		for (size_t t = 0; t < ja.transforms.size(); ++t)
-		{
-			BOOST_CHECK_EQUAL(ja.transforms[t].sid, jb.transforms[t].sid);
-			same_matrix(ja.transforms[t].matrix, jb.transforms[t].matrix, 0, what + " transform");
-		}
+		same_matrix(ja.local, jb.local, 0, what + " local matrix");
 		auto const position = [](edge::Model const &m, std::shared_ptr<edge::Joint> const &j) -> long {
 			if (!j)
 				return -1;
@@ -261,9 +256,8 @@ void same_model(edge::Model const &a, edge::Model const &b)
 	{
 		edge::Mesh const &ma = *a.meshes()[i], &mb = *b.meshes()[i];
 		std::string const what = "mesh " + std::to_string(i) + " '" + ma.name() + "'";
-		BOOST_CHECK_MESSAGE(ma.id() == mb.id() && ma.name() == mb.name(), what);
-		BOOST_CHECK_MESSAGE(ma.serialization_type() == mb.serialization_type(), what << ": type");
-		same_matrix(ma.bind_shape_matrix(), mb.bind_shape_matrix(), 0, what + " bind shape");
+		BOOST_CHECK_MESSAGE(ma.name() == mb.name(), what);
+		BOOST_CHECK_MESSAGE(ma.type() == mb.type(), what << ": type");
 		BOOST_REQUIRE_EQUAL(ma.inverted_bind_matrices().size(), mb.inverted_bind_matrices().size());
 		for (size_t k = 0; k < ma.inverted_bind_matrices().size(); ++k)
 			same_matrix(ma.inverted_bind_matrices()[k], mb.inverted_bind_matrices()[k], 0, what + " inverse bind " + std::to_string(k));
@@ -783,12 +777,11 @@ BOOST_AUTO_TEST_CASE(a_key_costs_the_file_its_time_and_ten_numbers)
 	BOOST_CHECK_EQUAL(loaded->animations().at(0)->samplers.at(0).samples_count(), 3u);
 }
 
-/// Byte for byte: the joint, the sid, the times' count and the times, the numbers' count and the numbers.
-BOOST_AUTO_TEST_CASE(a_samplers_bytes_are_its_joint_sid_times_and_numbers)
+/// Byte for byte: the joint, the times' count and the times, the numbers' count and the numbers.
+BOOST_AUTO_TEST_CASE(a_samplers_bytes_are_its_joint_times_and_numbers)
 {
 	edge::SamplerData sampler;
 	sampler.joint_index = 3;
-	sampler.sid = "s";
 	sampler.times = {0.5f, 2.0f};
 	for (std::size_t i = 0; i < 2 * edge::SAMPLER_KEY_VALUES; ++i)
 		sampler.values.push_back(float(i) + 0.25f);
@@ -796,8 +789,6 @@ BOOST_AUTO_TEST_CASE(a_samplers_bytes_are_its_joint_sid_times_and_numbers)
 	std::string expected;
 	auto const put = [&](auto value) { expected.append(reinterpret_cast<char const *>(&value), sizeof(value)); };
 	put(std::int64_t(3));
-	put(std::uint64_t(1));
-	expected += 's';
 	put(std::uint64_t(2));
 	for (float t : sampler.times)
 		put(t);
@@ -809,7 +800,6 @@ BOOST_AUTO_TEST_CASE(a_samplers_bytes_are_its_joint_sid_times_and_numbers)
 	// and back
 	edge::SamplerData const again = edge::file_value_of<edge::SamplerData>(got);
 	BOOST_TEST(again.joint_index == 3);
-	BOOST_TEST(again.sid == "s");
 	BOOST_TEST(again.times == sampler.times, boost::test_tools::per_element());
 	BOOST_TEST(again.values == sampler.values, boost::test_tools::per_element());
 }
@@ -879,20 +869,20 @@ BOOST_AUTO_TEST_CASE(the_file_s_numbers_are_as_wide_on_every_machine)
 
 	edge::JointData joint;
 	joint.index = 5;
-	joint.id = "j";
+	joint.name = "j";
 	std::vector<unsigned char> const joint_bytes = bytes(joint);
 	std::vector<unsigned char> start = le64(5);                // the index,
-	auto const id_length = le64(1);                             // then the id: its length and its byte
+	auto const id_length = le64(1);                             // then the name: its length and its byte
 	start.insert(start.end(), id_length.begin(), id_length.end());
 	start.push_back('j');
 	BOOST_REQUIRE(joint_bytes.size() > start.size());
 	BOOST_TEST(std::vector<unsigned char>(joint_bytes.begin(), joint_bytes.begin() + std::ptrdiff_t(start.size())) == start,
 		boost::test_tools::per_element());
 
-	// a skinned mesh's joints (each a joint of the model), after its kind, id, name and matrices: 8 bytes each, as their count (they were
+	// a skinned mesh's joints (each a joint of the model), after its type, name and matrices: 8 bytes each, as their count (they were
 	// size_t's: a file converted on a 64-bit desktop read as damaged in a 32-bit browser build)
 	edge::MeshData mesh;
-	mesh.serialization_type = "animated_mesh:1";          // (positions alone)
+	mesh.type = edge::MeshType{true, edge::GenericVertex::FORMAT_POSITION};          // (positions alone)
 	mesh.joint_index_transform = {7, 0x0102030405ULL};
 	std::vector<unsigned char> const mesh_bytes = bytes(mesh);
 	std::vector<unsigned char> joints = le64(2);
@@ -901,7 +891,7 @@ BOOST_AUTO_TEST_CASE(the_file_s_numbers_are_as_wide_on_every_machine)
 		auto const b = le64(v);
 		joints.insert(joints.end(), b.begin(), b.end());
 	}
-	std::size_t const before = 8 + mesh.serialization_type.size() + 8 + 8 + 16 * 4 + 8;          // kind, id, name, bind shape, no inverse binds
+	std::size_t const before = 1 + sizeof(edge::GenericVertex::format_type) + 8 + 8;          // skinned, format, name, no inverse binds
 	BOOST_REQUIRE(mesh_bytes.size() > before + joints.size());
 	BOOST_TEST(std::vector<unsigned char>(mesh_bytes.begin() + std::ptrdiff_t(before), mesh_bytes.begin() + std::ptrdiff_t(before + joints.size())) ==
 		joints, boost::test_tools::per_element());

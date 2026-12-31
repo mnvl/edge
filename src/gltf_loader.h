@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "mesh_type.h"
+
 namespace edge
 {
 
@@ -68,10 +70,10 @@ public:
 
 	/// The model of the glTF file @p filename as the structures a .edge file holds, which Model::load_from_gltf() loads: textures (decoded,
 	/// and compressed, sRGB, mipmapped as @p options say), materials, a joint for each node of the scene, meshes of @p mesh_type
-	/// (Mesh::serialization_type() of the model's meshes; the model's mesh_serialization_type()) with no pose boxes yet, clips.
+	/// (Mesh::type() of the model's meshes; the model's mesh_type()) with no pose boxes yet, clips.
 	/// Throws load_error for a file that cannot be read or is not one edge loads, std::invalid_argument for options that do not go
 	/// together, std::runtime_error for a mesh the type cannot hold (no COLOR_0 for one with a color, or a part of a mesh with it).
-	static ModelData read(std::string const &filename, GltfOptions const &options, std::string const &mesh_type);
+	static ModelData read(std::string const &filename, GltfOptions const &options, MeshType const &mesh_type);
 };
 
 }

@@ -26,7 +26,7 @@ namespace
 edge::MeshData grid(int n, float (*height)(float, float) = [](float, float) { return 0.0f; })
 {
 	edge::MeshData mesh;
-	mesh.serialization_type = "static_mesh:PTBNT";
+	mesh.type = edge::MeshType{false, edge::VERTEX_PTBNT::FORMAT};
 	for (int y = 0; y <= n; ++y)
 		for (int x = 0; x <= n; ++x)
 		{

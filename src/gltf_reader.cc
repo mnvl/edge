@@ -66,7 +66,7 @@ fastgltf::Asset read_gltf_json(std::string const &filename)
 	return std::move(asset.get());
 }
 
-GltfReader::GltfReader(std::string const &filename, GltfOptions const &options, std::string const &mesh_type):
+GltfReader::GltfReader(std::string const &filename, GltfOptions const &options, MeshType const &mesh_type):
 	filename_(filename),
 	options_(options),
 	mesh_type_(mesh_type),
@@ -278,11 +278,9 @@ void GltfReader::build_joints()
 
 		JointData joint;
 		joint.index = model_.joints.size();
-		joint.id = "gltf_node_" + std::to_string(node_index);
-		joint.name = node.name.empty() ? joint.id : std::string(node.name.c_str());
-		rove::matrix<4,4> const local_matrix = convert_matrix(fastgltf::getTransformMatrix(node));
-		joint.transforms.push_back(JointTransformData{"gltf_node_transform", local_matrix});
-		joint.matrix = local_matrix;
+		joint.name = node.name.empty() ? "gltf_node_" + std::to_string(node_index) : std::string(node.name.c_str());
+		joint.local = convert_matrix(fastgltf::getTransformMatrix(node));
+		joint.matrix = joint.local;
 
 		node_to_joint_[node_index] = std::int64_t(model_.joints.size());
 		model_.joints.push_back(std::move(joint));

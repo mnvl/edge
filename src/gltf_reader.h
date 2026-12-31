@@ -94,9 +94,9 @@ inline rove::matrix<4,4> convert_matrix(fastgltf::math::fmat4x4 const &m)
 class GltfReader
 {
 public:
-	/// For the glTF file @p filename read as @p options say, its meshes of @p mesh_type (Mesh::serialization_type()).
+	/// For the glTF file @p filename read as @p options say, its meshes of @p mesh_type (Mesh::type()).
 	/// std::invalid_argument for options that do not go together.
-	GltfReader(std::string const &filename, GltfOptions const &options, std::string const &mesh_type);
+	GltfReader(std::string const &filename, GltfOptions const &options, MeshType const &mesh_type);
 
 	/// The model.  Throws GltfLoader::load_error for a file that cannot be read or is not one edge loads.
 	ModelData read();
@@ -201,7 +201,7 @@ private:
 
 	std::string filename_;
 	GltfOptions options_;
-	std::string mesh_type_;
+	MeshType mesh_type_;
 	std::filesystem::path basepath_;
 	fastgltf::Asset asset_;
 	bool read_ = false;

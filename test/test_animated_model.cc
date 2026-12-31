@@ -128,9 +128,7 @@ BOOST_AUTO_TEST_CASE(figure_load_and_inspect)
 		std::shared_ptr<edge::Joint> const &j = model->joints()[i];
 		std::string parent_info = j->parent.lock() ? j->parent.lock()->name : "(root)";
 		bool has_mesh = !j->mesh.expired();
-		BOOST_TEST_MESSAGE("joint[" << i << "] '" << j->name << "' parent='" << parent_info
-			<< "' transforms=" << j->transforms.size()
-			<< (has_mesh ? " HAS_MESH" : ""));
+		BOOST_TEST_MESSAGE("joint[" << i << "] '" << j->name << "' parent='" << parent_info << "'" << (has_mesh ? " HAS_MESH" : ""));
 	}
 	if (model->joints().size() > 10)
 	{
@@ -178,16 +176,13 @@ BOOST_AUTO_TEST_CASE(figure_skinned_vertex_bounds)
 	// Initialize animation at t=0
 	model->pose(0.0f);
 
-	// Print bind_shape_matrix for first skinned mesh
+	// Print the matrices of the first skinned meshes
 	for (std::size_t mi = 0; mi < model->meshes().size(); ++mi)
 	{
 		edge::AnimatedMeshPTBNJWT const *mesh =
 			dynamic_cast<edge::AnimatedMeshPTBNJWT const *>(model->meshes()[mi].get());
 		if (mesh->joint_index_transform().empty())
 			continue;
-
-		std::string label = "mesh[" + std::to_string(mi) + "] bind_shape_matrix";
-		print_matrix(label.c_str(), mesh->bind_shape_matrix());
 
 		// Print first few inverse bind matrices
 		for (std::size_t j = 0; j < std::min(mesh->inverted_bind_matrices().size(), (std::size_t)3); ++j)
@@ -207,12 +202,11 @@ BOOST_AUTO_TEST_CASE(figure_skinned_vertex_bounds)
 		}
 
 		// Print first few computed skin matrices
-		BOOST_TEST_MESSAGE("--- skin matrices (BSM * IBM * J) ---");
+		BOOST_TEST_MESSAGE("--- skin matrices (IBM * J) ---");
 		for (std::size_t j = 0; j < std::min(mesh->joint_index_transform().size(), (std::size_t)3); ++j)
 		{
 			std::size_t joint_index = mesh->joint_index_transform()[j];
-			rove::matrix<4, 4> t = mesh->bind_shape_matrix() *
-				mesh->inverted_bind_matrices()[joint_index] *
+			rove::matrix<4, 4> t = mesh->inverted_bind_matrices()[joint_index] *
 				model->joints()[joint_index]->matrix;
 
 			std::string sm_label = "skin_matrix[" + std::to_string(j) + "] (joint " +
