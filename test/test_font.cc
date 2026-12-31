@@ -14,14 +14,10 @@
 #include "test_fixture.h"
 #include "font.h"
 #include "material.h"
-#include "vertex_array.h"
-#include "index_array.h"
 #include "uber_draw_call.h"
 #include "test_backends.h"
 #include "test_vulkan_fixture.h"
 
-// make_text_texture and make_text_draw_call are deprecated; these tests keep what they do.
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
 BOOST_AUTO_TEST_SUITE(font)
 
@@ -254,71 +250,6 @@ BOOST_AUTO_TEST_CASE(glyphs_that_touch_keep_the_more_covered_texel)
 			overlap += a.coverage(x, y) && av.coverage(x, y);
 		}
 	BOOST_CHECK_GT(overlap, 0);
-}
-
-// --- on a renderer ---------------------------------------------------------------------------------------------------------------
-
-BOOST_AUTO_TEST_CASE_TEMPLATE(make_texture, F, edge::Backends)
-{
-	F fixture;
-	BOOST_REQUIRE_MESSAGE(fixture.renderer, "renderer unavailable: " << fixture.error);
-	std::shared_ptr<edge::Renderer> const renderer = fixture.renderer;
-
-
-	edge::Font const font(resolve_test_font_path(), 72);
-
-	std::shared_ptr<edge::Texture> texture = edge::make_text_texture(renderer, font, "bonjour", rove::vec<4>(1, 1, 1, 0), rove::vec<4>(0, 0.2f, 0.2f, 0));
-	BOOST_REQUIRE(texture);
-	BOOST_CHECK_GT(texture->width(), 0);
-	BOOST_CHECK_GT(texture->height(), 0);
-}
-
-BOOST_AUTO_TEST_CASE_TEMPLATE(make_draw_call, F, edge::Backends)
-{
-	F fixture;
-	BOOST_REQUIRE_MESSAGE(fixture.renderer, "renderer unavailable: " << fixture.error);
-	std::shared_ptr<edge::Renderer> const renderer = fixture.renderer;
-
-	std::string const src = edge::TestFixture::graphic_sources_path();
-
-	edge::Font const font(resolve_test_font_path(), 72);
-
-	std::shared_ptr<edge::Camera> camera(new edge::Camera());
-	camera->set_orthographic_projection(renderer->screen_width(), renderer->screen_height(), -1, 1000);
-
-	rove::matrix<4,4> view_matrix;
-	view_matrix.translation(-renderer->screen_width() / 2, -renderer->screen_height() / 2, 0);
-	view_matrix.scale(1, -1, 1);
-	camera->set_view_matrix(view_matrix);
-
-	std::shared_ptr<edge::Material> hacked_material = renderer->create_material();
-	hacked_material->set_diffuse_texture(edge::Texture::load_from_file(renderer,
-		src + "test/data/test_directions.png"));
-
-	std::shared_ptr<edge::DrawCall> draw_call = edge::make_text_draw_call(renderer, font, rove::vec<3>(0, 0, 0), rove::vec<3>(100, 0, 0),
-		rove::vec<3>(100, 100, 0), rove::vec<3>(0, 100, 0), "bonjour", rove::vec<4>(1, 1, 1, 0), rove::vec<4>(0, 0.2f, 0.2f, 0));
-	draw_call->set_camera(camera);
-	draw_call->set_always_visible(true);
-	draw_call->commit();
-
-	std::shared_ptr<edge::DrawCall> hacked_draw_call = edge::make_text_draw_call(renderer, font, rove::vec<3>(0, 100, 0), rove::vec<3>(100, 100, 0),
-		rove::vec<3>(100, 200, 0), rove::vec<3>(0, 200, 0), "bonjour", rove::vec<4>(1, 1, 1, 0), rove::vec<4>(0, 0.2f, 0.2f, 0));
-	hacked_draw_call->set_material(hacked_material);
-	hacked_draw_call->set_camera(camera);
-	hacked_draw_call->commit();
-
-	for (int i = 0; i < 20; ++i)
-	{
-
-			renderer->begin_frame();
-			renderer->begin_pass(renderer->default_render_target());
-
-			draw_call->execute();
-			hacked_draw_call->execute();
-
-			renderer->end_pass();
-			renderer->finish_frame();
-		}
 }
 
 // Text is UTF-8: a byte over 127 was taken as a Latin-1 character, so "é" in UTF-8 (C3 A9) drew as two glyphs, "Ã©".

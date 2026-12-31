@@ -135,7 +135,7 @@ BOOST_FIXTURE_TEST_CASE(vertices_given_to_an_instance_are_its_own, NullCache)
 	BOOST_REQUIRE(ma.vertices().data() == mb.vertices().data());
 	std::vector<VERTEX_PTBNT> const original = copy_of(ma.vertices());
 	auto given = moved_to(original.size(), 70);
-	mb.set_vertices(given.data(), GenericVertex::FORMAT_POSITION, given.size());
+	mb.set_vertices(given, GenericVertex::FORMAT_POSITION);
 
 	BOOST_CHECK(bytes_of(ma.vertices()) == bytes_of(original));              // what the others collide with ...
 	BOOST_CHECK(contents(*ma.vertex_buffer()) == bytes_of(original));        // ... and draw
@@ -158,9 +158,22 @@ BOOST_FIXTURE_TEST_CASE(vertices_set_again_are_written_in_the_buffer_there_is, N
 	Mesh_ &mesh = mesh_of(model);
 	std::shared_ptr<VertexBuffer> const buffer = mesh.vertex_buffer();
 	auto given = moved_to(mesh.vertices().size(), 3);
-	mesh.set_vertices(given.data(), GenericVertex::FORMAT_POSITION, given.size());
+	mesh.set_vertices(given, GenericVertex::FORMAT_POSITION);
 	BOOST_CHECK(mesh.vertex_buffer() == buffer);       // nothing else has it: whoever holds it sees the new ones
 	BOOST_TEST(mesh.vertices()[1].position.x == 3.0f);
+}
+
+BOOST_FIXTURE_TEST_CASE(no_vertices_are_refused_and_the_mesh_keeps_what_it_had, NullCache)
+{
+	auto const model = std::make_shared<StaticModelPTBNT>(renderer);
+	model->load_from_gltf(asset("cylinder_30_degrees.glb"));
+	Mesh_ &mesh = mesh_of(model);
+	std::size_t const had = mesh.vertices().size();
+	rove::vec<3> const first = mesh.vertices()[0].position;
+	for (GenericVertex::format_type format : {GenericVertex::format_type(GenericVertex::FORMAT_POSITION), VERTEX_PTBNT::FORMAT})
+		BOOST_CHECK_THROW(mesh.set_vertices(std::span<GenericVertex const>(), format), std::invalid_argument);
+	BOOST_REQUIRE(mesh.vertices().size() == had);
+	BOOST_CHECK(mesh.vertices()[0].position == first);
 }
 
 BOOST_FIXTURE_TEST_CASE(more_or_fewer_vertices_are_as_many_as_are_given, NullCache)
@@ -172,7 +185,7 @@ BOOST_FIXTURE_TEST_CASE(more_or_fewer_vertices_are_as_many_as_are_given, NullCac
 	for (std::size_t count : {had + 50, had - 7, std::size_t(1)})
 	{
 		auto given = moved_to(count, float(count));
-		mesh.set_vertices(given.data(), VERTEX_PTBNT::FORMAT, count);
+		mesh.set_vertices(given, VERTEX_PTBNT::FORMAT);
 		BOOST_TEST(mesh.vertices().size() == count);
 		BOOST_TEST(mesh.vertex_buffer()->size() == count * sizeof(VERTEX_PTBNT));
 		BOOST_TEST(mesh.vertices().back().position.y == float(count - 1));

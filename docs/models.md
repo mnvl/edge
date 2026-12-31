@@ -115,7 +115,7 @@ except what the renderer owns, and what made it:
 
 **Morph targets** are data: a mesh has a glTF's targets (`morph_targets_count()`, `BasicStaticMesh::morph_target_deltas()`, the offset of
 every vertex a target) for the application to read, through a .edge file too, and edge does not play them. A model that is not drawn as it should be without -- default
-weights that are not zero, a clip that moves them -- is refused by name (`GltfLoader::load_error`, `std::runtime_error` for a file), never drawn
+weights that are not zero, a clip that moves them -- is refused by name (`GltfLoadError`, `std::runtime_error` for a file), never drawn
 unmorphed. They were played on the CPU to November 2026; why that was taken out, and how to do it again (in the vertex shader), is at
 `morph_target_deltas()` in `src/static_mesh.h`.
 

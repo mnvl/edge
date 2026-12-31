@@ -18,8 +18,10 @@
 #include "render_target.h"
 #include "texture.h"
 #include "vertex_traits.h"
-#include "vertex_array.h"
-#include "index_array.h"
+#include "vertex_buffer.h"
+#include "index_buffer.h"
+#include "index.h"
+#include "vertex.h"
 
 namespace edge
 {
@@ -113,17 +115,17 @@ public:
 		BufferUsage usage = BufferUsage::STATIC) = 0;
 	virtual std::shared_ptr<IndexBuffer> create_index_buffer(IndexFormat index_format, size_t size, BufferUsage usage = BufferUsage::STATIC) = 0;
 
-	template <vertex_layout V> std::shared_ptr<VertexArray<V>>
-	create_vertex_array(size_t count, BufferUsage usage = BufferUsage::STATIC)
+	/// A vertex buffer of @p count vertices of V, and an index buffer of @p count indices of I (INDEX_U16 or INDEX_U32).
+	template <vertex_layout V> std::shared_ptr<VertexBuffer>
+	create_vertex_buffer_of(size_t count, BufferUsage usage = BufferUsage::STATIC)
 	{
-		return std::make_shared<VertexArray<V>>(create_vertex_buffer(VertexTraits::of<V>(), sizeof(V) * count, usage));
+		return create_vertex_buffer(VertexTraits::of<V>(), sizeof(V) * count, usage);
 	}
 
-	template <class I> std::shared_ptr<IndexArray<I>>
-	create_index_array(size_t count, BufferUsage usage = BufferUsage::STATIC)
+	template <class I> requires (std::same_as<I, INDEX_U16> || std::same_as<I, INDEX_U32>)
+	std::shared_ptr<IndexBuffer> create_index_buffer_of(size_t count, BufferUsage usage = BufferUsage::STATIC)
 	{
-		return std::make_shared<IndexArray<I>>(create_index_buffer(sizeof(I) == 2 ? IndexFormat::U16 : IndexFormat::U32,
-			sizeof(I) * count, usage));
+		return create_index_buffer(sizeof(I) == 2 ? IndexFormat::U16 : IndexFormat::U32, sizeof(I) * count, usage);
 	}
 
 	/// A texture of @p pixel_format made as @p usage says (sRGB, mipmaps, CPU copy, layers).

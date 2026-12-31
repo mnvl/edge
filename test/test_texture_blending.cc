@@ -4,8 +4,8 @@
 #include <boost/test/unit_test.hpp>
 #include "test_fixture.h"
 #include "material.h"
-#include "vertex_array.h"
-#include "index_array.h"
+#include "vertex_buffer.h"
+#include "index_buffer.h"
 #include "uber_draw_call.h"
 #include "test_backends.h"
 #include "test_vulkan_fixture.h"
@@ -25,11 +25,11 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(blending_weights_in_vertex, F, edge::Backends)
 	material->set_diffuse_texture(src + "test/data/test_gray.png");
 	material->set_diffuse_texture(src + "test/data/test_stones.jpeg", 3);
 
-	std::shared_ptr<edge::VertexArrayPNTB> vertex_array = renderer->create_vertex_array<edge::VERTEX_PNTB>(4);
+	std::shared_ptr<edge::VertexBuffer> vertex_buffer = renderer->create_vertex_buffer_of<edge::VERTEX_PNTB>(4);
 
 	{
-		auto vertex_array_mapping = vertex_array->write(edge::Contents::DISCARD);
-		edge::VERTEX_PNTB *v = vertex_array_mapping.as<edge::VERTEX_PNTB>().data();
+		auto vertices = vertex_buffer->write(edge::Contents::DISCARD);
+		edge::VERTEX_PNTB *v = vertices.as<edge::VERTEX_PNTB>().data();
 
 		v->position.set(0, 1, 0);
 		v->normal.set(0, 0, 1);
@@ -55,14 +55,14 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(blending_weights_in_vertex, F, edge::Backends)
 		v->texture_blend_weights.set(0, 0, 0, 1);
 		++v;
 
-		vertex_array_mapping.unmap();
+		vertices.unmap();
 	}
 
-	std::shared_ptr<edge::IndexArray16> index_array = renderer->create_index_array<edge::INDEX_U16>(6);
+	std::shared_ptr<edge::IndexBuffer> index_buffer = renderer->create_index_buffer_of<edge::INDEX_U16>(6);
 
 	{
-		auto index_array_mapping = index_array->write(edge::Contents::DISCARD);
-		edge::INDEX_U16 *i = index_array_mapping.as<edge::INDEX_U16>().data();
+		auto indices = index_buffer->write(edge::Contents::DISCARD);
+		edge::INDEX_U16 *i = indices.as<edge::INDEX_U16>().data();
 
 		*i++ = 0;
 		*i++ = 1;
@@ -71,7 +71,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(blending_weights_in_vertex, F, edge::Backends)
 		*i++ = 3;
 		*i++ = 0;
 
-		index_array_mapping.unmap();
+		indices.unmap();
 	}
 
 	std::shared_ptr<edge::Camera> camera(new edge::Camera());
@@ -84,8 +84,8 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(blending_weights_in_vertex, F, edge::Backends)
 	std::shared_ptr<edge::UberDrawCall> draw_call = renderer->create_uber_draw_call();
 
 	draw_call->set_always_visible(true);
-	draw_call->set_vertex_buffer(vertex_array->vertex_buffer());
-	draw_call->set_index_buffer(index_array->index_buffer());
+	draw_call->set_vertex_buffer(vertex_buffer);
+	draw_call->set_index_buffer(index_buffer);
 	draw_call->set_material(material);
 	draw_call->set_triangles_count(2);
 	draw_call->set_camera(camera);
@@ -119,11 +119,11 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(blending_weights_in_texture, F, edge::Backends)
 	material->set_diffuse_texture(src + "test/data/test_stones.jpeg", 2);
 	material->set_texture_blending_weights_texture(src + "test/data/test_texture_blending_weights.png");
 
-	std::shared_ptr<edge::VertexArrayPNT> vertex_array = renderer->create_vertex_array<edge::VERTEX_PNT>(4);
+	std::shared_ptr<edge::VertexBuffer> vertex_buffer = renderer->create_vertex_buffer_of<edge::VERTEX_PNT>(4);
 
 	{
-		auto vertex_array_mapping = vertex_array->write(edge::Contents::DISCARD);
-		edge::VERTEX_PNT *v = vertex_array_mapping.as<edge::VERTEX_PNT>().data();
+		auto vertices = vertex_buffer->write(edge::Contents::DISCARD);
+		edge::VERTEX_PNT *v = vertices.as<edge::VERTEX_PNT>().data();
 
 		v->position.set(0, 1, 0);
 		v->normal.set(0, 0, 1);
@@ -145,14 +145,14 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(blending_weights_in_texture, F, edge::Backends)
 		v->texcoords.set(1, 1);
 		++v;
 
-		vertex_array_mapping.unmap();
+		vertices.unmap();
 	}
 
-	std::shared_ptr<edge::IndexArray16> index_array = renderer->create_index_array<edge::INDEX_U16>(6);
+	std::shared_ptr<edge::IndexBuffer> index_buffer = renderer->create_index_buffer_of<edge::INDEX_U16>(6);
 
 	{
-		auto index_array_mapping = index_array->write(edge::Contents::DISCARD);
-		edge::INDEX_U16 *i = index_array_mapping.as<edge::INDEX_U16>().data();
+		auto indices = index_buffer->write(edge::Contents::DISCARD);
+		edge::INDEX_U16 *i = indices.as<edge::INDEX_U16>().data();
 
 		*i++ = 0;
 		*i++ = 1;
@@ -161,7 +161,7 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(blending_weights_in_texture, F, edge::Backends)
 		*i++ = 3;
 		*i++ = 0;
 
-		index_array_mapping.unmap();
+		indices.unmap();
 	}
 
 	std::shared_ptr<edge::Camera> camera(new edge::Camera());
@@ -174,8 +174,8 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(blending_weights_in_texture, F, edge::Backends)
 	std::shared_ptr<edge::UberDrawCall> draw_call = renderer->create_uber_draw_call();
 
 	draw_call->set_always_visible(true);
-	draw_call->set_vertex_buffer(vertex_array->vertex_buffer());
-	draw_call->set_index_buffer(index_array->index_buffer());
+	draw_call->set_vertex_buffer(vertex_buffer);
+	draw_call->set_index_buffer(index_buffer);
 	draw_call->set_material(material);
 	draw_call->set_triangles_count(2);
 	draw_call->set_camera(camera);

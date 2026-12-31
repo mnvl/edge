@@ -113,7 +113,7 @@ public:
 	static ModelData read_bytes(std::string_view bytes, std::string const &name);
 	/// load_from_file() of a .edge file's bytes (read_bytes()).
 	void load_from_bytes(std::string_view bytes, std::string const &name, bool keep_cpu_copy = true);
-	/// Replaces the model with @p serialized (a .edge file's, read_file(), or a glTF's, GltfLoader::read()), its skinned meshes' pose
+	/// Replaces the model with @p serialized (a .edge file's, read_file(), or a glTF's, read_gltf()), its skinned meshes' pose
 	/// boxes the ones it gives: load_from_file() is this of read_file(), load_from_gltf() of a glTF's, which works the boxes out.
 	/// Throws std::runtime_error for what does not hold together (an index of something that is not there, a mesh of another type
 	/// than this model's, a skinned mesh without a pose box ...).

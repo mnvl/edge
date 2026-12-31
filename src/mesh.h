@@ -8,7 +8,7 @@
 #include <vector>
 #include <map>
 #include <memory>
-#include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -19,7 +19,6 @@
 #include <rove/triangle.h>
 #include "material.h"
 #include "generic_vertex.h"
-#include "triangle_iterator.h"
 #include "mesh_type.h"
 
 namespace edge {
@@ -123,8 +122,9 @@ public:
 	void set_model(Model *model);
 	Model *model() const;
 
-	virtual void set_vertices(GenericVertex *vertices, GenericVertex::format_type format, size_t count) = 0;
-	virtual void set_indices(unsigned *indices, size_t count) = 0;
+	/// The components @p format names of the mesh's vertices, taken from @p vertices (the others keep what they had), and its indices.
+	virtual void set_vertices(std::span<GenericVertex const> vertices, GenericVertex::format_type format) = 0;
+	virtual void set_indices(std::span<unsigned const> indices) = 0;
 	virtual void set_always_visible(bool flag) = 0;
 	/// The morph targets the mesh has as data; edge does not play them (BasicStaticMesh::morph_target_deltas()).
 	virtual std::size_t morph_targets_count() const;

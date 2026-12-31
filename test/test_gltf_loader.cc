@@ -66,9 +66,9 @@ void expect_load_error_contains(edge::Model &model, std::string const &asset_nam
 	try
 	{
 		model.load_from_gltf(make_asset_path(asset_name));
-		BOOST_FAIL("expected edge::GltfLoader::load_error");
+		BOOST_FAIL("expected edge::GltfLoadError");
 	}
-	catch (edge::GltfLoader::load_error const &error)
+	catch (edge::GltfLoadError const &error)
 	{
 		std::string const message = error.what();
 		BOOST_TEST_MESSAGE("load_error: " << message);
@@ -257,7 +257,7 @@ BOOST_AUTO_TEST_CASE(a_buffer_file_that_is_not_there_is_an_error_that_names_it)
 		model->load_from_gltf((dir / "model.gltf").string());
 		BOOST_FAIL("a missing buffer file went unnoticed");
 	}
-	catch (edge::GltfLoader::load_error const &e)
+	catch (edge::GltfLoadError const &e)
 	{
 		BOOST_CHECK_MESSAGE(std::string(e.what()).find("test_external_buffer.bin") != std::string::npos, e.what());
 	}
@@ -743,7 +743,7 @@ BOOST_AUTO_TEST_CASE(a_glTF_naming_what_it_has_not_is_an_error)
 	{
 		model->load_from_gltf(make_asset_path("test_gltf_bad_index.gltf"));
 	}
-	catch (edge::GltfLoader::load_error const &error)
+	catch (edge::GltfLoadError const &error)
 	{
 		BOOST_CHECK_MESSAGE(std::string(error.what()).find("code") == std::string::npos, "a bare error code: " << error.what());
 	}

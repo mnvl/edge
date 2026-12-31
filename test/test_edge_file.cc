@@ -129,9 +129,9 @@ struct Fixture
 		std::memset(vertices.data(), 0, vertices.size() * sizeof(edge::GenericVertex));
 		for (size_t i = 0; i < count; ++i)
 			vertices[i].position = rove::vec<3>(float(i), 0, 0);
-		mesh->set_vertices(vertices.data(), V::FORMAT, count);
+		mesh->set_vertices(vertices, V::FORMAT);
 		unsigned indices[] = {0, 1, 2};
-		mesh->set_indices(indices, 3);
+		mesh->set_indices(indices);
 		if constexpr (std::is_same_v<M, Animated>)
 			static_cast<edge::AnimatedMeshPTBNJWT &>(*mesh).set_pose_bounds(rove::aabb<3>(rove::vec<3>(0, 0, 0), rove::vec<3>(1, 1, 1)));
 		model->save_to_file(file.string());
@@ -632,12 +632,12 @@ BOOST_AUTO_TEST_CASE(a_skinned_mesh_without_a_pose_box_cannot_be_saved)
 
 /// Version 5 wrote vertices without a color, version 6 every vertex whole whatever its type, 13 and before a key at a time: read as this
 /// version any of them is garbage.  A file is read by the edge that wrote it: no version but this one is read.
-BOOST_AUTO_TEST_CASE(a_file_of_an_older_version_is_refused_and_says_so)
+BOOST_AUTO_TEST_CASE(a_file_of_another_version_is_refused_and_says_so)
 {
 	auto original = from_gltf<Animated>("test_figure.glb");
 	original->save_to_file(file.string());
 	std::vector<char> const whole = bytes();
-	for (std::uint32_t const version : {4u, 5u, 6u, 10u, 11u, 12u, 13u, edge::MODEL_BINARY_VERSION - 1})
+	for (std::uint32_t const version : {4u, 5u, 6u, 10u, 11u, 12u, 13u, edge::MODEL_BINARY_VERSION - 1, edge::MODEL_BINARY_VERSION + 1})
 	{
 		std::vector<char> data = whole;
 		std::memcpy(data.data() + 4, &version, 4);

@@ -14,6 +14,7 @@
 #include "animated_model.h"
 #include "renderer.h"
 #include "scheduler.h"
+#include "triangle_iterator.h"
 #include "animated_mesh.h"
 #include "model_data.h"
 
@@ -55,13 +56,13 @@ void BasicAnimatedMesh<V>::check()
 			this->name(), this->joint_index_transform().size(), MAX_JOINT_MATRICES);
 	}
 
-	if (this->vertex_array_->size())
+	if (this->vertex_buffer_->size())
 	{
 
 		size_t vertices_with_zero_joins = 0;
 		size_t vertices_with_zero_weights = 0;
 
-		auto const vertices = std::as_const(*this->vertex_array_).read();
+		auto const vertices = std::as_const(*this->vertex_buffer_).read();
 		for (V const &vertex : vertices.template as<V const>())
 		{
 			if (vertex.joints.is_zero())
@@ -79,7 +80,7 @@ void BasicAnimatedMesh<V>::check()
 			EDGE_LOG_WARN("mesh {}: vertices with zero joints = {}, zero weights = {}, total = {}",
 				this->name(),
 				vertices_with_zero_joins, vertices_with_zero_weights,
-				this->vertex_array_->count());
+				this->vertex_count());
 		}
 	}
 }

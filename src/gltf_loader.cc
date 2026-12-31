@@ -20,7 +20,7 @@ GltfContents gltf_contents(std::string const &filename)
 	return contents;
 }
 
-ModelData GltfLoader::read(std::string const &filename, GltfOptions const &options, MeshType const &mesh_type)
+ModelData read_gltf(std::string const &filename, GltfOptions const &options, MeshType const &mesh_type)
 {
 	return GltfReader(filename, options, mesh_type).read();
 }

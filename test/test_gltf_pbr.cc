@@ -124,8 +124,8 @@ BOOST_AUTO_TEST_CASE(mipmaps_need_uncompressed_textures)
 BOOST_AUTO_TEST_CASE(a_texture_that_cannot_be_loaded_is_an_error)
 {
 	// not a material without it
-	BOOST_CHECK_THROW(load(null_renderer(), "test_gltf_loader_bad_image.glb", game_options()), edge::GltfLoader::load_error);
-	BOOST_CHECK_THROW(load(null_renderer(), "test_gltf_loader_bad_image.glb", edge::GltfOptions()), edge::GltfLoader::load_error);
+	BOOST_CHECK_THROW(load(null_renderer(), "test_gltf_loader_bad_image.glb", game_options()), edge::GltfLoadError);
+	BOOST_CHECK_THROW(load(null_renderer(), "test_gltf_loader_bad_image.glb", edge::GltfOptions()), edge::GltfLoadError);
 }
 
 BOOST_AUTO_TEST_CASE(a_model_cache_loads_with_its_options)

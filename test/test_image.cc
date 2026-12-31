@@ -19,7 +19,6 @@
 #include "stb_image_write.h"
 
 #include "image.h"
-#include "font.h"
 #include "null_renderer.h"
 #include "pixel.h"
 #include "render_target.h"
@@ -27,8 +26,6 @@
 #include "test_backends.h"
 #include "texture.h"
 
-// make_text_texture and make_text_draw_call are deprecated; these tests keep what they do.
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 
 namespace
 {
@@ -836,50 +833,6 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(pixels_neither_upload_nor_download, F, edge::Backe
 	// and so has the CPU again, and the view of it, which is still the same copy
 	BOOST_TEST((view(0, 0) == bgra8(10, 11, 12, 13)));
 	BOOST_TEST((view(1, 1).b == 22 && view(1, 1).g == 23 && view(1, 1).r == 24 && view(1, 1).a == 25));
-}
-
-// The font's colours are (r, g, b, a), whatever the texture keeps first.
-BOOST_AUTO_TEST_CASE_TEMPLATE(a_fonts_colours_are_red_first, F, edge::Backends)
-{
-	F fixture;
-	auto const &renderer = fixture.renderer;
-	BOOST_REQUIRE_MESSAGE(renderer, fixture.error);
-
-	std::string font_path;
-	for (char const *candidate : {"/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Helvetica.ttc",
-		"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf"})
-		if (std::filesystem::is_regular_file(candidate))
-		{
-			font_path = candidate;
-			break;
-		}
-	if (char const *given = std::getenv("EDGE_TEST_FONT"))
-		font_path = given;
-	BOOST_REQUIRE_MESSAGE(!font_path.empty(), "no font to test with: set EDGE_TEST_FONT to a .ttf or .ttc");
-	edge::Font const font(font_path, 48);
-
-	// no text: a texel of the background
-	std::shared_ptr<edge::Texture> const background = edge::make_text_texture(renderer, font, "", rove::vec<4>(1, 1, 1, 1), rove::vec<4>(0.2f, 0.4f, 0.6f, 0.8f));
-	bgra8 const texel = std::as_const(*background).pixels<bgra8>().at(0, 0);
-	BOOST_TEST((texel.r == 51 && texel.g == 102 && texel.b == 153 && texel.a == 204));
-
-	// text on nothing: where the ink is solid, the text's colour; the corner, the background's
-	std::shared_ptr<edge::Texture> const text = edge::make_text_texture(renderer, font, "HHH", rove::vec<4>(0.2f, 0.4f, 0.6f, 0.8f), rove::vec<4>(0, 0, 0, 0));
-	edge::ImageView<bgra8 const> const inked = std::as_const(*text).pixels<bgra8>();
-	size_t solid = 0;
-	for (int y = 0; y < inked.height(); ++y)
-		for (int x = 0; x < inked.width(); ++x)
-		{
-			bgra8 const &p = inked(x, y);
-			// every texel is the colour scaled by its coverage: red the least, blue the most of the three
-			BOOST_REQUIRE((p.r <= p.g && p.g <= p.b && p.b <= p.a));
-			if (p.a == 204)
-			{
-				++solid;
-				BOOST_REQUIRE((p.r == 51 && p.g == 102 && p.b == 153));
-			}
-		}
-	BOOST_CHECK_GT(solid, 0u);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

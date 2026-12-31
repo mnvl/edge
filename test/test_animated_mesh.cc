@@ -232,7 +232,7 @@ BOOST_AUTO_TEST_CASE(own_vertices_are_what_the_generic_ones_would_have_been_and_
 			g.joints.i[k] = v.joints.i[k], g.weights.i[k] = v.weights.i[k];
 	}
 	mesh->set_own_vertices(moved);
-	generic->set_vertices(as_generic.data(), edge::VERTEX_PTBNJWT::FORMAT, as_generic.size());
+	generic->set_vertices(as_generic, edge::VERTEX_PTBNJWT::FORMAT);
 
 	BOOST_REQUIRE_EQUAL(mesh->vertices().size(), generic->vertices().size());
 	for (std::size_t i = 0; i < moved.size(); ++i)

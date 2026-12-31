@@ -426,7 +426,7 @@ BOOST_AUTO_TEST_CASE(geometry_given_to_an_instance_is_its_own)
 	std::vector<edge::BasicStaticMesh<edge::VERTEX_PTBNT>::index_type> const original(ma.indices().begin(), ma.indices().end());
 	BOOST_REQUIRE_GT(original.size(), 3u);
 	std::vector<unsigned> reversed(original.rbegin(), original.rend());
-	b->meshes()[0]->set_indices(reversed.data(), reversed.size());
+	b->meshes()[0]->set_indices(reversed);
 
 	BOOST_CHECK(std::equal(mb.indices().begin(), mb.indices().end(), reversed.begin(), reversed.end()));
 	BOOST_CHECK(std::ranges::equal(ma.indices(), original));

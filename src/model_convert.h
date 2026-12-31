@@ -64,7 +64,7 @@ struct ConvertOptions
 /// and a bc7_rdo below 0, not finite, or above 0 for textures not made BC7 (ASTC, or not compressed).
 ///
 /// The file is written whole or not at all: a failed conversion leaves @p edge_file as it was (or absent), so that a build
-/// that goes by file times never takes a broken file for a finished one.  Throws std::runtime_error (GltfLoader::load_error
+/// that goes by file times never takes a broken file for a finished one.  Throws std::runtime_error (GltfLoadError
 /// for a glTF that cannot be read).
 ///
 /// With @p textures asking for it the textures are packed into an atlas, and the emissive ones left out, before the meshes are tiled and given
