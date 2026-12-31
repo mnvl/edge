@@ -102,7 +102,7 @@ without moving the model; `blend_poses(a, b, weight)` mixes two, and with `joint
 
 Binary format of edge's own (the structures of `src/model_data.h`, laid out by `src/model_file.h`,
 which is edge's own: a program reads and writes a file with `Model::read_file()` and `Model::write_file()`). A file is read by the
-edge that wrote it: version `MODEL_BINARY_VERSION` (14) only, and a file of another version is refused with a message to convert it
+edge that wrote it: version `MODEL_BINARY_VERSION` (17) only, and a file of another version is refused with a message to convert it
 again from its glTF. So is a damaged
 one: a length the rest of the file has no room for is refused before anything that long is allocated. Stores everything a model is
 except what the renderer owns, and what made it:

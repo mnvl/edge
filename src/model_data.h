@@ -27,10 +27,11 @@ namespace edge {
 
 constexpr std::uint32_t MODEL_BINARY_MAGIC = 0x4544424dU;  // "EDBM"
 /// The version written, and the only one read: a .edge file is read by the edge that wrote it (convert the model again from its glTF).
+/// 17: the binormals edge makes go up the picture (tangent_space.h), and a file from before holds them down it;
 /// 16: a mesh's type is two fields (MeshType), not a string; a joint has one local matrix and a sampler writes it (no transforms by sid), and meshes and joints are known by name alone (no
 /// id, no bind shape matrix); 15: the file is laid out by edge itself (model_file.h); 14: a sampler's keys are two arrays
 /// (SamplerData); 13: a mesh may be compact (MeshData::compact).
-constexpr std::uint32_t MODEL_BINARY_VERSION = 16U;
+constexpr std::uint32_t MODEL_BINARY_VERSION = 17U;
 
 /// The components of @p vertices that @p format names, in the order of their bits, packed, vertex after vertex.
 std::vector<std::uint8_t> pack_vertices(std::vector<GenericVertex> const &vertices, GenericVertex::format_type format);

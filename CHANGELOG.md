@@ -5,6 +5,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The binormal edge makes for a glTF mesh that brings no `TANGENT` (`generate_tangent_space()`) goes up the picture, against v, as glTF
+  has it and as a mesh that does bring `TANGENT` always had it. It went down the picture, so the green of a normal map was read upside
+  down on every such mesh: what stands out was lit from above as if it were a dent. **A shader or a picture that made up for it (a
+  binormal turned round, green turned over) must stop doing so.** `.edge` is version 17: a file converted before holds the old binormals
+  and is refused; convert it again from its glTF.
+
 ## [3.2.0] - 2026-12-31
 
 ### Added
