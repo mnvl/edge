@@ -19,7 +19,8 @@ struct MeshType
 	bool skinned = false;
 	GenericVertex::format_type format = 0;
 
-	auto operator<=>(MeshType const &) const = default;
+	constexpr bool operator==(MeshType const &) const = default;
+	constexpr auto operator<=>(MeshType const &) const = default;
 };
 
 /// The types a model's meshes are of: not skinned (BasicStaticMesh<V>) or skinned (BasicAnimatedMesh<V>), by the vertex V.  PTBNT is

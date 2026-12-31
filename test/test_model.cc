@@ -419,6 +419,8 @@ BOOST_AUTO_TEST_CASE(a_model_is_of_the_mesh_type_it_is_made_with_and_makes_meshe
 			BOOST_CHECK(edge::Model(std::shared_ptr<edge::Model const>(model)).mesh_type() == type);
 		}
 	}
+	static_assert(edge::STATIC_PTBNT == edge::MeshType{false, edge::VERTEX_PTBNT::FORMAT} && edge::STATIC_PTBNT != edge::SKINNED_PTBNJWT &&
+		edge::STATIC_PNT < edge::SKINNED_PNJWT, "mesh types compare at compile time");
 	// the six are six
 	for (std::size_t a = 0; a < 6; ++a)
 		for (std::size_t b = a + 1; b < 6; ++b)

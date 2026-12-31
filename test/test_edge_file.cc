@@ -133,7 +133,7 @@ struct Fixture
 		mesh->set_vertices(vertices, V::FORMAT);
 		unsigned indices[] = {0, 1, 2};
 		mesh->set_indices(indices);
-		if constexpr (M == Animated)
+		if (M == Animated)
 			static_cast<edge::AnimatedMeshPTBNJWT &>(*mesh).set_pose_bounds(rove::aabb<3>(rove::vec<3>(0, 0, 0), rove::vec<3>(1, 1, 1)));
 		model->save_to_file(file.string());
 		return std::filesystem::file_size(file);
