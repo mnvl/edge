@@ -16,7 +16,8 @@
 
 #include "model_data.h"
 #include "null_renderer.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 
 namespace
 {
@@ -58,8 +59,8 @@ BOOST_AUTO_TEST_CASE(geometry_added_is_what_a_static_model_loads)
 	BOOST_REQUIRE_EQUAL(mesh, 0u);
 	BOOST_CHECK_EQUAL(edge::add_geometry(data, "wall", edge::VERTEX_PTBNT::FORMAT, quad(-5), QUAD_INDICES), 1u);
 
-	auto const model_ptr = std::make_shared<edge::StaticModelPTBNT>(renderer());
-	edge::StaticModelPTBNT &model = *model_ptr;
+	auto const model_ptr = std::make_shared<edge::Model>(renderer(), edge::STATIC_PTBNT);
+	edge::Model &model = *model_ptr;
 	model.load(data, true);
 	BOOST_REQUIRE_EQUAL(model.meshes().size(), 2u);
 	BOOST_REQUIRE_EQUAL(model.joints().size(), 2u);
@@ -116,12 +117,12 @@ BOOST_AUTO_TEST_CASE(the_components_a_mesh_is_made_of_decide_the_model_that_load
 	edge::ModelData data;
 	edge::add_geometry(data, "floor", edge::VERTEX_PNT::FORMAT, quad(0), QUAD_INDICES);
 	BOOST_CHECK(data.meshes[0].type == edge::StaticMeshPNT::class_type());
-	auto const pnt_ptr = std::make_shared<edge::StaticModelPNT>(renderer());
-	edge::StaticModelPNT &pnt = *pnt_ptr;
+	auto const pnt_ptr = std::make_shared<edge::Model>(renderer(), edge::STATIC_PNT);
+	edge::Model &pnt = *pnt_ptr;
 	pnt.load(data, true);
 	BOOST_CHECK_EQUAL(pnt.meshes().size(), 1u);
-	auto const ptbnt_ptr = std::make_shared<edge::StaticModelPTBNT>(renderer());
-	edge::StaticModelPTBNT &ptbnt = *ptbnt_ptr;
+	auto const ptbnt_ptr = std::make_shared<edge::Model>(renderer(), edge::STATIC_PTBNT);
+	edge::Model &ptbnt = *ptbnt_ptr;
 	BOOST_CHECK_THROW(ptbnt.load(data, true), std::runtime_error);
 }
 
@@ -144,8 +145,8 @@ BOOST_AUTO_TEST_CASE(geometry_appended_follows_the_meshs_own_in_a_group_of_its_o
 	BOOST_CHECK_EQUAL(m.triangles[1].vertices_count, 3u);
 	BOOST_CHECK_EQUAL(data.joints.size(), 1u);          // (no joint for what is appended)
 
-	auto const model_ptr = std::make_shared<edge::StaticModelPTBNT>(renderer());
-	edge::StaticModelPTBNT &model = *model_ptr;
+	auto const model_ptr = std::make_shared<edge::Model>(renderer(), edge::STATIC_PTBNT);
+	edge::Model &model = *model_ptr;
 	model.load(data, true);
 	auto const loaded = std::dynamic_pointer_cast<edge::StaticMeshPTBNT>(model.meshes().at(0));
 	BOOST_REQUIRE_EQUAL(loaded->triangles().size(), 2u);

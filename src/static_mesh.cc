@@ -14,7 +14,7 @@
 #include "camera.h"
 #include "model_data.h"
 #include "uber_draw_call.h"
-#include "static_model.h"
+#include "model.h"
 #include "renderer.h"
 #include "scheduler.h"
 #include "triangle_iterator.h"
@@ -96,13 +96,6 @@ void BasicStaticMesh<T>::build_model_joints() const
 	// a static mesh stands where its owner joint is: a model in a cached pose has not built the joints (Model::ensure_joints())
 	if (Model const *model = Mesh::model())
 		model->ensure_joints();
-}
-
-template <vertex_layout T>
-BasicStaticModel<T> *BasicStaticMesh<T>::model()
-{
-	// (null where its model is of another kind: a converter's, say, holds these meshes too)
-	return dynamic_cast<BasicStaticModel<T> *>(model_);
 }
 
 template <vertex_layout T>

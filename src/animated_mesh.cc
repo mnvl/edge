@@ -11,7 +11,8 @@
 #include "log.h"
 #include "camera.h"
 #include "uber_draw_call.h"
-#include "animated_model.h"
+#include "model.h"
+#include "animation.h"
 #include "renderer.h"
 #include "scheduler.h"
 #include "triangle_iterator.h"
@@ -38,12 +39,6 @@ std::shared_ptr<Mesh> BasicAnimatedMesh<V>::shallow_copy() const
 	copy->palette_pose_ = 0;
 	copy->pose_cache_ = pose_cache();      // (made now if this is the first copy: the prototype is never posed)
 	return copy;
-}
-
-template <skinned_vertex_layout V>
-BasicAnimatedModel<V> *BasicAnimatedMesh<V>::model()
-{
-    return dynamic_cast<BasicAnimatedModel<V> *>(Mesh::model());
 }
 
 template <skinned_vertex_layout V>
@@ -433,6 +428,103 @@ void BasicAnimatedMesh<V>::draw_instances(Scheduler &scheduler, Joint *joint_ptr
 	rove::obb<3> const bounds = placed_pose_bounds(rove::matrix<4,4>());
 
 	this->add_draw_calls(scheduler, camera, rove::matrix<4,4>(), bounds, lod, instances, joint_matrix_array, this->always_visible_);
+}
+
+template <skinned_vertex_layout V>
+void BasicAnimatedMesh<V>::compute_pose_bounds(Model &model, float margin)
+{
+	std::vector<BasicAnimatedMesh<V> *> skinned;
+	for (std::shared_ptr<Mesh> const &mesh : model.meshes())
+	{
+		if (auto *animated = dynamic_cast<BasicAnimatedMesh<V> *>(mesh.get()))
+		{
+			skinned.push_back(animated);
+		}
+	}
+	if (skinned.empty())
+	{
+		return;
+	}
+
+	// The joints go back where they are when this is done.
+	std::vector<rove::matrix<4,4>> bind;
+	for (std::shared_ptr<Joint> const &joint : model.joints())
+	{
+		bind.push_back(joint->local);
+	}
+
+	struct Walk
+	{
+		rove::aabb<3> box;
+		std::vector<rove::vec<3>> previous;
+		rove::scalar step = 0;           // the farthest a vertex has moved between two successive samples of a clip
+	};
+	std::vector<Walk> walks(skinned.size());
+	for (Walk &walk : walks)
+	{
+		walk.box.null();
+	}
+
+	auto sample = [&](bool first_of_clip) {
+		model.rebuild_joints();
+		for (size_t m = 0; m < skinned.size(); ++m)
+		{
+			auto const positions = skinned[m]->skin(model.joints());
+			Walk &walk = walks[m];
+			for (size_t i = 0; i < positions.size(); ++i)
+			{
+				walk.box.extend(positions[i].position);
+				if (!first_of_clip)
+				{
+					walk.step = std::max(walk.step, (positions[i].position - walk.previous[i]).length());
+				}
+			}
+			walk.previous.resize(positions.size());
+			for (size_t i = 0; i < positions.size(); ++i)
+			{
+				walk.previous[i] = positions[i].position;
+			}
+		}
+	};
+
+	sample(true);
+	for (std::shared_ptr<Animation> const &clip : model.animations())
+	{
+		// from time 0 (before its first key a clip holds that key's pose) to its last key
+		rove::scalar const end = clip->duration();
+		int const steps = std::max(1, int(std::ceil(end * POSE_SAMPLES_PER_SECOND)));
+		for (int i = 0; i <= steps; ++i)
+		{
+			rove::scalar const t = i == steps ? end : end * rove::scalar(i) / rove::scalar(steps);
+			for (Sampler const &sampler : clip->samplers)
+			{
+				sampler.apply(t);
+			}
+			sample(i == 0);
+		}
+	}
+
+	for (size_t j = 0; j < model.joints().size(); ++j)
+	{
+		model.joints()[j]->local = bind[j];
+	}
+	model.rebuild_joints();
+
+	for (size_t m = 0; m < skinned.size(); ++m)
+	{
+		rove::aabb<3> box = walks[m].box;
+		if (box.lo.x > box.hi.x)
+		{
+			throw std::runtime_error("failed to compute bounds: no vertices in mesh '" + skinned[m]->name() + "'");
+		}
+		// a vertex on its way from one sample to the next is at most half the way from one of them, and the way is the step
+		rove::scalar const half_step = walks[m].step / 2;
+		rove::vec<3> const pad(half_step, half_step, half_step);
+		box.lo -= pad;
+		box.hi += pad;
+		rove::vec<3> const room = (box.hi - box.lo) * margin;
+		skinned[m]->clip_bounds_ = rove::aabb<3>(box.lo - room, box.hi + room);
+	}
 }
 
 template class BasicAnimatedMesh<VERTEX_PNJWT>;

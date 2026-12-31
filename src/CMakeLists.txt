@@ -7,8 +7,6 @@ SET(EDGE_CORE_SOURCES
   animated_mesh.h
   animated_mesh_cache.cc
   animated_mesh_cache.h
-  animated_model.cc
-  animated_model.h
   animation.cc
   animation.h
   buffer_usage.h
@@ -98,8 +96,6 @@ SET(EDGE_CORE_SOURCES
   shadow_cascade.h
   static_mesh.cc
   static_mesh.h
-  static_model.cc
-  static_model.h
   stb_impl.cc
   tangent_space.cc
   tangent_space.h

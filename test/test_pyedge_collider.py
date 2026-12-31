@@ -156,7 +156,7 @@ def _world():
 ])
 def test_the_triangles_of_an_animated_model_are_the_drawn_pose(renderer, animation, time):
     scheduler = renderer.create_scheduler()
-    model = pyedge.AnimatedModelPTBNJWT(renderer)
+    model = pyedge.Model(renderer, pyedge.SKINNED_PTBNJWT)
     model.load_from_gltf(str(EDGE_TEST / "test_figure.glb"))
     model.always_visible = True
     if animation is not None:
@@ -167,14 +167,14 @@ def test_the_triangles_of_an_animated_model_are_the_drawn_pose(renderer, animati
 @pytest.mark.parametrize("asset", ["cone.glb", "cylinder_30_degrees.glb", "test_figure.glb"])
 def test_the_triangles_of_a_static_model_are_the_drawn_mesh(renderer, asset):
     scheduler = renderer.create_scheduler()
-    model = pyedge.StaticModelPTBNT(renderer)
+    model = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     model.load_from_gltf(str(EDGE_TEST / asset))
     model.always_visible = True
     _assert_collider_is_the_drawing(renderer, scheduler, model, _world(), asset)
 
 
 def test_the_triangles_of_an_animated_model_follow_the_pose(renderer):
-    model = pyedge.AnimatedModelPTBNJWT(renderer)
+    model = pyedge.Model(renderer, pyedge.SKINNED_PTBNJWT)
     model.load_from_gltf(str(EDGE_TEST / "test_figure.glb"))
     walk = {a.name: a for a in model.animations}["Walk"]
     world = _world()

@@ -21,7 +21,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include "animated_mesh.h"
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "camera.h"
 #include "gltf_loader.h"
 #include "model.h"
@@ -29,15 +30,16 @@
 #include "scheduler.h"
 #include "model_data.h"
 #include "model_file.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_fixture.h"
 #include "texture.h"
 
 namespace
 {
 
-using Animated = edge::AnimatedModelPTBNJWT;
-using Static = edge::StaticModelPTBNT;
+constexpr edge::MeshType Animated = edge::SKINNED_PTBNJWT;
+constexpr edge::MeshType Static = edge::STATIC_PTBNT;
 
 std::string asset(std::string const &name)
 {
@@ -58,19 +60,19 @@ struct Files
 		std::filesystem::remove_all(dir, ignored);
 	}
 
-	template <class M>
-	std::shared_ptr<M> from_gltf(std::string const &name)
+	template <edge::MeshType M>
+	std::shared_ptr<edge::Model> from_gltf(std::string const &name)
 	{
-		auto model = std::make_shared<M>(renderer);
+		auto model = std::make_shared<edge::Model>(renderer, M);
 		model->load_from_gltf(asset(name), edge::GltfOptions());
 		return model;
 	}
 
 	/// A load of the serialized model, then a frame that draws it: an exception from either is what a damaged file may do.
-	template <class M>
+	template <edge::MeshType M>
 	bool loads_and_draws(edge::ModelData const &serialized)
 	{
-		auto model = std::make_shared<M>(renderer);
+		auto model = std::make_shared<edge::Model>(renderer, M);
 		model->load(serialized, false);
 		draw(*model);
 		return true;
@@ -87,10 +89,10 @@ struct Files
 	}
 
 	/// What a load of the serialized model throws: a std::runtime_error that names @p expected.
-	template <class M>
+	template <edge::MeshType M>
 	void refused(edge::ModelData const &serialized, std::string const &expected)
 	{
-		auto model = std::make_shared<M>(renderer);
+		auto model = std::make_shared<edge::Model>(renderer, M);
 		try
 		{
 			model->load(serialized, false);
@@ -350,7 +352,7 @@ BOOST_FIXTURE_TEST_CASE(a_bare_file_name_loads, Files)
 	std::filesystem::copy_file(asset("cone.glb"), dir / "bare.glb");
 	std::filesystem::current_path(dir);
 	struct Back { std::filesystem::path to; ~Back() { std::filesystem::current_path(to); } } const back{previous};
-	auto model = std::make_shared<Static>(renderer);
+	auto model = std::make_shared<edge::Model>(renderer, Static);
 	model->load_from_gltf("bare.glb", edge::GltfOptions());
 	BOOST_TEST(model->meshes().size() >= 1u);
 }
@@ -375,7 +377,7 @@ BOOST_FIXTURE_TEST_CASE(a_glb_of_changed_bytes_is_loaded_or_refused, Files)
 				data[where(rng)] = char(what(rng));
 			write(mutated, data);
 			try {
-				auto model = std::make_shared<Animated>(renderer);
+				auto model = std::make_shared<edge::Model>(renderer, Animated);
 				model->load_from_gltf(mutated.string(), edge::GltfOptions());
 				draw(*model);
 			} catch (std::exception const &) {
@@ -398,7 +400,7 @@ BOOST_FIXTURE_TEST_CASE(an_edge_file_of_changed_bytes_is_loaded_or_refused, File
 			data[where(rng)] = char(what(rng));
 		write(file, data);
 		try {
-			auto model = std::make_shared<Animated>(renderer);
+			auto model = std::make_shared<edge::Model>(renderer, Animated);
 			model->load_from_file(file.string());
 			draw(*model);
 		} catch (std::exception const &) {

@@ -28,9 +28,8 @@ GONE = {
     pyedge.Material: ("get_diffuse_textures_count", "get_diffuse_texture", "get_shader_program", "get_parameters", "get_extra_parameter"),
     pyedge.Animation: ("set_time",),
     pyedge.Renderer: ("get_default_render_target", "get_last_pass_times_us", "get_pass_times_us"),
-    pyedge.StaticModelPTBNT: ("set_animation_time", "get_bounds", "get_material", "set_all_material_shader_program",
-                              "clear_all_material_shader_program", "set_all_material_extra_parameter", "get_joint"),
-    pyedge.AnimatedModelPTBNJWT: ("set_animation_time", "get_bounds", "get_material", "get_joint"),
+    pyedge.Model: ("set_animation_time", "get_bounds", "get_material", "set_all_material_shader_program",
+                   "clear_all_material_shader_program", "set_all_material_extra_parameter", "get_joint"),
 }
 
 
@@ -44,9 +43,8 @@ def test_what_the_names_of_before_did_is_still_there():
     camera.look_at(pyrove.vec3(0, 0, -5), pyrove.vec3(0, 0, 0), pyrove.vec3(0, 1, 0))
     assert (camera.eye_point.x, camera.eye_point.y, camera.eye_point.z) == (0, 0, -5)
     assert camera.view_matrix.to_numpy().shape == (4, 4)
-    for cls in (pyedge.StaticModelPTBNT, pyedge.AnimatedModelPTBNJWT):
-        for name in ("pose", "bounds", "material", "joint"):
-            assert hasattr(cls, name), (cls, name)
+    for name in ("pose", "bounds", "material", "joint"):
+        assert hasattr(pyedge.Model, name), name
 
 
 def test_arguments_that_did_nothing_are_refused():

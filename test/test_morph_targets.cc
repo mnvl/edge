@@ -19,13 +19,15 @@
 #include <boost/test/unit_test.hpp>
 
 #include "generic_vertex.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "gltf_loader.h"
 #include "model_cache.h"
 #include "null_renderer.h"
 #include "model_data.h"
 #include "static_mesh.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_fixture.h"
 #include "vertex.h"
 #include "vertex_buffer.h"
@@ -79,9 +81,9 @@ struct Fixture
 		return out(name);
 	}
 
-	std::shared_ptr<StaticModelPTBNT> loaded(std::string const &file) const
+	std::shared_ptr<Model> loaded(std::string const &file) const
 	{
-		auto model = std::make_shared<StaticModelPTBNT>(renderer);
+		auto model = std::make_shared<Model>(renderer, STATIC_PTBNT);
 		if (file.ends_with(".edge"))
 			model->load_from_file(file);
 		else
@@ -99,7 +101,7 @@ struct Fixture
 				{
 					ModelData const data = file.ends_with(".edge") ? Model::read_file(file)
 						: read_gltf(file, GltfOptions(), StaticMeshPTBNT::class_type());
-					std::make_shared<StaticModelPTBNT>(renderer)->load(data, true);
+					std::make_shared<Model>(renderer, STATIC_PTBNT)->load(data, true);
 				}
 				else
 				{
@@ -115,7 +117,7 @@ struct Fixture
 	}
 };
 
-StaticMesh &mesh_of(std::shared_ptr<StaticModelPTBNT> const &model)
+StaticMesh &mesh_of(std::shared_ptr<Model> const &model)
 {
 	return dynamic_cast<StaticMesh &>(*model->meshes().at(0));
 }
@@ -178,7 +180,7 @@ BOOST_AUTO_TEST_CASE(instances_share_them_and_the_buffers)
 {
 	ModelCache cache(renderer);
 	std::string const source = gltf("targets.gltf");
-	auto const a = cache.load<StaticModelPTBNT>(source), b = cache.load<StaticModelPTBNT>(source);
+	auto const a = cache.load(source, STATIC_PTBNT), b = cache.load(source, STATIC_PTBNT);
 	BOOST_CHECK(&mesh_of(a).morph_target_deltas() == &mesh_of(b).morph_target_deltas());
 	BOOST_CHECK(mesh_of(a).vertex_buffer() == mesh_of(b).vertex_buffer());
 	check_targets(mesh_of(b));
@@ -188,7 +190,7 @@ BOOST_AUTO_TEST_CASE(other_vertices_are_not_the_ones_they_move)
 {
 	ModelCache cache(renderer);
 	std::string const source = gltf("targets.gltf");
-	auto const a = cache.load<StaticModelPTBNT>(source), b = cache.load<StaticModelPTBNT>(source);
+	auto const a = cache.load(source, STATIC_PTBNT), b = cache.load(source, STATIC_PTBNT);
 	std::vector<GenericVertex> vertices(5);
 	mesh_of(b).set_vertices(vertices, VERTEX_PTBNT::FORMAT);
 	BOOST_TEST(mesh_of(b).morph_targets_count() == 0u);
@@ -215,7 +217,7 @@ BOOST_AUTO_TEST_CASE(geometry_appended_to_the_data_is_moved_by_no_target)
 		BOOST_CHECK(deltas[3 + i].normal == rove::vec<3>(0, 0, 0));
 	}
 	// and the model that loads it has the target still
-	auto const model = std::make_shared<StaticModelPTBNT>(renderer);
+	auto const model = std::make_shared<Model>(renderer, STATIC_PTBNT);
 	model->load(data, true);
 	BOOST_TEST(model->meshes().at(0)->morph_targets_count() == 1u);
 	BOOST_TEST(dynamic_cast<StaticMeshPTBNT &>(*model->meshes().at(0)).vertices().size() == 6u);

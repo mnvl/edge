@@ -68,7 +68,7 @@ def test_joint_matrix_is_identity_for_added_geometry(tmp_path: Path):
     edge_file = tmp_path / "joint_identity.edge"
     model.write_file(str(edge_file))
 
-    loaded = pyedge.StaticModelPTBNT(renderer)
+    loaded = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     loaded.load_from_file(str(edge_file))
     loaded.check()
 
@@ -97,7 +97,7 @@ def test_joint_weak_ptr_resolves_after_roundtrip(tmp_path: Path):
     edge_file = tmp_path / "weakptr_resolve.edge"
     model.write_file(str(edge_file))
 
-    loaded = pyedge.StaticModelPTBNT(renderer)
+    loaded = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     loaded.load_from_file(str(edge_file))
     loaded.check()
 
@@ -122,7 +122,7 @@ def test_multi_mesh_collider_bounds_non_degenerate(tmp_path: Path):
     edge_file = tmp_path / "multi_mesh.edge"
     model.write_file(str(edge_file))
 
-    loaded = pyedge.StaticModelPTBNT(renderer)
+    loaded = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     loaded.load_from_file(str(edge_file))
     loaded.check()
     assert loaded.meshes_count == 3
@@ -155,7 +155,7 @@ def test_model_data_renders_visible_pixels(tmp_path: Path):
     edge_file = tmp_path / "render_test.edge"
     model.write_file(str(edge_file))
 
-    loaded = pyedge.StaticModelPTBNT(renderer)
+    loaded = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
     loaded.load_from_file(str(edge_file))
     loaded.check()
     loaded.always_visible = True

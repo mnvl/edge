@@ -18,15 +18,15 @@ def renderer():
     return pyedge.Renderer(backend="null")
 
 
-def test_each_load_is_a_new_model_of_the_requested_class(renderer):
+def test_each_load_is_a_new_model_of_the_requested_mesh_type(renderer):
     cache = pyedge.ModelCache(renderer)
 
-    a = cache.load(pyedge.StaticModelPTBNT, _asset_path("test_gltf_loder_materials.glb"))
-    b = cache.load(pyedge.StaticModelPTBNT, _asset_path("test_gltf_loder_materials.glb"))
-    animated = cache.load(pyedge.AnimatedModelPTBNJWT, _asset_path("test_gltf_loder_animation.glb"))
+    a = cache.load(_asset_path("test_gltf_loder_materials.glb"), pyedge.STATIC_PTBNT)
+    b = cache.load(_asset_path("test_gltf_loder_materials.glb"), pyedge.STATIC_PTBNT)
+    animated = cache.load(_asset_path("test_gltf_loder_animation.glb"), pyedge.SKINNED_PTBNJWT)
 
-    assert type(a) is pyedge.StaticModelPTBNT
-    assert type(animated) is pyedge.AnimatedModelPTBNJWT
+    assert type(a) is pyedge.Model and a.mesh_type == pyedge.STATIC_PTBNT
+    assert type(animated) is pyedge.Model and animated.mesh_type == pyedge.SKINNED_PTBNJWT
     assert a is not b
     assert cache.prototypes_count == 2
     assert a.meshes_count == b.meshes_count > 0
@@ -36,8 +36,8 @@ def test_each_load_is_a_new_model_of_the_requested_class(renderer):
 def test_material_settings_stay_on_their_instance(renderer):
     cache = pyedge.ModelCache(renderer)
     path = _asset_path("test_gltf_loder_materials.glb")
-    a = cache.load(pyedge.StaticModelPTBNT, path)
-    b = cache.load(pyedge.StaticModelPTBNT, path)
+    a = cache.load(path, pyedge.STATIC_PTBNT)
+    b = cache.load(path, pyedge.STATIC_PTBNT)
 
     a.set_materials_extra_parameter(0, pyrove.vec4(4.0, 0.0, 0.0, 0.0))
     a.set_materials_shader_program(renderer.create_shader_program("vertex.spv", "fragment.spv"))
@@ -51,8 +51,8 @@ def test_material_settings_stay_on_their_instance(renderer):
 def test_animations_pose_their_own_instance(renderer):
     cache = pyedge.ModelCache(renderer)
     path = _asset_path("test_gltf_loder_animation.glb")
-    a = cache.load(pyedge.AnimatedModelPTBNJWT, path)
-    b = cache.load(pyedge.AnimatedModelPTBNJWT, path)
+    a = cache.load(path, pyedge.SKINNED_PTBNJWT)
+    b = cache.load(path, pyedge.SKINNED_PTBNJWT)
     identity = pyrove.mat4()
     identity.identity()
 
@@ -74,19 +74,19 @@ def test_refusals(renderer):
     with pytest.raises(TypeError):
         cache.load(pyedge.ModelData, _asset_path("cone.glb"))          # (no model a renderer draws)
     with pytest.raises(RuntimeError):
-        cache.load(pyedge.StaticModelPTBNT, _asset_path("no_such_model.glb"))
+        cache.load(_asset_path("no_such_model.glb"), pyedge.STATIC_PTBNT)
     assert cache.prototypes_count == 0
 
 
 def test_clear_rereads_and_keeps_instances(renderer):
     cache = pyedge.ModelCache(renderer)
-    a = cache.load(pyedge.StaticModelPTBNT, _asset_path("cone.glb"))
+    a = cache.load(_asset_path("cone.glb"), pyedge.STATIC_PTBNT)
     cache.clear()
     assert cache.prototypes_count == 0
     identity = pyrove.mat4()
     identity.identity()
     assert a.bounds(identity).hi.x > a.bounds(identity).lo.x
-    b = cache.load(pyedge.StaticModelPTBNT, _asset_path("cone.glb"))
+    b = cache.load(_asset_path("cone.glb"), pyedge.STATIC_PTBNT)
     assert cache.prototypes_count == 1
     assert b.bounds(identity).hi.x > b.bounds(identity).lo.x
 
@@ -97,8 +97,8 @@ def test_a_model_is_cached_while_python_holds_an_instance_of_it(renderer):
     import gc
 
     cache = pyedge.ModelCache(renderer)
-    a = cache.load(pyedge.StaticModelPTBNT, _asset_path("cone.glb"))
-    b = cache.load(pyedge.StaticModelPTBNT, _asset_path("cone.glb"))
+    a = cache.load(_asset_path("cone.glb"), pyedge.STATIC_PTBNT)
+    b = cache.load(_asset_path("cone.glb"), pyedge.STATIC_PTBNT)
     del a
     gc.collect()
     assert cache.prototypes_count == 1
@@ -107,7 +107,7 @@ def test_a_model_is_cached_while_python_holds_an_instance_of_it(renderer):
     assert cache.prototypes_count == 0
     assert cache.sweep() == 1
     assert cache.sweep() == 0
-    c = cache.load(pyedge.StaticModelPTBNT, _asset_path("cone.glb"))
+    c = cache.load(_asset_path("cone.glb"), pyedge.STATIC_PTBNT)
     assert cache.prototypes_count == 1 and c is not None
 
 
@@ -119,11 +119,11 @@ def test_a_cache_keeping_its_models_keeps_one_no_instance_holds(renderer):
     path = _asset_path("cone.glb")
     keeping = pyedge.ModelCache(renderer, keep_models=True)
     assert keeping.keep_models is True and pyedge.ModelCache(renderer).keep_models is False
-    a = keeping.load(pyedge.StaticModelPTBNT, path)
+    a = keeping.load(path, pyedge.STATIC_PTBNT)
     del a
     gc.collect()
     assert keeping.prototypes_count == 1
-    b = keeping.load(pyedge.StaticModelPTBNT, path)
+    b = keeping.load(path, pyedge.STATIC_PTBNT)
     assert keeping.sweep() == 0
     del b
     gc.collect()
@@ -131,7 +131,7 @@ def test_a_cache_keeping_its_models_keeps_one_no_instance_holds(renderer):
     assert keeping.prototypes_count == 0
 
     default = pyedge.ModelCache(renderer)
-    c = default.load(pyedge.StaticModelPTBNT, path)
+    c = default.load(path, pyedge.STATIC_PTBNT)
     del c
     gc.collect()
     assert default.prototypes_count == 0
@@ -142,8 +142,8 @@ def test_a_cache_that_keeps_no_cpu_copy_loads_the_same_geometry(renderer, keep_m
     identity = pyrove.mat4()
     identity.identity()
     path = _asset_path("test_gltf_loder_directions.glb")
-    kept = pyedge.ModelCache(renderer, keep_models=keep_models).load(pyedge.StaticModelPTBNT, path)
-    lean = pyedge.ModelCache(renderer, keep_cpu_copy=False, keep_models=keep_models).load(pyedge.StaticModelPTBNT, path)
+    kept = pyedge.ModelCache(renderer, keep_models=keep_models).load(path, pyedge.STATIC_PTBNT)
+    lean = pyedge.ModelCache(renderer, keep_cpu_copy=False, keep_models=keep_models).load(path, pyedge.STATIC_PTBNT)
     a, b = kept.bounds(identity), lean.bounds(identity)
     assert (a.lo.x, a.lo.y, a.lo.z, a.hi.x, a.hi.y, a.hi.z) == (b.lo.x, b.lo.y, b.lo.z, b.hi.x, b.hi.y, b.hi.z)
     assert lean.meshes_count == kept.meshes_count > 0

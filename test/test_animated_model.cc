@@ -11,9 +11,11 @@
 #include <boost/test/unit_test.hpp>
 
 #include "tolerance.h"
-#include "animated_model.h"
+#include "model.h"
 #include "animated_mesh.h"
-#include "static_model.h"
+#include "animated_mesh.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "test_fixture.h"
@@ -21,12 +23,12 @@
 namespace
 {
 
-std::shared_ptr<edge::AnimatedModelPTBNJWT> make_model()
+std::shared_ptr<edge::Model> make_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
 
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	return std::make_shared<edge::AnimatedModelPTBNJWT>(renderer);
+	return std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWT);
 }
 
 std::string make_asset_path(std::string const &asset_name)
@@ -88,7 +90,7 @@ BOOST_AUTO_TEST_SUITE(animated_model)
 
 BOOST_AUTO_TEST_CASE(figure_load_and_inspect)
 {
-	std::shared_ptr<edge::AnimatedModelPTBNJWT> model = make_model();
+	std::shared_ptr<edge::Model> model = make_model();
 	model->load_from_gltf(make_asset_path("test_figure.glb"));
 
 	BOOST_TEST_MESSAGE("joints=" << model->joints().size()
@@ -138,7 +140,7 @@ BOOST_AUTO_TEST_CASE(figure_load_and_inspect)
 
 BOOST_AUTO_TEST_CASE(figure_bind_pose_vertex_bounds)
 {
-	std::shared_ptr<edge::AnimatedModelPTBNJWT> model = make_model();
+	std::shared_ptr<edge::Model> model = make_model();
 	model->load_from_gltf(make_asset_path("test_figure.glb"));
 
 	// Compute bounds of raw (bind-pose) vertices across all meshes
@@ -170,7 +172,7 @@ BOOST_AUTO_TEST_CASE(figure_bind_pose_vertex_bounds)
 
 BOOST_AUTO_TEST_CASE(figure_skinned_vertex_bounds)
 {
-	std::shared_ptr<edge::AnimatedModelPTBNJWT> model = make_model();
+	std::shared_ptr<edge::Model> model = make_model();
 	model->load_from_gltf(make_asset_path("test_figure.glb"));
 
 	// Initialize animation at t=0
@@ -270,7 +272,7 @@ BOOST_AUTO_TEST_CASE(figure_skinned_vertex_bounds)
 
 BOOST_AUTO_TEST_CASE(figure_compare_static_vs_skinned)
 {
-	std::shared_ptr<edge::AnimatedModelPTBNJWT> model = make_model();
+	std::shared_ptr<edge::Model> model = make_model();
 	model->load_from_gltf(make_asset_path("test_figure.glb"));
 
 	model->pose(0.0f);
@@ -356,7 +358,7 @@ BOOST_AUTO_TEST_CASE(figure_compare_static_vs_skinned)
 
 BOOST_AUTO_TEST_CASE(figure_joint_hierarchy)
 {
-	std::shared_ptr<edge::AnimatedModelPTBNJWT> model = make_model();
+	std::shared_ptr<edge::Model> model = make_model();
 	model->load_from_gltf(make_asset_path("test_figure.glb"));
 
 	// Check joint hierarchy before animation
@@ -466,7 +468,7 @@ BOOST_AUTO_TEST_CASE(the_clips_replace_the_model_s_own_and_an_instance_of_it_has
 	std::size_t const had = b->animations().size();
 	b->share_animations_of(*a);
 	BOOST_TEST(b->animations().size() == had);          // (in place of its own, not after them)
-	auto const instance = std::make_shared<edge::AnimatedModelPTBNJWT>(std::static_pointer_cast<edge::AnimatedModelPTBNJWT const>(b));
+	auto const instance = std::make_shared<edge::Model>(std::shared_ptr<edge::Model const>(b));
 	instance->bind_animations();
 	BOOST_REQUIRE_EQUAL(instance->animations().size(), a->animations().size());
 	BOOST_TEST(&instance->animations()[0]->samplers[0].sample(0) == &a->animations()[0]->samplers[0].sample(0));

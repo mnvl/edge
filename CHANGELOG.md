@@ -27,6 +27,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- One `Model`, of meshes of the `MeshType` it is made with: `Model(renderer, STATIC_PTBNT)` (`mesh_type.h`: `STATIC_PNT`,
+  `STATIC_PTBNT`, `STATIC_PTBNTC`, `SKINNED_PNJWT`, `SKINNED_PTBNJWT`, `SKINNED_PTBNJWTC`; any other type is `std::invalid_argument`,
+  `Model::has_meshes_of()` asks). The six classes that only said the type are gone: `StaticModelPNT`, `StaticModelPTBNT`,
+  `StaticModelPTBNTC`, `AnimatedModelPNJWT`, `AnimatedModelPTBNJWT`, `AnimatedModelPTBNJWTC` (`BasicStaticModel<V>`,
+  `BasicAnimatedModel<V>`, `static_model.h`, `animated_model.h`). `ModelCache::load(file, mesh_type)` takes the type (it was
+  `load<M>(file)`) and gives a `Model`; `load_model()` gives one of the type the file's meshes are. The meshes are as they were
+  (`StaticMeshPTBNT`, `AnimatedMeshPTBNJWT`, ...). pyedge: `Model(renderer, pyedge.STATIC_PTBNT)`, `Model.mesh_type`, `MeshType`,
+  the six constants, `ModelCache.load(filename, mesh_type)`.
 - `Mesh::set_vertices(vertices, format)` and `set_indices(indices)` take spans (they took a pointer and a count); no vertices is
   `std::invalid_argument`.
 - A glTF is read by `read_gltf(file, options, type)` and refused with `GltfLoadError`: `GltfLoader`, a class of one static function, is

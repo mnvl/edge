@@ -41,9 +41,12 @@ public:
 	animations_type const &animations() const { return animations_; }
 	materials_type const &materials() const { return materials_; }
 
-	/// An empty model whose GPU buffers and textures live on @p renderer_ptr; it draws into any scheduler of that renderer (draw()).
-	/// Throws std::invalid_argument for a null @p renderer_ptr.
-	explicit Model(std::shared_ptr<Renderer> const &renderer_ptr);
+	/// An empty model of meshes of @p mesh_type (STATIC_PTBNT, SKINNED_PTBNJWT, ...: mesh_type.h), whose GPU buffers and textures live on
+	/// @p renderer_ptr; it draws into any scheduler of that renderer (draw()).  load_model() makes one of the type a file's meshes are.
+	/// Throws std::invalid_argument for a null @p renderer_ptr and for a type no mesh of edge's is.
+	Model(std::shared_ptr<Renderer> const &renderer_ptr, MeshType const &mesh_type);
+	/// Whether a model can be of meshes of @p mesh_type: whether it is one of the six of mesh_type.h.
+	static bool has_meshes_of(MeshType const &mesh_type);
 
 	/// An instance of @p prototype: shallow copies of its meshes (sharing their GPU buffers), clones of its materials (sharing their
 	/// textures), deep copies of its joints, and copies of its animations that share their keyframes (Sampler).  Whatever a caller
@@ -87,9 +90,9 @@ public:
 	void share_animations_of(Model const &other);
 
 	virtual std::shared_ptr<Joint> add_joint();
-	virtual std::shared_ptr<Mesh> add_mesh() = 0;
+	virtual std::shared_ptr<Mesh> add_mesh();
 	/// What type() says of the meshes add_mesh() makes: the type a .edge file's meshes must be of for this model.
-	virtual MeshType mesh_type() const = 0;
+	MeshType const &mesh_type() const { return mesh_type_; }
 	virtual void clear();
 
 	void load_from_gltf(std::string const &filename, GltfOptions const &options = GltfOptions());
@@ -226,6 +229,7 @@ public:
 
 protected:
 	std::shared_ptr<Renderer> const renderer_;
+	MeshType const mesh_type_;
 
 	joints_type joints_;
 	meshes_type meshes_;

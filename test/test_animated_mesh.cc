@@ -6,7 +6,8 @@
 
 #include "animated_mesh.h"
 #include "model_data.h"
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "mesh.h"
 #include "null_renderer.h"
 #include "scheduler.h"
@@ -15,11 +16,11 @@
 namespace
 {
 
-std::shared_ptr<edge::AnimatedModelPTBNJWT> make_model()
+std::shared_ptr<edge::Model> make_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	return std::make_shared<edge::AnimatedModelPTBNJWT>(renderer);
+	return std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWT);
 }
 
 std::string make_asset_path(std::string const &asset_name)
@@ -27,7 +28,7 @@ std::string make_asset_path(std::string const &asset_name)
 	return edge::TestFixture::graphic_sources_path() + "test/data/" + asset_name;
 }
 
-std::shared_ptr<edge::AnimatedModelPTBNJWT> load_model(std::string const &asset_name)
+std::shared_ptr<edge::Model> load_model(std::string const &asset_name)
 {
 	auto model = make_model();
 	model->load_from_gltf(make_asset_path(asset_name));

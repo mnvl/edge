@@ -25,7 +25,7 @@ def _identity():
 def _draw_twice_in_a_frame(renderer):
     """The skinned model drawn twice in one frame: at least two skinned draws, two joint matrices."""
     scheduler = renderer.create_scheduler()
-    model = pyedge.AnimatedModelPTBNJWT(renderer)
+    model = pyedge.Model(renderer, pyedge.SKINNED_PTBNJWT)
     model.load_from_gltf(str(ASSET))
     camera = pyedge.Camera()
     camera.set_orthographic_projection(10.0, 10.0, 0.1, 100.0)

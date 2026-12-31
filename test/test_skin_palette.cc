@@ -13,7 +13,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include "animated_mesh.h"
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "test_fixture.h"
@@ -21,7 +22,7 @@
 namespace
 {
 
-using model_type = edge::AnimatedModelPTBNJWT;
+constexpr edge::MeshType model_type = edge::SKINNED_PTBNJWT;
 using mesh_type = edge::AnimatedMeshPTBNJWT;
 using palette = std::vector<rove::matrix<4, 4>>;
 
@@ -29,26 +30,26 @@ struct Rig
 {
 	std::shared_ptr<edge::Renderer> renderer;
 	std::shared_ptr<edge::Scheduler> scheduler;
-	std::shared_ptr<model_type> model;
+	std::shared_ptr<edge::Model> model;
 
 	Rig()
 	{
 		renderer = std::make_shared<edge::NullRenderer>(320, 200);
 		scheduler = std::make_shared<edge::Scheduler>(renderer);
-		model = std::make_shared<model_type>(renderer);
+		model = std::make_shared<edge::Model>(renderer, model_type);
 		model->load_from_gltf(edge::TestFixture::graphic_sources_path() + "test/data/test_figure.glb");
 		BOOST_REQUIRE(!model->animations().empty());
 	}
 
-	std::shared_ptr<model_type> instance() const
+	std::shared_ptr<edge::Model> instance() const
 	{
-		auto copy = std::make_shared<model_type>(std::shared_ptr<model_type const>(model));
+		auto copy = std::make_shared<edge::Model>(std::shared_ptr<edge::Model const>(model));
 		copy->bind_animations();
 		return copy;
 	}
 };
 
-std::vector<mesh_type const *> skinned(model_type const &model)
+std::vector<mesh_type const *> skinned(edge::Model const &model)
 {
 	std::vector<mesh_type const *> out;
 	for (std::shared_ptr<edge::Mesh> const &m : model.meshes())
@@ -59,7 +60,7 @@ std::vector<mesh_type const *> skinned(model_type const &model)
 }
 
 /// The palette worked out from the joints as they are now.
-palette fresh(model_type const &model, mesh_type const &mesh)
+palette fresh(edge::Model const &model, mesh_type const &mesh)
 {
 	palette out;
 	for (std::size_t j : mesh.joint_index_transform())

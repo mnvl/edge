@@ -13,7 +13,8 @@
 
 #include <boost/test/unit_test.hpp>
 
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "animation.h"
 #include "joint.h"
 #include "null_renderer.h"
@@ -34,9 +35,9 @@ rove::quaternion<> about_z(float angle)
 }
 
 /// root -> spine -> hand, and a leg under the root; each one unit up (the hand: along x) from its parent.
-std::shared_ptr<AnimatedModelPTBNJWT> skeleton()
+std::shared_ptr<Model> skeleton()
 {
-	auto model = std::make_shared<AnimatedModelPTBNJWT>(std::make_shared<NullRenderer>(8, 8));
+	auto model = std::make_shared<Model>(std::make_shared<NullRenderer>(8, 8), SKINNED_PTBNJWT);
 	char const *const names[4] = {"root", "spine", "hand", "leg"};
 	int const parents[4] = {-1, 0, 1, 0};
 	for (int i = 0; i < 4; ++i)
@@ -173,7 +174,7 @@ BOOST_AUTO_TEST_CASE(a_clip_applied_as_a_pose_is_the_clip)
 {
 	auto const renderer = std::make_shared<NullRenderer>(8, 8);
 	std::string const path = TestFixture::graphic_sources_path() + "test/data/test_figure.glb";
-	auto const played = std::make_shared<AnimatedModelPTBNJWT>(renderer), posed = std::make_shared<AnimatedModelPTBNJWT>(renderer);
+	auto const played = std::make_shared<Model>(renderer, SKINNED_PTBNJWT), posed = std::make_shared<Model>(renderer, SKINNED_PTBNJWT);
 	played->load_from_gltf(path);
 	posed->load_from_gltf(path);
 	played->bind_animations();

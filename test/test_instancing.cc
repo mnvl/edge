@@ -16,7 +16,8 @@
 #include <rove/matrix.h>
 #include <rove/obb.h>
 
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "camera.h"
 #include "draw_call.h"
 #include "image.h"
@@ -26,7 +27,8 @@
 #include "pixel.h"
 #include "renderer.h"
 #include "scheduler.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_backends.h"
 #include "test_fixture.h"
 #include "texture.h"
@@ -411,8 +413,8 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(a_static_model_drawn_as_instances_is_the_model_dra
 	auto const &renderer = fixture.renderer;
 	BOOST_REQUIRE_MESSAGE(renderer, "renderer unavailable: " << fixture.error);
 	auto const scheduler = std::make_shared<Scheduler>(renderer);
-	auto const model_ptr = std::make_shared<StaticModelPTBNT>(renderer);
-	StaticModelPTBNT &model = *model_ptr;
+	auto const model_ptr = std::make_shared<Model>(renderer, STATIC_PTBNT);
+	Model &model = *model_ptr;
 	model.load_from_gltf(TestFixture::graphic_sources_path() + "test/data/cone.glb");
 	std::vector<rove::matrix<4, 4>> const worlds{moved(-1.2f, 0) * scaled(0.4f), moved(1.2f, 0.5f) * scaled(0.6f),
 		moved(0, -1.2f) * scaled(0.3f)};
@@ -429,9 +431,9 @@ BOOST_AUTO_TEST_CASE(a_model_s_draws_are_of_its_priority_and_drawn_in_its_turn)
 	// Model::set_priority: what is drawn after another, a see-through hull after the sea that would paint over it.
 	auto renderer = std::make_shared<CapturingRenderer>();
 	Scene scene(renderer, 0.1f);
-	auto const cone = std::make_shared<StaticModelPTBNT>(renderer);
+	auto const cone = std::make_shared<Model>(renderer, STATIC_PTBNT);
 	cone->load_from_gltf(TestFixture::graphic_sources_path() + "test/data/cone.glb");
-	auto const figure = std::make_shared<AnimatedModelPTBNJWT>(renderer);
+	auto const figure = std::make_shared<Model>(renderer, SKINNED_PTBNJWT);
 	figure->load_from_gltf(TestFixture::graphic_sources_path() + "test/data/test_figure.glb");
 	BOOST_CHECK_EQUAL(cone->priority(), 0);
 	BOOST_CHECK_EQUAL(figure->priority(), 0);
@@ -454,7 +456,7 @@ BOOST_AUTO_TEST_CASE(a_model_s_draws_are_of_its_priority_and_drawn_in_its_turn)
 	BOOST_CHECK_EQUAL(priorities.back(), 10);
 	BOOST_CHECK_EQUAL(std::count(priorities.begin(), priorities.end(), 5), 1);
 	// An instance of a prototype is drawn in the prototype's turn
-	auto const copy = std::make_shared<StaticModelPTBNT>(std::shared_ptr<StaticModelPTBNT const>(cone));
+	auto const copy = std::make_shared<Model>(std::shared_ptr<Model const>(cone));
 	BOOST_CHECK_EQUAL(copy->priority(), 10);
 }
 
@@ -464,8 +466,8 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(a_skinned_model_drawn_as_instances_is_the_model_in
 	auto const &renderer = fixture.renderer;
 	BOOST_REQUIRE_MESSAGE(renderer, "renderer unavailable: " << fixture.error);
 	auto const scheduler = std::make_shared<Scheduler>(renderer);
-	auto const model_ptr = std::make_shared<AnimatedModelPTBNJWT>(renderer);
-	AnimatedModelPTBNJWT &model = *model_ptr;
+	auto const model_ptr = std::make_shared<Model>(renderer, SKINNED_PTBNJWT);
+	Model &model = *model_ptr;
 	model.load_from_gltf(TestFixture::graphic_sources_path() + "test/data/test_figure.glb");
 	model.pose(0.3f);
 	std::vector<rove::matrix<4, 4>> const worlds{moved(-1.0f, -1.5f) * scaled(1.2f), moved(1.0f, -1.0f)};
@@ -485,11 +487,11 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(skinned_draws_of_one_frame_keep_their_own_joint_ma
 	auto const &renderer = fixture.renderer;
 	BOOST_REQUIRE_MESSAGE(renderer, "renderer unavailable: " << fixture.error);
 	auto const scheduler = std::make_shared<Scheduler>(renderer);
-	auto const prototype = std::make_shared<AnimatedModelPTBNJWT>(renderer);
+	auto const prototype = std::make_shared<Model>(renderer, SKINNED_PTBNJWT);
 	prototype->load_from_gltf(TestFixture::graphic_sources_path() + "test/data/test_figure.glb");
 	auto posed = [&](float time, float carried)
 	{
-		auto model = std::make_shared<AnimatedModelPTBNJWT>(std::shared_ptr<AnimatedModelPTBNJWT const>(prototype));
+		auto model = std::make_shared<Model>(std::shared_ptr<Model const>(prototype));
 		model->bind_animations();
 		model->pose(time);
 		int roots = 0;
@@ -538,9 +540,9 @@ BOOST_AUTO_TEST_CASE(a_scheduler_that_drops_what_is_unseen_draws_and_counts_what
 		auto renderer = std::make_shared<CapturingRenderer>();
 		std::shared_ptr<Model> model;
 		if (file == "test_gltf_loder_materials.glb")
-			model = std::make_shared<StaticModelPTBNT>(renderer);
+			model = std::make_shared<Model>(renderer, STATIC_PTBNT);
 		else
-			model = std::make_shared<AnimatedModelPTBNJWT>(renderer);
+			model = std::make_shared<Model>(renderer, SKINNED_PTBNJWT);
 		model->load_from_gltf(std::string(EDGE_ROOT "/test/data/") + file);
 		auto camera = std::make_shared<Camera>();
 		camera->set_perspective_projection(0.8f, 1.5f, 0.1f, 40);
@@ -588,7 +590,7 @@ BOOST_AUTO_TEST_CASE(a_scheduler_that_drops_what_is_unseen_draws_and_counts_what
 BOOST_AUTO_TEST_CASE(a_scheduler_that_drops_refuses_another_camera_and_keeps_what_is_always_visible)
 {
 	auto renderer = std::make_shared<CapturingRenderer>();
-	auto model = std::make_shared<StaticModelPTBNT>(renderer);
+	auto model = std::make_shared<Model>(renderer, STATIC_PTBNT);
 	model->load_from_gltf(EDGE_ROOT "/test/data/test_gltf_loder_materials.glb");
 	auto camera = std::make_shared<Camera>();
 	auto scheduler = std::make_shared<Scheduler>(renderer);

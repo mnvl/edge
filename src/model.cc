@@ -26,18 +26,89 @@
 #include "scheduler.h"
 #include "model_data.h"
 #include "model_file.h"
+#include "animated_mesh.h"
+#include "static_mesh.h"
 #include "texture.h"
 
 namespace edge {
 
-Model::Model(std::shared_ptr<Renderer> const &renderer_ptr):
+namespace
+{
+
+/// What a model does by the type of its meshes.
+struct MeshKind
+{
+	MeshType type;
+	std::shared_ptr<Mesh> (*make)(Model *model);
+	/// Model::compute_pose_bounds() of a model of skinned meshes; null for meshes that are not skinned.
+	void (*compute_pose_bounds)(Model &model, float margin);
+};
+
+template <class M> std::shared_ptr<Mesh> make_mesh(Model *model)
+{
+	return std::make_shared<M>(model);
+}
+
+template <vertex_layout V> constexpr MeshKind static_kind()
+{
+	return MeshKind{BasicStaticMesh<V>::class_type(), &make_mesh<BasicStaticMesh<V>>, nullptr};
+}
+
+template <skinned_vertex_layout V> constexpr MeshKind skinned_kind()
+{
+	return MeshKind{BasicAnimatedMesh<V>::class_type(), &make_mesh<BasicAnimatedMesh<V>>, &BasicAnimatedMesh<V>::compute_pose_bounds};
+}
+
+/// The kind of @p type; null for a type no mesh of edge's is.
+MeshKind const *find_kind(MeshType const &type)
+{
+	static MeshKind const kinds[] = {
+		static_kind<VERTEX_PNT>(), static_kind<VERTEX_PTBNT>(), static_kind<VERTEX_PTBNTC>(),
+		skinned_kind<VERTEX_PNJWT>(), skinned_kind<VERTEX_PTBNJWT>(), skinned_kind<VERTEX_PTBNJWTC>(),
+	};
+	for (MeshKind const &kind : kinds)
+	{
+		if (kind.type == type)
+		{
+			return &kind;
+		}
+	}
+	return nullptr;
+}
+
+/// The same; std::invalid_argument for a type no mesh of edge's is.
+MeshKind const &kind_of(MeshType const &type)
+{
+	if (MeshKind const *const kind = find_kind(type))
+	{
+		return *kind;
+	}
+	throw std::invalid_argument("a model of meshes that are a " + describe(type) + ": no mesh of edge's is (STATIC_PNT, STATIC_PTBNT, "
+		"STATIC_PTBNTC, SKINNED_PNJWT, SKINNED_PTBNJWT, SKINNED_PTBNJWTC are)");
+}
+
+}
+
+Model::Model(std::shared_ptr<Renderer> const &renderer_ptr, MeshType const &mesh_type):
 	renderer_(renderer_ptr),
+	mesh_type_(kind_of(mesh_type).type),
 	always_visible_(false)
 {
 	if (!renderer_)
 	{
 		throw std::invalid_argument("a model without a renderer");
 	}
+}
+
+bool Model::has_meshes_of(MeshType const &mesh_type)
+{
+	return find_kind(mesh_type) != nullptr;
+}
+
+std::shared_ptr<Mesh> Model::add_mesh()
+{
+	meshes_.push_back(kind_of(mesh_type_).make(this));
+	return meshes_.back();
 }
 
 namespace
@@ -56,6 +127,7 @@ Model const &non_null(std::shared_ptr<Model const> const &prototype)
 
 Model::Model(std::shared_ptr<Model const> const &prototype):
 	renderer_(non_null(prototype).renderer_),
+	mesh_type_(prototype->mesh_type_),
 	always_visible_(prototype->always_visible_),
 	priority_(prototype->priority_),
 	prototype_(prototype)
@@ -239,8 +311,12 @@ void Model::load_from_gltf(std::string const &filename, GltfOptions const &optio
 	forget_posing();
 }
 
-void Model::compute_pose_bounds(float)
+void Model::compute_pose_bounds(float margin)
 {
+	if (auto const compute = kind_of(mesh_type_).compute_pose_bounds)
+	{
+		compute(*this, margin);
+	}
 }
 
 void Model::save_to_file(std::string const &filename) const

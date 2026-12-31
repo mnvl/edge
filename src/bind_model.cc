@@ -15,7 +15,8 @@
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
-#include "animated_model.h"
+#include "animated_mesh.h"
+#include "model.h"
 #include "joint.h"
 #include "load_model.h"
 #include "material.h"
@@ -28,43 +29,30 @@
 #endif
 #include "scheduler.h"
 #include "shader_program.h"
-#include "static_model.h"
+#include "static_mesh.h"
+#include "mesh_type.h"
 
 namespace nb = nanobind;
 using namespace nb::literals;
 
 namespace {
 
-template <typename ModelType>
-std::shared_ptr<ModelType> create_render_model(std::shared_ptr<edge::Renderer> const &renderer, std::string const &model_name)
+void bind_render_model(nb::module_ &m)
 {
-    if (!renderer)
-    {
-        throw std::runtime_error(model_name + " requires a valid renderer");
-    }
-    return std::make_shared<ModelType>(renderer);
-}
-
-// cache.load<M>(filename) with other Python threads running meanwhile; the Python object is made after, with the GIL
-template <typename M>
-nb::object load_letting_python_run(edge::ModelCache &cache, std::string const &filename)
-{
-    std::shared_ptr<M> model;
-    {
-        nb::gil_scoped_release release;
-        model = cache.load<M>(filename);
-    }
-    return nb::cast(model);
-}
-
-template <typename ModelType>
-void bind_render_model(nb::module_ &m, char const *model_name)
-{
-    nb::class_<ModelType>(m, model_name)
-        .def(nb::new_([model_name](std::shared_ptr<edge::Renderer> const &renderer) {
-                return create_render_model<ModelType>(renderer, model_name);
+    using ModelType = edge::Model;
+    nb::class_<ModelType>(m, "Model",
+            "A model of meshes of one type (STATIC_PTBNT, SKINNED_PTBNJWT, ...): it loads a file or a ModelData of that type.\n"
+            "load_model() makes one of the type a file's meshes are.")
+        .def(nb::new_([](std::shared_ptr<edge::Renderer> const &renderer, edge::MeshType const &mesh_type) {
+                if (!renderer)
+                {
+                    throw std::runtime_error("Model requires a valid renderer");
+                }
+                return std::make_shared<edge::Model>(renderer, mesh_type);
             }),
-            "renderer"_a)
+            "renderer"_a, "mesh_type"_a, "An empty model of meshes of mesh_type; ValueError for a type no mesh of edge's is.")
+        .def_prop_ro("mesh_type", [](ModelType const &self) { return self.mesh_type(); },
+            "The type of the model's meshes: what a file's meshes must be of for it to load them.")
         .def("load_from_gltf", [](ModelType &self, std::string const &filename) { self.load_from_gltf(filename); },
             "filename"_a, nb::call_guard<nb::gil_scoped_release>())
         .def("save_to_file", &ModelType::save_to_file, "filename"_a)
@@ -194,34 +182,38 @@ void bind_model(nb::module_ &m)
 
 
 
-    bind_render_model<edge::StaticModelPNT>(m, "StaticModelPNT");
-    bind_render_model<edge::StaticModelPTBNT>(m, "StaticModelPTBNT");
-    bind_render_model<edge::AnimatedModelPNJWT>(m, "AnimatedModelPNJWT");
-    bind_render_model<edge::AnimatedModelPTBNJWT>(m, "AnimatedModelPTBNJWT");
-    bind_render_model<edge::StaticModelPTBNTC>(m, "StaticModelPTBNTC");
-    bind_render_model<edge::AnimatedModelPTBNJWTC>(m, "AnimatedModelPTBNJWTC");
+    nb::class_<edge::MeshType>(m, "MeshType", "What a mesh is: skinned or not, and its vertex format (a VERTEX_FORMAT_*)")
+        .def(nb::init<bool, edge::GenericVertex::format_type>(), "skinned"_a, "vertex_format"_a)
+        .def_prop_ro("skinned", [](edge::MeshType const &self) { return self.skinned; })
+        .def_prop_ro("vertex_format", [](edge::MeshType const &self) { return self.format; })
+        .def("__eq__", [](edge::MeshType const &self, nb::object other) {
+                return nb::isinstance<edge::MeshType>(other) && self == nb::cast<edge::MeshType const &>(other); }, nb::arg("other").none())
+        .def("__hash__", [](edge::MeshType const &self) { return std::size_t(self.format) * 2 + (self.skinned ? 1 : 0); })
+        .def("__repr__", [](edge::MeshType const &self) {
+                for (auto const &[type, name] : {std::pair{edge::STATIC_PNT, "STATIC_PNT"}, std::pair{edge::STATIC_PTBNT, "STATIC_PTBNT"},
+                        std::pair{edge::STATIC_PTBNTC, "STATIC_PTBNTC"}, std::pair{edge::SKINNED_PNJWT, "SKINNED_PNJWT"},
+                        std::pair{edge::SKINNED_PTBNJWT, "SKINNED_PTBNJWT"}, std::pair{edge::SKINNED_PTBNJWTC, "SKINNED_PTBNJWTC"}})
+                    if (type == self)
+                        return std::string("pyedge.") + name;
+                return "pyedge.MeshType(skinned=" + std::string(self.skinned ? "True" : "False") + ", vertex_format=" +
+                    std::to_string(self.format) + ")";
+            });
+    m.attr("STATIC_PNT") = edge::STATIC_PNT;
+    m.attr("STATIC_PTBNT") = edge::STATIC_PTBNT;
+    m.attr("STATIC_PTBNTC") = edge::STATIC_PTBNTC;
+    m.attr("SKINNED_PNJWT") = edge::SKINNED_PNJWT;
+    m.attr("SKINNED_PTBNJWT") = edge::SKINNED_PTBNJWT;
+    m.attr("SKINNED_PTBNJWTC") = edge::SKINNED_PTBNJWTC;
 
-    m.def("load_model", [](std::shared_ptr<edge::Renderer> const &renderer, std::string const &filename, bool keep_cpu_copy) -> nb::object {
+    bind_render_model(m);
+
+    m.def("load_model", [](std::shared_ptr<edge::Renderer> const &renderer, std::string const &filename, bool keep_cpu_copy) {
             edge::GltfOptions options;
             options.keep_cpu_copy = keep_cpu_copy;
-            std::shared_ptr<edge::Model> const model = edge::load_model(renderer, filename, options);
-            // (each its class: nanobind hands a model out by the type it is bound as)
-            if (auto typed = std::dynamic_pointer_cast<edge::StaticModelPTBNT>(model))
-                return nb::cast(typed);
-            if (auto typed = std::dynamic_pointer_cast<edge::StaticModelPTBNTC>(model))
-                return nb::cast(typed);
-            if (auto typed = std::dynamic_pointer_cast<edge::StaticModelPNT>(model))
-                return nb::cast(typed);
-            if (auto typed = std::dynamic_pointer_cast<edge::AnimatedModelPTBNJWT>(model))
-                return nb::cast(typed);
-            if (auto typed = std::dynamic_pointer_cast<edge::AnimatedModelPTBNJWTC>(model))
-                return nb::cast(typed);
-            if (auto typed = std::dynamic_pointer_cast<edge::AnimatedModelPNJWT>(model))
-                return nb::cast(typed);
-            throw std::logic_error("load_model: a model of a class pyedge does not bind");
+            return edge::load_model(renderer, filename, options);
         }, "renderer"_a, "filename"_a, "keep_cpu_copy"_a = true,
-        "A model of the class its file is: a .edge file's meshes name it, a glTF's contents decide it as edge_convert does\n"
-        "(StaticModelPTBNT, StaticModelPTBNTC, AnimatedModelPTBNJWT, AnimatedModelPTBNJWTC, ...).  See edge/src/load_model.h.");
+        "A model of the type its file's meshes are (Model.mesh_type): a .edge file's meshes name it, a glTF's contents decide it as\n"
+        "edge_convert does (a skin: SKINNED_PTBNJWT; vertex colors: STATIC_PTBNTC; neither: STATIC_PTBNT).  See edge/src/load_model.h.");
 
 #if defined(EDGE_PYEDGE_ASSET_TOOLS)
     m.def("convert_gltf_to_edge",
@@ -257,23 +249,13 @@ void bind_model(nb::module_ &m)
         .def("sweep", &edge::ModelCache::sweep,
             "Forget the models nothing but the cache holds (kept while used, their memory went with their last instance; kept\n"
             "always, it goes now); returns how many.")
-        .def("load", [](edge::ModelCache &self, nb::handle cls, std::string const &filename) -> nb::object {
-                if (cls.is(nb::type<edge::StaticModelPNT>()))
-                    return load_letting_python_run<edge::StaticModelPNT>(self, filename);
-                if (cls.is(nb::type<edge::StaticModelPTBNT>()))
-                    return load_letting_python_run<edge::StaticModelPTBNT>(self, filename);
-                if (cls.is(nb::type<edge::AnimatedModelPNJWT>()))
-                    return load_letting_python_run<edge::AnimatedModelPNJWT>(self, filename);
-                if (cls.is(nb::type<edge::AnimatedModelPTBNJWT>()))
-                    return load_letting_python_run<edge::AnimatedModelPTBNJWT>(self, filename);
-                if (cls.is(nb::type<edge::StaticModelPTBNTC>()))
-                    return load_letting_python_run<edge::StaticModelPTBNTC>(self, filename);
-                if (cls.is(nb::type<edge::AnimatedModelPTBNJWTC>()))
-                    return load_letting_python_run<edge::AnimatedModelPTBNJWTC>(self, filename);
-                throw nb::type_error("ModelCache.load: cls must be one of StaticModelPNT, StaticModelPTBNT, StaticModelPTBNTC, "
-                    "AnimatedModelPNJWT, AnimatedModelPTBNJWT, AnimatedModelPTBNJWTC");
-            }, "cls"_a, "filename"_a,
-            "A new model of class cls holding filename; it draws into any scheduler of the cache's renderer.")
+        .def("load", [](edge::ModelCache &self, std::string const &filename, edge::MeshType const &mesh_type) {
+                // (other Python threads run while the file is read)
+                nb::gil_scoped_release release;
+                return self.load(filename, mesh_type);
+            }, "filename"_a, "mesh_type"_a,
+            "A new instance of the file as a model of meshes of mesh_type (STATIC_PTBNT, SKINNED_PTBNJWT, ...): the file is read\n"
+            "once for the instances that live together, which share its buffers and textures.")
         .def("clear", &edge::ModelCache::clear)
         .def_prop_ro("renderer", &edge::ModelCache::renderer)
         .def_prop_ro("prototypes_count", &edge::ModelCache::prototypes_count);

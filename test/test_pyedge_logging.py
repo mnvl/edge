@@ -85,7 +85,7 @@ def _run_load(asset: Path, level: str | None = None, before: str = "", cwd: Path
         + (f"pyedge.set_log_level({level!r})\n" if level is not None else "")
         + before
         + 'r = pyedge.Renderer(backend="null")\n'
-        "m = pyedge.StaticModelPTBNT(r)\n"
+        "m = pyedge.Model(r, pyedge.STATIC_PTBNT)\n"
         f"m.load_from_gltf({str(asset)!r})\n"
         "m.check()\n"
     )

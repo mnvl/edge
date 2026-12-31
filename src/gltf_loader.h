@@ -45,8 +45,8 @@ struct GltfOptions
 /// What decides the type of model a glTF file makes.
 struct GltfContents
 {
-	bool skin = false;              // a skin: an AnimatedModel, otherwise a StaticModel
-	bool vertex_colors = false;     // COLOR_0 on any primitive: a StaticModelPTBNTC, which has a color for each vertex
+	bool skin = false;              // a skin: skinned meshes (SKINNED_PTBNJWT), otherwise static ones
+	bool vertex_colors = false;     // COLOR_0 on any primitive: STATIC_PTBNTC, which has a color for each vertex
 	/// What the model is made from: the glTF file, then each file its buffers and images name (once, in the order they first come;
 	/// absolute and lexically normal), what a build remakes the model after.  Not what the file holds (a .glb's chunk, a data: URI).
 	std::vector<std::filesystem::path> files;

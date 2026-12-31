@@ -1,22 +1,30 @@
 # Models and the .edge format
 
-## Model Types
+## Mesh types
 
-| Class | Vertex Format | Use Case |
+A `Model` is of meshes of one type, the one it is made with: `Model(renderer, mesh_type)` (`pyedge.Model(renderer, pyedge.STATIC_PTBNT)`).
+It loads a glTF as meshes of that type, and a `.edge` file or a `ModelData` whose meshes are of it; `Model::mesh_type()` says it.
+`load_model(renderer, file)` makes a model of the type the file's meshes are, for what opens a model without knowing it.
+
+| Mesh type (`mesh_type.h`) | Vertex | Use |
 |-------|--------------|----------|
-| `StaticModelPNT` | Position, Normal, TexCoords | Static geometry without normal maps |
-| `StaticModelPTBNT` | Position, Tangent, Binormal, Normal, TexCoords | Static geometry with normal maps |
-| `StaticModelPTBNTC` | + Color (glTF `COLOR_0`, a vec4 at shader location 10) | For a material's own shader that reads vertex colors |
-| `AnimatedModelPNJWT` | + JointIndices, JointWeights | Skeletal animation |
-| `AnimatedModelPTBNJWT` | + Tangent, Binormal, JointIndices, JointWeights | Skeletal animation with normal maps |
+| `STATIC_PNT` | Position, Normal, TexCoords | Static geometry without normal maps |
+| `STATIC_PTBNT` | Position, Tangent, Binormal, Normal, TexCoords | Static geometry with normal maps |
+| `STATIC_PTBNTC` | + Color (glTF `COLOR_0`, a vec4 at shader location 10) | For a material's own shader that reads vertex colors |
+| `SKINNED_PNJWT` | Position, Normal, JointIndices, JointWeights, TexCoords | Skeletal animation |
+| `SKINNED_PTBNJWT` | + Tangent, Binormal | Skeletal animation with normal maps |
+| `SKINNED_PTBNJWTC` | + Color | Skeletal animation with vertex colors |
+
+A `MeshType` is two fields, whether the mesh is skinned and its vertex format; these six are the ones a model can be of
+(`Model::has_meshes_of()`), and any other is `std::invalid_argument` (`ValueError`).
 
 `ModelData` is a model in memory, of no renderer: what the glTF reader gives, the asset tools change and a `.edge` file holds
-(`model_data.h`). A model class loads one with `load()`.
+(`model_data.h`). A model loads one with `load()`.
 
 ## A model made by hand
 
 `ModelData.add_geometry()` makes a mesh from numpy arrays, and a joint that holds it. The data **does not draw**: a
-`StaticModelPTBNT` loads it, directly or from the `.edge` file it was written to. (In C++: `edge::add_geometry()` and
+model of `STATIC_PTBNT` loads it, directly or from the `.edge` file it was written to. (In C++: `edge::add_geometry()` and
 `edge::append_geometry()`, with the vertex components of your choice.)
 
 ```python
@@ -42,7 +50,7 @@ data.add_geometry(
 data.write_file("scene.edge")      # to keep it; not needed to draw it
 
 # Render
-model = pyedge.StaticModelPTBNT(renderer)
+model = pyedge.Model(renderer, pyedge.STATIC_PTBNT)
 model.load(data)                   # or model.load_from_file("scene.edge")
 model.material(floor).set_diffuse_texture("textures/floor.png")
 model.check()
@@ -121,7 +129,7 @@ unmorphed. They were played on the CPU to November 2026; why that was taken out,
 
 **`edge_convert`** (`tools/edge_convert.cc`, built with edge) makes the file from a glTF:
 `edge_convert [--srgb-color] [--mipmaps] [--no-compress] [--astc] [--pose-margin FRACTION] [--lods RATIO,...] [--lod-errors E,...] [--lod-min-triangles N] [--lod-lock-border] [--lod-prune | --lod-prune-stuck] [--tile METRES] [--atlas none|grid|xatlas] [--atlas-size N] [--atlas-keep MATERIAL]... [--max-texture-size N] [--bc7-rdo LAMBDA] [--no-emissive] [--no-occlusion] [--skinned-colors] [--compact-vertices] in.glb out.edge` (`--inputs`, `--version` for a build; `--lod-prune` lets a level of detail take away whole a piece not joined to the rest, as the bolts and rungs of a model built of many, which the simplifier cannot shrink, and `--lod-prune-stuck` only a level that hardly shrinks without it, for a piece gone counts more in a level's error than one shrunk: `LodOptions::prune`; `--lod-errors`, one a level and rising, bounds how far each level may move the surface in the model's units, where a level stops short of its ratio and pruning takes no larger piece: `LodOptions::max_errors`; without it a level reaches its ratio whatever it costs). A glTF with a skin becomes
-an `AnimatedModelPTBNJWT` file, one with vertex colors (`COLOR_0`) a `StaticModelPTBNTC` one, any other a `StaticModelPTBNT` one (a
+a file of `SKINNED_PTBNJWT` meshes, one with vertex colors (`COLOR_0`) of `STATIC_PTBNTC` ones, any other of `STATIC_PTBNT` ones (a
 skinned one with vertex colors drops them with a warning); the file is written whole or not at all, and the same input gives the
 same bytes. Its textures are made BC7 with the whole mip chain (`src/model_textures.h`): colour (diffuse, emissive) is encoded for the eye and, with
 `--srgb-color`, averaged into its mips in linear light, each texel weighed by its coverage (alpha: a clear texel lends no colour, an area all clear keeps its plain mean); normal maps are averaged as vectors; metallic-roughness and blend weights as numbers; a

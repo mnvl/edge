@@ -15,9 +15,11 @@
 #include <boost/test/unit_test.hpp>
 
 #include "animated_mesh.h"
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "gltf_loader.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "test_fixture.h"
@@ -25,21 +27,21 @@
 namespace
 {
 
-std::shared_ptr<edge::StaticModelPTBNT> make_model()
+std::shared_ptr<edge::Model> make_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
 
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	return std::make_shared<edge::StaticModelPTBNT>(renderer);
+	return std::make_shared<edge::Model>(renderer, edge::STATIC_PTBNT);
 }
 
 /// The model of a skinned file: the one that holds its skin.
-std::shared_ptr<edge::AnimatedModelPTBNJWT> make_skinned_model()
+std::shared_ptr<edge::Model> make_skinned_model()
 {
 	std::shared_ptr<edge::Renderer> renderer(new edge::NullRenderer(320, 200));
 
 	std::shared_ptr<edge::Scheduler> scheduler(new edge::Scheduler(renderer));
-	return std::make_shared<edge::AnimatedModelPTBNJWT>(renderer);
+	return std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWT);
 }
 
 std::string make_asset_path(std::string const &asset_name)
@@ -47,16 +49,16 @@ std::string make_asset_path(std::string const &asset_name)
 	return edge::TestFixture::graphic_sources_path() + "test/data/" + asset_name;
 }
 
-std::shared_ptr<edge::StaticModelPTBNT> load_model_from_asset(std::string const &asset_name)
+std::shared_ptr<edge::Model> load_model_from_asset(std::string const &asset_name)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> model = make_model();
+	std::shared_ptr<edge::Model> model = make_model();
 	model->load_from_gltf(make_asset_path(asset_name));
 	return model;
 }
 
-std::shared_ptr<edge::AnimatedModelPTBNJWT> load_skinned_model_from_asset(std::string const &asset_name)
+std::shared_ptr<edge::Model> load_skinned_model_from_asset(std::string const &asset_name)
 {
-	std::shared_ptr<edge::AnimatedModelPTBNJWT> model = make_skinned_model();
+	std::shared_ptr<edge::Model> model = make_skinned_model();
 	model->load_from_gltf(make_asset_path(asset_name));
 	return model;
 }
@@ -208,14 +210,16 @@ void check_loaded_model(edge::Model const &model)
 	}
 }
 
-void check_common_loaded_model(edge::StaticModelPTBNT const &model)
+void check_common_loaded_model(edge::Model const &model)
 {
-	check_loaded_model<edge::StaticMeshPTBNT>(model);
-}
-
-void check_common_loaded_model(edge::AnimatedModelPTBNJWT const &model)
-{
-	check_loaded_model<edge::AnimatedMeshPTBNJWT>(model);
+	if (model.mesh_type().skinned)
+	{
+		check_loaded_model<edge::AnimatedMeshPTBNJWT>(model);
+	}
+	else
+	{
+		check_loaded_model<edge::StaticMeshPTBNT>(model);
+	}
 }
 
 }
@@ -225,7 +229,7 @@ BOOST_AUTO_TEST_SUITE(gltf_loader)
 /// The .edge bytes of a model loaded from @p path, written to @p out.
 std::string edge_bytes_of(std::string const &path, std::filesystem::path const &out)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> model = make_model();
+	std::shared_ptr<edge::Model> model = make_model();
 	model->load_from_gltf(path);
 	model->save_to_file(out.string());
 	std::ifstream in(out, std::ios::binary);
@@ -251,7 +255,7 @@ BOOST_AUTO_TEST_CASE(a_buffer_file_that_is_not_there_is_an_error_that_names_it)
 	std::filesystem::create_directories(dir);
 	std::filesystem::copy_file(make_asset_path("test_external_buffer.gltf"), dir / "model.gltf");
 	std::filesystem::copy_file(make_asset_path("test_white.png"), dir / "test_white.png");
-	std::shared_ptr<edge::StaticModelPTBNT> model = make_model();
+	std::shared_ptr<edge::Model> model = make_model();
 	try
 	{
 		model->load_from_gltf((dir / "model.gltf").string());
@@ -266,7 +270,7 @@ BOOST_AUTO_TEST_CASE(a_buffer_file_that_is_not_there_is_an_error_that_names_it)
 
 BOOST_AUTO_TEST_CASE(plane)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_loder_plane.glb");
+	std::shared_ptr<edge::Model> model = load_model_from_asset("test_gltf_loder_plane.glb");
 	check_common_loaded_model(*model);
 
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
@@ -334,7 +338,7 @@ BOOST_AUTO_TEST_CASE(plane)
 
 BOOST_AUTO_TEST_CASE(joint)
 {
-	std::shared_ptr<edge::AnimatedModelPTBNJWT> model = load_skinned_model_from_asset("test_gltf_loder_joint.glb");
+	std::shared_ptr<edge::Model> model = load_skinned_model_from_asset("test_gltf_loder_joint.glb");
 	check_common_loaded_model(*model);
 
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
@@ -422,7 +426,7 @@ BOOST_AUTO_TEST_CASE(a_skin_of_more_joints_than_a_draw_has_matrices_for_is_an_er
 
 BOOST_AUTO_TEST_CASE(animation)
 {
-	std::shared_ptr<edge::AnimatedModelPTBNJWT> model = load_skinned_model_from_asset("test_gltf_loder_animation.glb");
+	std::shared_ptr<edge::Model> model = load_skinned_model_from_asset("test_gltf_loder_animation.glb");
 	check_common_loaded_model(*model);
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
 	BOOST_REQUIRE_EQUAL(model->joints().size(), 5u);
@@ -487,7 +491,7 @@ BOOST_AUTO_TEST_CASE(animation)
 
 BOOST_AUTO_TEST_CASE(animation_cubic_spline_non_linear)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_loder_animation_cubic_valid.gltf");
+	std::shared_ptr<edge::Model> model = load_model_from_asset("test_gltf_loder_animation_cubic_valid.gltf");
 	check_common_loaded_model(*model);
 
 	BOOST_REQUIRE_EQUAL(model->joints().size(), 1u);
@@ -533,7 +537,7 @@ BOOST_AUTO_TEST_CASE(a_rotation_key_that_is_no_rotation_is_an_error_that_names_i
 
 BOOST_AUTO_TEST_CASE(materials)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_loder_materials.glb");
+	std::shared_ptr<edge::Model> model = load_model_from_asset("test_gltf_loder_materials.glb");
 	check_common_loaded_model(*model);
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 2u);
 	BOOST_REQUIRE_EQUAL(model->joints().size(), 2u);
@@ -633,7 +637,7 @@ BOOST_AUTO_TEST_CASE(materials)
 
 BOOST_AUTO_TEST_CASE(tbn)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_loder_tbn.glb");
+	std::shared_ptr<edge::Model> model = load_model_from_asset("test_gltf_loder_tbn.glb");
 	check_common_loaded_model(*model);
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
 	BOOST_REQUIRE_EQUAL(model->joints().size(), 1u);
@@ -669,7 +673,7 @@ BOOST_AUTO_TEST_CASE(tbn)
 
 BOOST_AUTO_TEST_CASE(directions)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_loder_directions.glb");
+	std::shared_ptr<edge::Model> model = load_model_from_asset("test_gltf_loder_directions.glb");
 	check_common_loaded_model(*model);
 
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
@@ -689,7 +693,7 @@ namespace
 
 void check_uvs(std::string const &asset, std::vector<std::pair<float, float>> const &expected)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset(asset);
+	std::shared_ptr<edge::Model> model = load_model_from_asset(asset);
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
 	auto const *mesh = dynamic_cast<edge::StaticMeshPTBNT const *>(model->meshes()[0].get());
 	BOOST_REQUIRE(mesh);
@@ -728,7 +732,7 @@ BOOST_AUTO_TEST_CASE(a_material_whose_textures_read_different_uvs_is_an_error)
 
 BOOST_AUTO_TEST_CASE(a_normal_map_keeps_its_scale)
 {
-	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_uv_set_1.gltf");
+	std::shared_ptr<edge::Model> model = load_model_from_asset("test_uv_set_1.gltf");
 	BOOST_REQUIRE_EQUAL(model->materials().size(), 1u);
 	BOOST_CHECK_EQUAL(model->materials()[0]->normal_scale(), 0.5f);
 	BOOST_CHECK_EQUAL(load_model_from_asset("test_uv_transform.gltf")->materials()[0]->normal_scale(), 1.0f);
@@ -738,7 +742,7 @@ BOOST_AUTO_TEST_CASE(a_glTF_naming_what_it_has_not_is_an_error)
 {
 	// node 0's child 5 is not there: refused whole, with fastgltf's word for it, not imported without it
 	expect_load_error_contains("test_gltf_bad_index.gltf", "test_gltf_bad_index.gltf");
-	std::shared_ptr<edge::StaticModelPTBNT> model = make_model();
+	std::shared_ptr<edge::Model> model = make_model();
 	try
 	{
 		model->load_from_gltf(make_asset_path("test_gltf_bad_index.gltf"));
@@ -753,7 +757,7 @@ BOOST_AUTO_TEST_CASE(a_scene_without_nodes_keeps_the_numbers_of_the_scenes_after
 {
 	// Blender writes a scene of nothing first (a bake scene) and the one to show second: scene 1 is the second scene
 	// (fastgltf dropped a scene without "nodes", and scene 1 was not there: etc/patches)
-	std::shared_ptr<edge::StaticModelPTBNT> model = load_model_from_asset("test_gltf_scene_after_an_empty_one.gltf");
+	std::shared_ptr<edge::Model> model = load_model_from_asset("test_gltf_scene_after_an_empty_one.gltf");
 	BOOST_REQUIRE_EQUAL(model->meshes().size(), 1u);
 	BOOST_CHECK_EQUAL(model->meshes()[0]->name(), "triangle");
 }

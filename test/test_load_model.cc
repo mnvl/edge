@@ -14,13 +14,15 @@
 
 #include <boost/test/unit_test.hpp>
 
-#include "animated_model.h"
+#include "model.h"
+#include "animated_mesh.h"
 #include "load_model.h"
 #include "model_convert.h"
 #include "null_renderer.h"
 #include "scheduler.h"
 #include "model_data.h"
-#include "static_model.h"
+#include "model.h"
+#include "static_mesh.h"
 #include "test_fixture.h"
 
 namespace
@@ -70,10 +72,10 @@ struct Fixture
 	}
 };
 
-template <class M> void is_a(std::shared_ptr<edge::Model> const &model, std::string const &what)
+template <edge::MeshType M> void is_a(std::shared_ptr<edge::Model> const &model, std::string const &what)
 {
 	BOOST_REQUIRE_MESSAGE(model, what);
-	BOOST_CHECK_MESSAGE(dynamic_cast<M const *>(model.get()) != nullptr, what << " is a " << typeid(*model).name());
+	BOOST_CHECK_MESSAGE(model->mesh_type() == M, what << " is of a " << edge::describe(model->mesh_type()));
 }
 
 }
@@ -82,28 +84,28 @@ BOOST_FIXTURE_TEST_SUITE(load_model, Fixture)
 
 BOOST_AUTO_TEST_CASE(a_edge_file_makes_a_model_of_the_type_its_meshes_are)
 {
-	is_a<edge::StaticModelPTBNT>(edge::load_model(renderer, converted("test_gltf_loder_plane.glb")), "a plain file");
-	is_a<edge::StaticModelPTBNTC>(edge::load_model(renderer, converted("test_vertex_colors.glb")), "a coloured file");
-	is_a<edge::AnimatedModelPTBNJWT>(edge::load_model(renderer, converted("test_skinned_groups.glb")), "a skinned file");
-	is_a<edge::AnimatedModelPTBNJWTC>(edge::load_model(renderer, converted("test_skinned_colors.glb", true)), "a coloured skinned file");
+	is_a<edge::STATIC_PTBNT>(edge::load_model(renderer, converted("test_gltf_loder_plane.glb")), "a plain file");
+	is_a<edge::STATIC_PTBNTC>(edge::load_model(renderer, converted("test_vertex_colors.glb")), "a coloured file");
+	is_a<edge::SKINNED_PTBNJWT>(edge::load_model(renderer, converted("test_skinned_groups.glb")), "a skinned file");
+	is_a<edge::SKINNED_PTBNJWTC>(edge::load_model(renderer, converted("test_skinned_colors.glb", true)), "a coloured skinned file");
 }
 
 BOOST_AUTO_TEST_CASE(the_model_is_the_one_its_type_loads)
 {
 	std::string const file = converted("test_figure.glb");
 	std::shared_ptr<edge::Model> const any = edge::load_model(renderer, file);
-	auto typed = std::make_shared<edge::AnimatedModelPTBNJWT>(renderer);
+	auto typed = std::make_shared<edge::Model>(renderer, edge::SKINNED_PTBNJWT);
 	typed->load_from_file(file);
 	BOOST_CHECK(saved(*any, "any.edge") == saved(*typed, "typed.edge"));
 }
 
 BOOST_AUTO_TEST_CASE(a_glTF_makes_the_model_the_converter_would_make_of_it)
 {
-	is_a<edge::StaticModelPTBNT>(edge::load_model(renderer, asset("test_gltf_loder_plane.glb")), "a plain glTF");
-	is_a<edge::StaticModelPTBNTC>(edge::load_model(renderer, asset("test_vertex_colors.glb")), "a coloured glTF");
-	is_a<edge::AnimatedModelPTBNJWT>(edge::load_model(renderer, asset("test_skinned_groups.glb")), "a skinned glTF");
-	is_a<edge::AnimatedModelPTBNJWT>(edge::load_model(renderer, asset("test_skinned_colors.glb")), "a coloured skinned glTF");
-	is_a<edge::StaticModelPTBNT>(edge::load_model(renderer, asset("test_uv_set_1.gltf")), "a .gltf");
+	is_a<edge::STATIC_PTBNT>(edge::load_model(renderer, asset("test_gltf_loder_plane.glb")), "a plain glTF");
+	is_a<edge::STATIC_PTBNTC>(edge::load_model(renderer, asset("test_vertex_colors.glb")), "a coloured glTF");
+	is_a<edge::SKINNED_PTBNJWT>(edge::load_model(renderer, asset("test_skinned_groups.glb")), "a skinned glTF");
+	is_a<edge::SKINNED_PTBNJWT>(edge::load_model(renderer, asset("test_skinned_colors.glb")), "a coloured skinned glTF");
+	is_a<edge::STATIC_PTBNT>(edge::load_model(renderer, asset("test_uv_set_1.gltf")), "a .gltf");
 	// its options are the glTF's loading options
 	edge::GltfOptions keep;
 	keep.keep_cpu_copy = false;
