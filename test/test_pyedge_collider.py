@@ -44,8 +44,7 @@ def _octree(triangles: np.ndarray, meshes: np.ndarray):
     """What a program makes of a model's triangles: here pyrove's octree, each triangle with its mesh."""
     lo, hi = _box(triangles)
     octree = pyrove.OctreeTriangle3(pyrove.aabb3(pyrove.vec3(*lo.tolist()), pyrove.vec3(*hi.tolist())), 16, 1e-5)
-    for (a, b, c), mesh in zip(triangles.tolist(), meshes.tolist()):
-        octree.insert(pyrove.triangle3(pyrove.vec3(*a), pyrove.vec3(*b), pyrove.vec3(*c)), mesh)
+    octree.insert_triangles(triangles, meshes)       # the arrays as triangles() gives them
     octree.build()
     return octree
 
