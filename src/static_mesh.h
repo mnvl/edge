@@ -8,9 +8,9 @@
 #include <vector>
 #include <rove/aabb.h>
 #include "vertex.h"
-#include "vertex_array.h"
+#include "vertex_buffer.h"
 #include "index.h"
-#include "index_array.h"
+#include "index_buffer.h"
 #include "draw_call.h"
 #include "mesh.h"
 
@@ -44,11 +44,11 @@ public:
 	void draw_instances(Scheduler &scheduler, Joint *joint_ptr, std::shared_ptr<Camera> const &camera, std::vector<rove::matrix<4,4>> const &world_matrices,
 		unsigned lod = 0) override;
 
-	void set_vertices(GenericVertex *vertices, GenericVertex::format_type format, size_t count) override;
+	void set_vertices(std::span<GenericVertex const> vertices, GenericVertex::format_type format) override;
 	/// The mesh's vertices, every component of them, in its own layout: set_vertices() without the way through GenericVertex, for vertices
 	/// worked out on the CPU every frame.  Not a part of vertices(), which this ends.  Throws std::invalid_argument for none.
 	void set_own_vertices(std::span<vertex_type const> vertices);
-	void set_indices(unsigned *indices, size_t count) override;
+	void set_indices(std::span<unsigned const> indices) override;
 	void set_always_visible(bool flag) override;
 	std::size_t morph_targets_count() const override;
 	MeshType type() const override;
@@ -93,8 +93,8 @@ public:
 	std::vector<std::vector<vertex_type>> const &morph_target_deltas() const { return *morph_target_deltas_; }
 
 	/// The GPU buffers draw() binds; shallow copies share them.
-	std::shared_ptr<VertexBuffer> const &vertex_buffer() const { return vertex_array_->vertex_buffer(); }
-	std::shared_ptr<IndexBuffer> const &index_buffer() const { return index_array_->index_buffer(); }
+	std::shared_ptr<VertexBuffer> const &vertex_buffer() const { return vertex_buffer_; }
+	std::shared_ptr<IndexBuffer> const &index_buffer() const { return index_buffer_; }
 
 protected:
 	/// draw() and draw_instances(): the triangle groups' draw calls at @p world_matrix, drawn once for each of @p instances if any
@@ -108,8 +108,6 @@ protected:
 	/// The mesh has other vertices than it had (set_vertices(), set_own_vertices(), load_geometry()): whatever was worked out of the old
 	/// ones, or given for them, is forgotten.
 	virtual void vertices_changed() {}
-	using vertex_array_type = VertexArray<V>;
-	using index_array_type = IndexArray32;
 
 	// AABB over positions of all vertices before applyed transform
 	rove::aabb<3> bounds_;
@@ -121,15 +119,19 @@ protected:
 	rove::aabb<3> transformed_bounds(rove::matrix<4,4> const &transform) const;
 
 	GenericVertex::format_type initialized_vertex_components_;
-	std::shared_ptr<vertex_array_type> vertex_array_;
-	std::shared_ptr<index_array_type> index_array_;
+	std::shared_ptr<VertexBuffer> vertex_buffer_;
+	// held by this mesh and the copies that share vertex_buffer_ (shallow_copy()), and by nothing else: a count of 1 is a buffer that is
+	// this mesh's alone to write (the buffer itself is also held by the draw calls made of it)
+	std::shared_ptr<void const> vertex_buffer_sharers_;
+	std::size_t vertex_count() const { return vertex_buffer_->size() / sizeof(vertex_type); }
+	std::shared_ptr<IndexBuffer> index_buffer_;
 	bool always_visible_;
 	// never null; the mesh's copies (shallow_copy()) share it
 	std::shared_ptr<std::vector<std::vector<vertex_type>> const> morph_target_deltas_ =
 		std::make_shared<std::vector<std::vector<vertex_type>> const>();
 
 	/// A vertex array of @p count vertices that no copy of the mesh shares, holding those the mesh had (the rest zero).
-	void own_vertex_array(std::size_t count);
+	void own_vertex_buffer(std::size_t count);
 
 	/// Model::ensure_joints() of the mesh's model, if it has one.
 	void build_model_joints() const;

@@ -5,17 +5,12 @@
 #include <cmath>
 #include <fstream>
 #include <span>
-#include <initializer_list>
 #include <iterator>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-#include "texture.h"
 #include "file_bytes.h"
-#include "material.h"
-#include "uber_draw_call.h"
-#include "renderer.h"
 #include "stb_truetype.h"
 #include "font.h"
 
@@ -196,83 +191,5 @@ TextMask Font::rasterise(std::string const &line) const
 		mask.left = mask.top = 0;
 	return mask;
 }
-
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"          // the deprecated helpers' own definitions, one calling the other
-std::shared_ptr<Texture> make_text_texture(std::shared_ptr<Renderer> const &renderer, Font const &font, std::string const &line,
-	rove::vec<4> const &text_color, rove::vec<4> const &background_color)
-{
-	// the colours are (r, g, b, a); the texture's bytes B, G, R, A
-	auto const byte = [](float v) { return static_cast<unsigned char>(v * 255); };
-	unsigned char const bg[4] = {byte(background_color.z), byte(background_color.y), byte(background_color.x),
-		byte(background_color.w)};
-	unsigned char const fg[4] = {byte(text_color.z), byte(text_color.y), byte(text_color.x), byte(text_color.w)};
-
-	if (line.empty())
-	{
-		std::shared_ptr<Texture> texture = renderer->create_texture(1, 1, DEFAULT_PIXEL_FORMAT);
-		auto texels = texture->write(Contents::DISCARD);
-		std::copy(bg, bg + 4, texels.as<unsigned char>().begin());
-		texels.unmap();
-		return texture;
-	}
-
-	TextMask const mask = font.rasterise(line);
-	int const width = mask.coverage.width(), height = mask.coverage.height();
-	std::shared_ptr<Texture> texture = renderer->create_texture(width, height, DEFAULT_PIXEL_FORMAT);
-	auto texels = texture->write(Contents::DISCARD);
-	unsigned char *dst = texels.as<unsigned char>().data();
-	for (int y = 0; y < height; ++y)
-		for (int x = 0; x < width; ++x)
-		{
-			unsigned char const a = mask.coverage(x, y);
-			unsigned char *out = dst + 4 * (size_t(y) * width + x);
-			for (int k = 0; k < 4; ++k)
-				out[k] = static_cast<unsigned char>((fg[k] * a + bg[k] * (255 - a)) / 255);
-		}
-	texels.unmap();
-	return texture;
-}
-
-std::shared_ptr<DrawCall> make_text_draw_call(std::shared_ptr<Renderer> const &renderer, Font const &font, rove::vec<3> const &p1,
-	rove::vec<3> const &p2, rove::vec<3> const &p3, rove::vec<3> const &p4, std::string const &line,
-	rove::vec<4> const &text_color, rove::vec<4> const &background_color)
-{
-	std::shared_ptr<Texture> texture = make_text_texture(renderer, font, line, text_color, background_color);
-
-	std::shared_ptr<Material> material = renderer->create_material();
-	material->set_diffuse_texture(texture);
-
-	std::shared_ptr<VertexArrayPT> vertex_array = renderer->create_vertex_array<VERTEX_PT>(4);
-	{
-		auto vertices = vertex_array->write(Contents::DISCARD);
-		std::span<VERTEX_PT> const v = vertices.as<VERTEX_PT>();
-		v[0].position = p1;
-		v[0].texcoords.set(0, 0);
-		v[1].position = p2;
-		v[1].texcoords.set(1, 0);
-		v[2].position = p3;
-		v[2].texcoords.set(1, 1);
-		v[3].position = p4;
-		v[3].texcoords.set(0, 1);
-		vertices.unmap();
-	}
-
-	std::shared_ptr<IndexArray16> index_array = renderer->create_index_array<INDEX_U16>(6);
-	{
-		auto indices = index_array->write(Contents::DISCARD);
-		std::ranges::copy(std::initializer_list<INDEX_U16>{0, 1, 2, 0, 2, 3}, indices.as<INDEX_U16>().begin());
-		indices.unmap();
-	}
-
-	std::shared_ptr<UberDrawCall> draw_call = renderer->create_uber_draw_call();
-	draw_call->set_always_visible(true);
-	draw_call->set_vertex_buffer(vertex_array->vertex_buffer());
-	draw_call->set_index_buffer(index_array->index_buffer());
-	draw_call->set_material(material);
-	draw_call->set_triangles_count(2);
-	return draw_call;
-}
-#pragma GCC diagnostic pop
 
 }

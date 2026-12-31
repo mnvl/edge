@@ -27,6 +27,12 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `Mesh::set_vertices(vertices, format)` and `set_indices(indices)` take spans (they took a pointer and a count); no vertices is
+  `std::invalid_argument`.
+- A glTF is read by `read_gltf(file, options, type)` and refused with `GltfLoadError`: `GltfLoader`, a class of one static function, is
+  gone (`GltfLoader::read`, `GltfLoader::load_error`).
+- `Renderer::create_vertex_buffer_of<V>(count)` and `create_index_buffer_of<I>(count)` give the buffers themselves: `VertexArray<V>` and
+  `IndexArray<I>`, which held a buffer and added nothing to it, are gone with `create_vertex_array` and `create_index_array`.
 - A mesh's type is `MeshType` (`mesh_type.h`): whether it is skinned and its vertex format, two fields. It was a string,
   `"static_mesh:<number>"`, made and parsed back. `MeshData::type`, `Mesh::type()`, `Model::mesh_type()`,
   `BasicStaticMesh<V>::class_type()` and `GltfLoader::read(file, options, type)` take the place of `serialization_type`,
@@ -129,6 +135,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
+- `make_text_texture()` and `make_text_draw_call()` (`font.h`), deprecated: a texture and a draw call for each line of text.
+  `Font::rasterise()` into an atlas, or Dear ImGui (`edge_imgui`), draws text.
+- `triangle_iterator.h` from the installed headers: `Model::for_each_triangle()` walks a model's triangles.
 - `Model::build_octree()`, `Mesh::insert_triangles()` and `Model::octree_type` (pyedge's `Model.build_octree()`): edge gives the
   triangles (`for_each_triangle()`, `Model.triangles()`) and builds no collision structure. A `rove::octree` of them is
   `octree(model.bounds(world), 16, 1e-5)`, an `insert(triangle, mesh)` for each, and `build()`.

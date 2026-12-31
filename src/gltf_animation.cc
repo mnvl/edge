@@ -17,8 +17,7 @@ namespace edge
 
 namespace
 {
-
-using load_error = GltfLoader::load_error;
+using load_error = GltfLoadError;
 
 struct Vec3ChannelTrack
 {

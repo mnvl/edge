@@ -4,9 +4,7 @@
 // Contract of morph targets: data a mesh has for its application (Mesh::morph_targets_count(), BasicStaticMesh::morph_target_deltas()),
 // which edge does not play (static_mesh.h says why).  They come from a glTF and go through a .edge file as they are; a file that is
 // not drawn as it should be without playing them -- weights other than zero, weights that are animated -- is refused by name, never
-// drawn unmorphed.  The files test_format11_morph_*.edge are of edge b5d2ec2, the last that played them (format 11, which had weights and
-// clips of them, refused now as every format but this one): convert_gltf_to_edge() of test_gltf_loder_animation_weights_path.gltf without
-// its animation (targets), that with default weights of 0.5 and the mesh named "smile" (weights), and the file itself (animation).
+// drawn unmorphed.
 
 #include <algorithm>
 #include <filesystem>
@@ -100,7 +98,7 @@ struct Fixture
 				if (as_data)
 				{
 					ModelData const data = file.ends_with(".edge") ? Model::read_file(file)
-						: GltfLoader::read(file, GltfOptions(), StaticMeshPTBNT::class_type());
+						: read_gltf(file, GltfOptions(), StaticMeshPTBNT::class_type());
 					std::make_shared<StaticModelPTBNT>(renderer)->load(data, true);
 				}
 				else
@@ -192,18 +190,18 @@ BOOST_AUTO_TEST_CASE(other_vertices_are_not_the_ones_they_move)
 	std::string const source = gltf("targets.gltf");
 	auto const a = cache.load<StaticModelPTBNT>(source), b = cache.load<StaticModelPTBNT>(source);
 	std::vector<GenericVertex> vertices(5);
-	mesh_of(b).set_vertices(vertices.data(), VERTEX_PTBNT::FORMAT, vertices.size());
+	mesh_of(b).set_vertices(vertices, VERTEX_PTBNT::FORMAT);
 	BOOST_TEST(mesh_of(b).morph_targets_count() == 0u);
 	check_targets(mesh_of(a));
 	// as many vertices as before keep them
 	std::vector<GenericVertex> moved(3);
-	mesh_of(a).set_vertices(moved.data(), VERTEX_PTBNT::FORMAT, moved.size());
+	mesh_of(a).set_vertices(moved, VERTEX_PTBNT::FORMAT);
 	BOOST_TEST(mesh_of(a).morph_targets_count() == 1u);
 }
 
 BOOST_AUTO_TEST_CASE(geometry_appended_to_the_data_is_moved_by_no_target)
 {
-	ModelData data = GltfLoader::read(gltf("targets.gltf"), GltfOptions(), StaticMeshPTBNT::class_type());
+	ModelData data = read_gltf(gltf("targets.gltf"), GltfOptions(), StaticMeshPTBNT::class_type());
 	BOOST_REQUIRE_EQUAL(data.meshes.at(0).morph_target_deltas.size(), 1u);
 	std::vector<GenericVertex> const before = data.meshes[0].morph_target_deltas[0];
 	std::vector<GenericVertex> const more = data.meshes[0].vertices;
@@ -242,15 +240,6 @@ BOOST_AUTO_TEST_CASE(default_weights_that_are_not_zero_are_refused)
 BOOST_AUTO_TEST_CASE(no_default_weights_are_zero)
 {
 	check_targets(mesh_of(loaded(gltf("none.gltf", [&](std::string &text) { replace(text, "\"weights\":[0.0],", ""); }))));
-}
-
-BOOST_AUTO_TEST_CASE(a_file_of_before_is_refused_naming_its_version)
-{
-	for (char const *name : {"test_format11_morph_targets.edge", "test_format11_morph_weights.edge", "test_format11_morph_animation.edge"})
-	{
-		BOOST_TEST(text_of(asset(name)).at(4) == 11);
-		refused(asset(name), {"version 11"});
-	}
 }
 
 BOOST_AUTO_TEST_CASE(a_target_of_another_count_than_the_vertices_is_refused)

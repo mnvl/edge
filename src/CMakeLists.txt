@@ -42,8 +42,6 @@ SET(EDGE_CORE_SOURCES
   image.cc
   image.h
   index.h
-  index_array.cc
-  index_array.h
   index_buffer.cc
   index_buffer.h
   joint.h
@@ -110,12 +108,9 @@ SET(EDGE_CORE_SOURCES
   texture_io.cc
   texture_io.h
   tolerance.h
-  triangle_iterator.h
   uber_draw_call.cc
   uber_draw_call.h
   vertex.h
-  vertex_array.cc
-  vertex_array.h
   vertex_buffer.cc
   vertex_buffer.h
   vertex_traits.cc

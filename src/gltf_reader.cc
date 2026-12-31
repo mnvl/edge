@@ -29,11 +29,11 @@ std::vector<std::filesystem::path> gltf_named_files(fastgltf::Asset const &asset
 		if (!uri)
 			return;     // in the file: a .glb's chunk, a data: URI the parser decoded, a buffer view
 		if (!uri->uri.isLocalPath() || uri->uri.fspath().empty())
-			throw GltfLoader::load_error("glTF '" + filename + "' " + what + ": its URI '" + std::string(uri->uri.string()) + "' is not a file");
+			throw GltfLoadError("glTF '" + filename + "' " + what + ": its URI '" + std::string(uri->uri.string()) + "' is not a file");
 		std::filesystem::path path = uri->uri.fspath();
 		path = (path.is_relative() ? gltf.parent_path() / path : path).lexically_normal();
 		if (!std::filesystem::is_regular_file(path))
-			throw GltfLoader::load_error("glTF '" + filename + "' " + what + ": " + path.string() + " is not there");
+			throw GltfLoadError("glTF '" + filename + "' " + what + ": " + path.string() + " is not there");
 		if (std::find(files.begin(), files.end(), path) == files.end())
 			files.push_back(path);
 	};
@@ -48,12 +48,12 @@ fastgltf::Asset read_gltf_json(std::string const &filename)
 {
 	if (!std::filesystem::is_regular_file(filename))
 	{
-		throw GltfLoader::load_error("glTF '" + filename + "' is not there");
+		throw GltfLoadError("glTF '" + filename + "' is not there");
 	}
 	auto data = fastgltf::GltfDataBuffer::FromPath(std::filesystem::path(filename));
 	if (data.error() != fastgltf::Error::None)
 	{
-		throw GltfLoader::load_error("glTF '" + filename + "' could not be read: " + std::string(fastgltf::getErrorMessage(data.error())));
+		throw GltfLoadError("glTF '" + filename + "' could not be read: " + std::string(fastgltf::getErrorMessage(data.error())));
 	}
 	fastgltf::Parser parser(gltf_extensions());
 	// (the directory of "robot.glb" is the working directory, which fastgltf only takes by name)
@@ -61,7 +61,7 @@ fastgltf::Asset read_gltf_json(std::string const &filename)
 	fastgltf::Expected<fastgltf::Asset> asset = parser.loadGltf(data.get(), directory.empty() ? std::filesystem::path(".") : directory, fastgltf::Options::None);
 	if (asset.error() != fastgltf::Error::None)
 	{
-		throw GltfLoader::load_error("glTF '" + filename + "' could not be parsed: " + std::string(fastgltf::getErrorMessage(asset.error())));
+		throw GltfLoadError("glTF '" + filename + "' could not be parsed: " + std::string(fastgltf::getErrorMessage(asset.error())));
 	}
 	return std::move(asset.get());
 }

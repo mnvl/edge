@@ -209,7 +209,7 @@ BOOST_AUTO_TEST_CASE(asking_whether_a_glTF_has_vertex_colors)
 	BOOST_CHECK(edge::gltf_contents(asset("test_vertex_colors_ubyte.glb")).vertex_colors);
 	BOOST_CHECK(!edge::gltf_contents(asset("test_vertex_colors_none.glb")).vertex_colors);
 	BOOST_CHECK(!edge::gltf_contents(asset("test_gltf_loder_plane.glb")).vertex_colors);
-	BOOST_CHECK_THROW(edge::gltf_contents(asset("no_such.glb")).vertex_colors, edge::GltfLoader::load_error);
+	BOOST_CHECK_THROW(edge::gltf_contents(asset("no_such.glb")).vertex_colors, edge::GltfLoadError);
 }
 
 /// One primitive with them is enough: a mesh with them on some primitives is refused by the load, so the converter must not turn

@@ -52,28 +52,25 @@ struct GltfContents
 	std::vector<std::filesystem::path> files;
 };
 
-/// The GltfContents of the glTF file.  Reads the file's JSON only, not its buffers or images.  Throws GltfLoader::load_error for
+/// What a glTF file that cannot be read, or is not one edge loads, is refused with.
+class GltfLoadError: public std::runtime_error
+{
+public:
+	explicit GltfLoadError(std::string const &message):
+		std::runtime_error(message)
+	{
+	}
+};
+
+/// The GltfContents of the glTF file.  Reads the file's JSON only, not its buffers or images.  Throws GltfLoadError for
 /// a file that is missing or is not glTF, or that names a buffer or an image file that is not there or a URI that is not a file.
 GltfContents gltf_contents(std::string const &filename);
 
-class GltfLoader
-{
-public:
-	class load_error: public std::runtime_error
-	{
-	public:
-		explicit load_error(std::string const &message):
-			std::runtime_error(message)
-		{
-		}
-	};
-
-	/// The model of the glTF file @p filename as the structures a .edge file holds, which Model::load_from_gltf() loads: textures (decoded,
-	/// and compressed, sRGB, mipmapped as @p options say), materials, a joint for each node of the scene, meshes of @p mesh_type
-	/// (Mesh::type() of the model's meshes; the model's mesh_type()) with no pose boxes yet, clips.
-	/// Throws load_error for a file that cannot be read or is not one edge loads, std::invalid_argument for options that do not go
-	/// together, std::runtime_error for a mesh the type cannot hold (no COLOR_0 for one with a color, or a part of a mesh with it).
-	static ModelData read(std::string const &filename, GltfOptions const &options, MeshType const &mesh_type);
-};
+/// The model of the glTF file @p filename as the structures a .edge file holds, which Model::load_from_gltf() loads: textures (decoded,
+/// and compressed, sRGB, mipmapped as @p options say), materials, a joint for each node of the scene, meshes of @p mesh_type
+/// (Mesh::type() of the model's meshes; the model's mesh_type()) with no pose boxes yet, clips.
+/// Throws GltfLoadError for a file that cannot be read or is not one edge loads, std::invalid_argument for options that do not go
+/// together, std::runtime_error for a mesh the type cannot hold (no COLOR_0 for one with a color, or a part of a mesh with it).
+ModelData read_gltf(std::string const &filename, GltfOptions const &options, MeshType const &mesh_type);
 
 }

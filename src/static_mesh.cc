@@ -17,6 +17,7 @@
 #include "static_model.h"
 #include "renderer.h"
 #include "scheduler.h"
+#include "triangle_iterator.h"
 #include "static_mesh.h"
 
 namespace edge
@@ -206,8 +207,8 @@ void BasicStaticMesh<T>::add_draw_calls(Scheduler &scheduler, std::shared_ptr<Ca
 		std::shared_ptr<UberDrawCall> draw_call = Mesh::model()->renderer()->create_uber_draw_call();
 		draw_call->set_priority(Mesh::model()->priority());
 		draw_call->set_obb(bounds);
-		draw_call->set_vertex_buffer(vertex_array_->vertex_buffer());
-		draw_call->set_index_buffer(index_array_->index_buffer());
+		draw_call->set_vertex_buffer(vertex_buffer_);
+		draw_call->set_index_buffer(index_buffer_);
 		draw_call->set_material(triangles.material_ptr);
 		draw_call->set_minimal_vertex_index(triangles.minimal_vertex_index);
 		draw_call->set_first_index_offset(triangles.first_index_offset);
@@ -228,39 +229,40 @@ void BasicStaticMesh<T>::add_draw_calls(Scheduler &scheduler, std::shared_ptr<Ca
 template <vertex_layout T>
 std::span<T const> BasicStaticMesh<T>::vertices() const
 {
-	if (!vertex_array_)
+	if (!vertex_buffer_)
 	{
 		return {};
 	}
 	// (the mapping reads the buffer's CPU copy where it is, and ending it does nothing)
-	return std::as_const(*vertex_array_).read().template as<T const>();
+	return std::as_const(*vertex_buffer_).read().template as<T const>();
 }
 
 template <vertex_layout T>
 std::span<typename BasicStaticMesh<T>::index_type const> BasicStaticMesh<T>::indices() const
 {
-	if (!index_array_)
+	if (!index_buffer_)
 	{
 		return {};
 	}
-	return std::as_const(*index_array_).read().template as<index_type const>();
+	return std::as_const(*index_buffer_).read().template as<index_type const>();
 }
 
 template <vertex_layout T>
-void BasicStaticMesh<T>::own_vertex_array(std::size_t count)
+void BasicStaticMesh<T>::own_vertex_buffer(std::size_t count)
 {
-	if (vertex_array_ && vertex_array_.use_count() == 1 && vertex_array_->count() == count)
+	if (vertex_buffer_ && vertex_buffer_sharers_.use_count() == 1 && vertex_count() == count)
 	{
 		return;
 	}
-	std::shared_ptr<vertex_array_type> const had = vertex_array_;
-	vertex_array_ = Mesh::model()->renderer()->
-		template create_vertex_array<vertex_type>(count);
+	std::shared_ptr<VertexBuffer> const had = vertex_buffer_;
+	vertex_buffer_ = Mesh::model()->renderer()->
+		template create_vertex_buffer_of<vertex_type>(count);
+	vertex_buffer_sharers_ = std::make_shared<int const>(0);
 	if (!had)
 	{
 		return;      // (a buffer is made zero)
 	}
-	auto mapped = vertex_array_->write(Contents::DISCARD);
+	auto mapped = vertex_buffer_->write(Contents::DISCARD);
 	std::span<vertex_type> const own = mapped.template as<vertex_type>();
 	std::memset(static_cast<void *>(own.data()), 0, own.size_bytes());
 	auto const before = std::as_const(*had).read();
@@ -270,18 +272,23 @@ void BasicStaticMesh<T>::own_vertex_array(std::size_t count)
 }
 
 template <vertex_layout V>
-void BasicStaticMesh<V>::set_vertices(GenericVertex *vertices, GenericVertex::format_type format, size_t count)
+void BasicStaticMesh<V>::set_vertices(std::span<GenericVertex const> vertices, GenericVertex::format_type format)
 {
+	size_t const count = vertices.size();
+	if (count == 0)
+	{
+		throw std::invalid_argument("mesh '" + this->name() + "': set_vertices with no vertices");
+	}
 	EDGE_LOG_DEBUG("vertices: count = {}, format = {:x}", count, format);
 
-	if (vertex_array_ && vertex_array_->count() != count)
+	if (vertex_buffer_ && vertex_count() != count)
 	{
 		// they are offsets of as many vertices as there were
 		morph_target_deltas_ = std::make_shared<std::vector<std::vector<vertex_type>> const>();
 	}
 
-	own_vertex_array(count);
-	auto mapped = vertex_array_->write(Contents::KEEP);
+	own_vertex_buffer(count);
+	auto mapped = vertex_buffer_->write(Contents::KEEP);
 	std::span<vertex_type> const buffer = mapped.template as<vertex_type>();
 	bool const whole = initialized_vertex_components_ == 0 || vertex_type::FORMAT == format;
 	for (size_t i = 0; i < count; i++)
@@ -299,13 +306,11 @@ void BasicStaticMesh<V>::set_vertices(GenericVertex *vertices, GenericVertex::fo
 
 	if (format & GenericVertex::FORMAT_POSITION)
 	{
-		GenericVertex *vertex = vertices;
+		bounds_.lo = bounds_.hi = vertices.front().position;
 
-		bounds_.lo = bounds_.hi = vertex->position;
-
-		for (size_t i = 0; i < count; i++, vertex++)
+		for (GenericVertex const &vertex : vertices)
 		{
-			bounds_.extend(vertex->position);
+			bounds_.extend(vertex.position);
 		}
 
 		EDGE_LOG_DEBUG("bounds = ({}, {}, {}) x ({}, {}, {})", bounds_.lo.x, bounds_.lo.y, bounds_.lo.z,
@@ -323,13 +328,13 @@ void BasicStaticMesh<V>::set_own_vertices(std::span<vertex_type const> vertices)
 	{
 		throw std::invalid_argument("mesh '" + this->name() + "': set_own_vertices with no vertices");
 	}
-	if (vertex_array_ && vertex_array_->count() != vertices.size())
+	if (vertex_buffer_ && vertex_count() != vertices.size())
 	{
 		// they are offsets of as many vertices as there were
 		morph_target_deltas_ = std::make_shared<std::vector<std::vector<vertex_type>> const>();
 	}
-	own_vertex_array(vertices.size());
-	auto mapped = vertex_array_->write(Contents::DISCARD);
+	own_vertex_buffer(vertices.size());
+	auto mapped = vertex_buffer_->write(Contents::DISCARD);
 	std::ranges::copy(vertices, mapped.template as<vertex_type>().begin());
 	mapped.unmap();
 	bounds_.lo = bounds_.hi = vertices.front().position;
@@ -342,14 +347,15 @@ void BasicStaticMesh<V>::set_own_vertices(std::span<vertex_type const> vertices)
 }
 
 template <vertex_layout T>
-void BasicStaticMesh<T>::set_indices(unsigned *buffer, size_t count)
+void BasicStaticMesh<T>::set_indices(std::span<unsigned const> buffer)
 {
+	size_t const count = buffer.size();
 	EDGE_LOG_DEBUG("indices: count = {}", count);
 
-	index_array_ = Mesh::model()->renderer()->
-		template create_index_array<index_type>(count);
+	index_buffer_ = Mesh::model()->renderer()->
+		template create_index_buffer_of<index_type>(count);
 
-	auto mapped = index_array_->write(Contents::DISCARD);
+	auto mapped = index_buffer_->write(Contents::DISCARD);
 	std::span<index_type> const indices = mapped.template as<index_type>();
 	for (size_t i = 0; i < count; i++)
 	{
@@ -424,20 +430,19 @@ void BasicStaticMesh<T>::load_vertices(MeshData const &serialized)
 	always_visible_ = serialized.always_visible;
 	initialized_vertex_components_ = 0;
 	morph_target_deltas_ = std::make_shared<std::vector<std::vector<vertex_type>> const>();
-	vertex_array_.reset();
-	index_array_.reset();
+	vertex_buffer_.reset();
+	vertex_buffer_sharers_.reset();
+	index_buffer_.reset();
 	vertices_changed();          // (to none, where the file has none)
 
 	if (!serialized.vertices.empty())
 	{
-		std::vector<GenericVertex> vertices = serialized.vertices;
-		this->set_vertices(vertices.data(), vertex_type::FORMAT, vertices.size());
+		this->set_vertices(serialized.vertices, vertex_type::FORMAT);
 	}
 
 	if (!serialized.indices.empty())
 	{
-		std::vector<unsigned> indices = serialized.indices;
-		this->set_indices(indices.data(), indices.size());
+		this->set_indices(serialized.indices);
 	}
 
 	if (!serialized.morph_target_deltas.empty())

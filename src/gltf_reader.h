@@ -3,7 +3,7 @@
 
 #pragma once
 
-// GltfLoader::read()'s reader, edge's own (not installed for a client): a glTF file as the structures a .edge file holds (ModelData),
+// read_gltf()'s reader, edge's own (not installed for a client): a glTF file as the structures a .edge file holds (ModelData),
 // which Model::load() makes a model of.  Its parts: gltf_reader.cc (the file, its nodes as joints, skins, buffers), gltf_materials.cc
 // (images, textures, materials), gltf_meshes.cc (primitives as vertices), gltf_animation.cc (clips as keyframes).
 
@@ -98,11 +98,11 @@ public:
 	/// std::invalid_argument for options that do not go together.
 	GltfReader(std::string const &filename, GltfOptions const &options, MeshType const &mesh_type);
 
-	/// The model.  Throws GltfLoader::load_error for a file that cannot be read or is not one edge loads.
+	/// The model.  Throws GltfLoadError for a file that cannot be read or is not one edge loads.
 	ModelData read();
 
 private:
-	using load_error = GltfLoader::load_error;
+	using load_error = GltfLoadError;
 
 	// --- gltf_reader.cc: the file, its nodes, skins and buffers
 	void parse();

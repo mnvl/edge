@@ -232,7 +232,7 @@ void Model::share_animations_of(Model const &other)
 
 void Model::load_from_gltf(std::string const &filename, GltfOptions const &options)
 {
-	load(GltfLoader::read(filename, options, mesh_type()), options.keep_cpu_copy, false);
+	load(read_gltf(filename, options, mesh_type()), options.keep_cpu_copy, false);
 	// the boxes of the poses its clips make, which a .edge file has worked out already: they pose the model, and leave it as the
 	// glTF has it
 	compute_pose_bounds(options.pose_margin);

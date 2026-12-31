@@ -68,7 +68,7 @@ BOOST_AUTO_TEST_CASE(a_glTF_with_a_skin_is_skinned_and_one_without_is_not)
 
 BOOST_AUTO_TEST_CASE(asking_whether_a_missing_file_has_a_skin_is_an_error)
 {
-	BOOST_CHECK_THROW(edge::gltf_contents(asset("no_such.glb")).skin, edge::GltfLoader::load_error);
+	BOOST_CHECK_THROW(edge::gltf_contents(asset("no_such.glb")).skin, edge::GltfLoadError);
 }
 
 /// A .gltf in the fixture's directory naming @p buffer_uri and @p image_uris (an empty one: none), with nothing else in it.
@@ -118,11 +118,11 @@ BOOST_AUTO_TEST_CASE(a_gltf_naming_a_file_that_is_not_there_is_an_error_that_nam
 		edge::gltf_contents(gltf.string());
 		BOOST_FAIL("a missing image went unnoticed");
 	}
-	catch (edge::GltfLoader::load_error const &e)
+	catch (edge::GltfLoadError const &e)
 	{
 		BOOST_CHECK_NE(std::string(e.what()).find("gone.png"), std::string::npos);
 	}
-	BOOST_CHECK_THROW(edge::gltf_contents(write_gltf(dir, "nothing.bin", {}).string()), edge::GltfLoader::load_error);
+	BOOST_CHECK_THROW(edge::gltf_contents(write_gltf(dir, "nothing.bin", {}).string()), edge::GltfLoadError);
 }
 
 BOOST_AUTO_TEST_CASE(the_files_of_a_test_model_with_an_external_texture_are_it_and_its_texture)

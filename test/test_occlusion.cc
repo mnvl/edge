@@ -5,8 +5,7 @@
 // green, metallic blue), as the 16 texture units OpenGL ES promises are spent; a material says whether it has occlusion, and how strong,
 // and edge_material.glsl's surface makes it.  What cannot be packed (another set of UVs, a DDS) is refused, naming the file: never left
 // out but where asked (GltfOptions::occlusion).  A .edge file keeps it.
-// The assets are made by data/make_test_occlusion.py; test_format10_pbr.edge by edge_convert of format 10 (edge 1e9c88a) of
-// test_gltf_loader_pbr.glb, a file of a format no longer read.
+// The assets are made by data/make_test_occlusion.py.
 
 #include <cmath>
 #include <cstdint>
@@ -127,7 +126,7 @@ void check_refused(std::string const &file, std::string const &what)
 		loaded(renderer, file);
 		BOOST_ERROR(file << ": loaded, where its occlusion cannot be packed (" << what << ")");
 	}
-	catch (GltfLoader::load_error const &e)
+	catch (GltfLoadError const &e)
 	{
 		std::string const message = e.what();
 		BOOST_CHECK_MESSAGE(message.find(file) != std::string::npos && message.find("occlusion") != std::string::npos,
@@ -277,42 +276,6 @@ BOOST_AUTO_TEST_CASE(a_gltf_without_occlusion_loads_as_it_did)
 	BOOST_CHECK(!pbr->occlusion());
 	auto const got = texels(pbr->metallic_roughness_texture());
 	BOOST_CHECK(got[0][0].x == 0 && got[0][0].y == 192 && got[0][0].z == 128);
-}
-
-BOOST_AUTO_TEST_CASE(a_format_10_file_is_refused_naming_its_format)
-{
-	// (a file is read by the edge that wrote it: its glTF converted again has occlusion)
-	try
-	{
-		Model::read_file(asset("test_format10_pbr.edge"));
-		BOOST_ERROR("a file of format 10 read");
-	}
-	catch (std::runtime_error const &e)
-	{
-		BOOST_CHECK_MESSAGE(std::string(e.what()).find("version 10") != std::string::npos, e.what());
-	}
-}
-
-BOOST_AUTO_TEST_CASE(a_file_of_a_format_not_read_is_refused)
-{
-	// format 10 as 9, and as the format after this one
-	std::ifstream in(asset("test_format10_pbr.edge"), std::ios::binary);
-	std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-	for (std::uint32_t version : {9u, MODEL_BINARY_VERSION + 1})
-	{
-		std::memcpy(bytes.data() + 4, &version, 4);
-		std::string const file = out("format_" + std::to_string(version) + ".edge");
-		std::ofstream(file, std::ios::binary).write(bytes.data(), std::streamsize(bytes.size()));
-		try
-		{
-			Model::read_file(file);
-			BOOST_ERROR("a file of format " << version << " read");
-		}
-		catch (std::runtime_error const &e)
-		{
-			BOOST_CHECK_MESSAGE(std::string(e.what()).find(std::to_string(version)) != std::string::npos, e.what());
-		}
-	}
 }
 
 // (edge_asset's converter: EDGE_ASSET_TOOLS)

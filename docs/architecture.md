@@ -113,7 +113,7 @@ in the internal `meshes` vector and assign the `weak_ptr` from that entry.
 ### Index Buffer Size
 
 Models' meshes (`StaticMesh`, `AnimatedMesh`) index their vertices with 32-bit indices; `DynamicMesh` takes 16- or 32-bit ones, and
-`create_index_array<uint16_t>` / `<uint32_t>` are both there.
+`create_index_buffer_of<INDEX_U16>` / `<INDEX_U32>` are both there.
 
 ### Frustum Culling
 
