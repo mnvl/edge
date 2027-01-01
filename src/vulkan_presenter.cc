@@ -70,7 +70,7 @@ char const *present_mode_name(VkPresentModeKHR mode)
 	}
 }
 
-SwapchainGeometry choose_swapchain_geometry(VkSurfaceCapabilitiesKHR const &caps)
+SwapchainGeometry choose_swapchain_geometry(VkSurfaceCapabilitiesKHR const &caps, int width, int height)
 {
 	SwapchainGeometry geometry = {caps.currentTransform, caps.currentExtent};
 	bool const turned = caps.currentTransform == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR
@@ -80,14 +80,20 @@ SwapchainGeometry choose_swapchain_geometry(VkSurfaceCapabilitiesKHR const &caps
 	if (turned && caps.currentExtent.width != 0xFFFFFFFFu && (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR))
 	{
 		geometry.transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
-		geometry.extent = {caps.currentExtent.height, caps.currentExtent.width};
+		// Android gives the extent as the window lies now; where it lies across the window it is the panel's, and is turned
+		VkExtent2D const given = caps.currentExtent;
+		bool const across = (width > height && given.width < given.height) || (width < height && given.width > given.height);
+		if (across)
+		{
+			geometry.extent = {given.height, given.width};
+		}
 	}
 	return geometry;
 }
 
-bool swapchain_fits(SwapchainGeometry const &made, VkSurfaceCapabilitiesKHR const &now)
+bool swapchain_fits(SwapchainGeometry const &made, VkSurfaceCapabilitiesKHR const &now, int width, int height)
 {
-	SwapchainGeometry const wanted = choose_swapchain_geometry(now);
+	SwapchainGeometry const wanted = choose_swapchain_geometry(now, width, height);
 	return wanted.extent.width != 0xFFFFFFFFu && wanted.transform == made.transform && wanted.extent.width == made.extent.width
 		&& wanted.extent.height == made.extent.height;
 }
@@ -96,7 +102,7 @@ bool VulkanPresenter::suboptimal_matters() const
 {
 	VkSurfaceCapabilitiesKHR now;
 	check_vk_result(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device_, surface_, &now), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
-	return !swapchain_fits(made_for_, now);
+	return !swapchain_fits(made_for_, now, width_, height_);
 }
 
 void VulkanPresenter::attach(VkSurfaceKHR surface, bool vsync)
@@ -288,7 +294,7 @@ void VulkanPresenter::make_swapchain(int width, int height, std::string const &w
 
 	// A surface that says its size (currentExtent) is the size of the window; one that does not (Wayland) takes what
 	// the application asked for, within what it can do.
-	SwapchainGeometry const geometry = choose_swapchain_geometry(caps);
+	SwapchainGeometry const geometry = choose_swapchain_geometry(caps, width, height);
 	VkExtent2D extent = geometry.extent;
 	if (extent.width == 0xFFFFFFFFu)
 	{

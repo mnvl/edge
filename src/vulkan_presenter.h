@@ -124,16 +124,17 @@ enum class PresentAnswer
 /// other result: the device's.
 PresentAnswer present_answer(VkResult result, char const *what);
 
-/// The surface's own size (currentExtent) and transform, as capabilities report them, to the geometry of the swapchain.  A phone's panel is
-/// portrait however it is held: the surface says so with a 90 or 270 degree currentTransform and its extent in the panel's orientation.  The
-/// swapchain asks for no transform instead (the compositor turns the picture) with the extent turned back, so that what the application draws
-/// is upright; a surface that cannot do that is taken as it is.  A surface with no size of its own (currentExtent 0xFFFFFFFF) is left
-/// to the caller.
-SwapchainGeometry choose_swapchain_geometry(VkSurfaceCapabilitiesKHR const &capabilities);
+/// The surface's own size (currentExtent) and transform, as capabilities report them, to the geometry of the swapchain for a window of `width` x
+/// `height` pixels.  A phone's panel is portrait however it is held: the surface says so with a 90 or 270 degree currentTransform.  The swapchain
+/// asks for no transform instead (the compositor turns the picture), so that what the application draws is upright, and its extent lies as the window
+/// does: Android reports it so already, and one in the panel's orientation (the window landscape, the extent portrait, or the other way round) is
+/// turned.  A square window says nothing of it, and the extent is taken as it is.  A surface that cannot do without the transform is taken as
+/// it is.  A surface with no size of its own (currentExtent 0xFFFFFFFF) is left to the caller.
+SwapchainGeometry choose_swapchain_geometry(VkSurfaceCapabilitiesKHR const &capabilities, int width, int height);
 
-/// Whether a swapchain made for `made` is what the surface asks for now: the geometry it would choose from `now` is the same, size and
-/// transform.  A driver that answers every present with VK_SUBOPTIMAL_KHR (a turned panel, asked for no transform) is not a reason to make
+/// Whether a swapchain made for `made` is what the surface asks for now: the geometry it would choose from `now` for a window of `width` x `height`
+/// pixels is the same, size and transform.  A driver that answers every present with VK_SUBOPTIMAL_KHR (a turned panel, asked for no transform) is not a reason to make
 /// the swapchain again while this holds.  A surface with no size of its own cannot say, and is taken as not fitting.
-bool swapchain_fits(SwapchainGeometry const &made, VkSurfaceCapabilitiesKHR const &now);
+bool swapchain_fits(SwapchainGeometry const &made, VkSurfaceCapabilitiesKHR const &now, int width, int height);
 
 }

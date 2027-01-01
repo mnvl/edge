@@ -7,6 +7,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A phone held sideways got a swapchain with its sides exchanged (1080x2400 for a window of 2400x1080): the picture was squeezed into it
+  and stretched again by the compositor, with less than half of its detail across. Android reports `currentExtent` as the window lies, and
+  `present()` turned it all the same. Now it is turned only where it lies across the window, whose size `present()` is given.
 - The binormal edge makes for a glTF mesh that brings no `TANGENT` (`generate_tangent_space()`) goes up the picture, against v, as glTF
   has it and as a mesh that does bring `TANGENT` always had it. It went down the picture, so the green of a normal map was read upside
   down on every such mesh: what stands out was lit from above as if it were a dent. **A shader or a picture that made up for it (a

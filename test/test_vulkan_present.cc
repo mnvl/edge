@@ -35,30 +35,70 @@ VkSurfaceCapabilitiesKHR caps_of(VkSurfaceTransformFlagBitsKHR current, uint32_t
 }
 }
 
-// A phone's panel is portrait: held sideways its surface reports the panel's extent and a 90 degree transform.  The picture the game draws is
-// landscape, so the swapchain is made upright and the compositor turns it.
+// A phone's panel is portrait.  Held sideways its surface reports a 90 or 270 degree transform, and its extent in the orientation its window has now
+// (Android's guide to pre-rotation; seen on a phone: 2400x1080, rotate 90): the swapchain is made for no transform at just that extent, and the
+// compositor turns the picture.  Turned back it would be 1080 wide for a window of 2400, and stretched.
 BOOST_AUTO_TEST_CASE(a_turned_surface_gets_an_upright_swapchain_when_it_allows_no_transform)
 {
 	uint32_t const all = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR;
 	for (auto turned : {VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR})
 	{
-		SwapchainGeometry const g = choose_swapchain_geometry(caps_of(turned, 1080, 2400, all));
+		SwapchainGeometry const g = choose_swapchain_geometry(caps_of(turned, 2400, 1080, all), 2400, 1080);
+		BOOST_CHECK_EQUAL(g.transform, VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR);
+		BOOST_CHECK_EQUAL(g.extent.width, 2400u);
+		BOOST_CHECK_EQUAL(g.extent.height, 1080u);
+		// a window a little smaller than its surface (bars) is lying down no less
+		SwapchainGeometry const barred = choose_swapchain_geometry(caps_of(turned, 2400, 1080, all), 2310, 1008);
+		BOOST_CHECK_EQUAL(barred.extent.width, 2400u);
+		BOOST_CHECK_EQUAL(barred.extent.height, 1080u);
+		// a tablet whose panel is landscape, held upright
+		SwapchainGeometry const tablet = choose_swapchain_geometry(caps_of(turned, 1600, 2560, all), 1600, 2560);
+		BOOST_CHECK_EQUAL(tablet.extent.width, 1600u);
+		BOOST_CHECK_EQUAL(tablet.extent.height, 2560u);
+	}
+}
+
+// A surface that reports the panel's extent though its window lies across it: the window's size tells, and the extent is turned to lie as it does.
+BOOST_AUTO_TEST_CASE(an_extent_in_the_panels_orientation_is_turned_to_the_windows)
+{
+	uint32_t const all = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR;
+	for (auto turned : {VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR})
+	{
+		SwapchainGeometry const g = choose_swapchain_geometry(caps_of(turned, 1080, 2400, all), 2400, 1080);
 		BOOST_CHECK_EQUAL(g.transform, VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR);
 		BOOST_CHECK_EQUAL(g.extent.width, 2400u);
 		BOOST_CHECK_EQUAL(g.extent.height, 1080u);
 	}
-	// an upright surface is left as it is
-	SwapchainGeometry const upright = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 1280, 800, all));
-	BOOST_CHECK_EQUAL(upright.transform, VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR);
-	BOOST_CHECK_EQUAL(upright.extent.width, 1280u);
-	BOOST_CHECK_EQUAL(upright.extent.height, 800u);
+}
+
+BOOST_AUTO_TEST_CASE(a_surface_that_is_not_turned_or_says_no_size_is_left_as_it_is)
+{
+	uint32_t const all = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR;
+	// an upright surface, and one whose window has not told its new size yet
+	for (auto const &[w, h] : {std::pair(1280, 800), std::pair(800, 1280)})
+	{
+		SwapchainGeometry const upright = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 1280, 800, all), w, h);
+		BOOST_CHECK_EQUAL(upright.transform, VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR);
+		BOOST_CHECK_EQUAL(upright.extent.width, 1280u);
+		BOOST_CHECK_EQUAL(upright.extent.height, 800u);
+	}
+	// turned by 180 degrees its sides are where they were
+	SwapchainGeometry const over = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR, 1080, 2400, all | VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR), 1080, 2400);
+	BOOST_CHECK_EQUAL(over.extent.width, 1080u);
+	BOOST_CHECK_EQUAL(over.extent.height, 2400u);
 	// a turned surface that cannot do without the transform keeps it and its extent
-	SwapchainGeometry const stuck = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 2400, VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR));
+	SwapchainGeometry const stuck = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 2400, VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR), 2400, 1080);
 	BOOST_CHECK_EQUAL(stuck.transform, VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR);
 	BOOST_CHECK_EQUAL(stuck.extent.width, 1080u);
 	// a surface with no size of its own is not touched: the caller's size is used
-	SwapchainGeometry const free = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 0xFFFFFFFFu, 0xFFFFFFFFu, all));
+	SwapchainGeometry const free = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 0xFFFFFFFFu, 0xFFFFFFFFu, all), 2400, 1080);
 	BOOST_CHECK_EQUAL(free.extent.width, 0xFFFFFFFFu);
+	BOOST_CHECK_EQUAL(free.extent.height, 0xFFFFFFFFu);
+	// a square window says nothing of how it lies: the surface is believed
+	SwapchainGeometry const square = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1100, 1000, all), 1000, 1000);
+	BOOST_CHECK_EQUAL(square.transform, VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR);
+	BOOST_CHECK_EQUAL(square.extent.width, 1100u);
+	BOOST_CHECK_EQUAL(square.extent.height, 1000u);
 }
 
 // A driver that is asked for no transform on a turned panel answers every present with VK_SUBOPTIMAL_KHR, however well the swapchain fits what
@@ -68,23 +108,27 @@ BOOST_AUTO_TEST_CASE(a_swapchain_made_for_the_geometry_the_surface_still_asks_fo
 {
 	uint32_t const all = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR;
 	// a turned panel: the swapchain the geometry chose is the one it still asks for, and a flip to the other landscape changes nothing for it
-	SwapchainGeometry const landscape = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 2400, all));
-	BOOST_CHECK(swapchain_fits(landscape, caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 2400, all)));
-	BOOST_CHECK(swapchain_fits(landscape, caps_of(VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR, 1080, 2400, all)));
+	SwapchainGeometry const landscape = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 2400, all), 2400, 1080);
+	BOOST_CHECK(swapchain_fits(landscape, caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 2400, all), 2400, 1080));
+	BOOST_CHECK(swapchain_fits(landscape, caps_of(VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR, 1080, 2400, all), 2400, 1080));
+	// so it is where the surface reports its window's orientation, and a swapchain made the other way round does not fit there
+	BOOST_CHECK(swapchain_fits(landscape, caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 2400, 1080, all), 2400, 1080));
+	BOOST_CHECK(swapchain_fits(landscape, caps_of(VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR, 2400, 1080, all), 2400, 1080));
+	BOOST_CHECK(!swapchain_fits({VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, {1080, 2400}}, caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 2400, 1080, all), 2400, 1080));
 	// the phone held upright: the surface wants a portrait picture now
-	BOOST_CHECK(!swapchain_fits(landscape, caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 1080, 2400, all)));
+	BOOST_CHECK(!swapchain_fits(landscape, caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 1080, 2400, all), 2400, 1080));
 	// a window of another size (split screen, a resized window)
-	BOOST_CHECK(!swapchain_fits(landscape, caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 1200, all)));
+	BOOST_CHECK(!swapchain_fits(landscape, caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 1200, all), 2400, 1080));
 	// an upright surface: the same size fits, another does not
-	SwapchainGeometry const desktop = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 1280, 800, all));
-	BOOST_CHECK(swapchain_fits(desktop, caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 1280, 800, all)));
-	BOOST_CHECK(!swapchain_fits(desktop, caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 1920, 1080, all)));
+	SwapchainGeometry const desktop = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 1280, 800, all), 1280, 800);
+	BOOST_CHECK(swapchain_fits(desktop, caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 1280, 800, all), 1280, 800));
+	BOOST_CHECK(!swapchain_fits(desktop, caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 1920, 1080, all), 1280, 800));
 	// a turned surface that keeps its transform: it fits while it stays so, and not once it is turned the other way
-	SwapchainGeometry const stuck = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 2400, VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR));
-	BOOST_CHECK(swapchain_fits(stuck, caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 2400, VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR)));
-	BOOST_CHECK(!swapchain_fits(stuck, caps_of(VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR, 1080, 2400, VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR)));
+	SwapchainGeometry const stuck = choose_swapchain_geometry(caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 2400, VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR), 2400, 1080);
+	BOOST_CHECK(swapchain_fits(stuck, caps_of(VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR, 1080, 2400, VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR), 2400, 1080));
+	BOOST_CHECK(!swapchain_fits(stuck, caps_of(VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR, 1080, 2400, VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR), 2400, 1080));
 	// a surface with no size of its own cannot say: the swapchain is made again, as it was
-	BOOST_CHECK(!swapchain_fits(desktop, caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 0xFFFFFFFFu, 0xFFFFFFFFu, all)));
+	BOOST_CHECK(!swapchain_fits(desktop, caps_of(VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, 0xFFFFFFFFu, 0xFFFFFFFFu, all), 1280, 800));
 }
 
 namespace
