@@ -7,6 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Materials' textures are filtered anisotropically (8, as by Vulkan and Metal) by the OpenGL ES renderer too, WebGL's with it, where
+  `GL_EXT_texture_filter_anisotropic` is there: a ground seen low was a blur.
 - A phone held sideways got a swapchain with its sides exchanged (1080x2400 for a window of 2400x1080): the picture was squeezed into it
   and stretched again by the compositor, with less than half of its detail across. Android reports `currentExtent` as the window lies, and
   `present()` turned it all the same. Now it is turned only where it lies across the window, whose size `present()` is given.

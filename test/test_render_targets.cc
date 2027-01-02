@@ -840,3 +840,59 @@ BOOST_AUTO_TEST_CASE_TEMPLATE(a_depth_cube_compares_a_point_with_what_its_face_s
 }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(material_sampler)
+
+/// A ground seen low: a pixel covers one texel across and eight away.  Fine stripes running away stay stripes: a sampler that is not anisotropic reads
+/// the level as coarse as the long side, where they are one grey (the grass of a pitch was a blur in a browser).  Where nothing changes from pixel
+/// to pixel the colour is the texture's.
+BOOST_AUTO_TEST_CASE_TEMPLATE(stripes_along_a_ground_seen_low_stay_sharp, F, Backends)
+{
+	F fixture;
+	auto const &renderer = fixture.renderer;
+	BOOST_REQUIRE_MESSAGE(renderer, "renderer unavailable: " << fixture.error);
+	TextureUsage usage;
+	usage.mipmaps = true;
+	std::shared_ptr<Texture> const stripes = renderer->create_texture(SIZE, SIZE, PixelFormat::A8R8G8B8, usage);
+	{
+		auto mapping = stripes->write(Contents::DISCARD);
+		auto const texels = mapping.template as<rove::bgra<uint8_t>>();
+		for (int y = 0; y < SIZE; ++y)
+			for (int x = 0; x < SIZE; ++x)
+			{
+				uint8_t const shade = x / 2 % 2 ? 255 : 0;
+				texels[std::size_t(y * SIZE + x)] = rove::bgra<uint8_t>(shade, shade, shade, 255);
+			}
+	}
+	std::shared_ptr<Material> const m = material(renderer, "test_contract.vert", "test_contract.frag");
+	m->set_diffuse_texture(stripes);
+	// how many times the texture goes down the picture, and where across it is read (below 0: all of it across)
+	auto const drawn = [&](float times, float across) {
+		std::vector<VERTEX_PT> v(4);
+		float const xy[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+		for (int i = 0; i < 4; ++i)
+		{
+			v[i].position = rove::vec<3>(xy[i][0], xy[i][1], 0);
+			v[i].texcoords = rove::vec<2>(across < 0 ? 0.5f * xy[i][0] + 0.5f : across, times * (0.5f * xy[i][1] + 0.5f));
+		}
+		std::shared_ptr<RenderTarget> const target = renderer->create_render_target(SIZE, SIZE, PixelFormat::R32G32B32A32F);
+		renderer->begin_frame();
+		pass(renderer, target, call(renderer, m, flat_view(), v, {0, 1, 2, 0, 2, 3}));
+		renderer->finish_frame();
+		target->color_texture()->download();
+		return Image<Rgba>(target->color_texture()->template pixels<Rgba>());
+	};
+	Image<Rgba> const low = drawn(8, -1);
+	float least = 1e9f;
+	for (int y = 2; y < SIZE - 2; ++y)
+		for (int x = 2; x + 2 < SIZE - 2; ++x)
+			least = std::min(least, std::max({std::abs(low(x, y).r - low(x + 1, y).r), std::abs(low(x + 1, y).r - low(x + 2, y).r)}));
+	BOOST_CHECK_GT(least, 0.5f);
+
+	Image<Rgba> const still = drawn(0, 3.0f / SIZE);          // (the middle of the first white stripe)
+	for (int y = 2; y < SIZE - 2; ++y)
+		for (int x = 2; x < SIZE - 2; ++x)
+			BOOST_REQUIRE_CLOSE(still(x, y).r, 1.0f, 1.0f);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
