@@ -116,6 +116,10 @@ public:
 	uint64_t frame_serial() const override { return frame_serial_; }
 	/// Joint matrices of the skeleton a draw is skinned by, at most this many (std::length_error for more).
 	static constexpr size_t MAX_JOINT_MATRICES = 256;
+	/// The anisotropy the material sampler asks for of the GL whose GL_RENDERER is `renderer_name` and whose limit is `limit`: 8 at most, and none (1)
+	/// on llvmpipe, Mesa's CPU renderer, which samples NaN anisotropically where the UVs do not change (Mesa 25.0).
+	static float sampler_anisotropy(char const *renderer_name, float limit);
+
 
 	/// What every draw sees at its bindings (see Renderer): the draw constants (binding 8), its matrices, are written for the draw by
 	/// bind_draw_constants(); the frame constants (9) are set by set_frame_constants().

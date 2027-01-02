@@ -284,7 +284,10 @@ void GLESRenderer::init()
 		constexpr GLenum TEXTURE_MAX_ANISOTROPY = 0x84FE, MAX_TEXTURE_MAX_ANISOTROPY = 0x84FF;
 		GLfloat most = 1;
 		glGetFloatv(MAX_TEXTURE_MAX_ANISOTROPY, &most);
-		glSamplerParameterf(material_sampler_, TEXTURE_MAX_ANISOTROPY, std::min(8.0f, most));
+		auto const *const name = reinterpret_cast<char const *>(glGetString(GL_RENDERER));
+		if (!name)
+			throw std::runtime_error("OpenGL ES gives no GL_RENDERER");
+		glSamplerParameterf(material_sampler_, TEXTURE_MAX_ANISOTROPY, sampler_anisotropy(name, most));
 	}
 	else
 		EDGE_LOG_WARN("the OpenGL ES has no anisotropic filtering: textures are filtered without it");
@@ -302,6 +305,11 @@ void GLESRenderer::init()
 	glSamplerParameteri(compare_sampler_, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
 	glSamplerParameteri(compare_sampler_, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
 	check_gl("creating the renderer");
+}
+
+float GLESRenderer::sampler_anisotropy(char const *renderer_name, float limit)
+{
+	return std::strncmp(renderer_name, "llvmpipe", 8) == 0 ? 1.0f : std::min(8.0f, limit);
 }
 
 GpuTimer &GLESRenderer::gpu_timer() const
