@@ -15,6 +15,7 @@
 #include "gles_render_target.h"
 #include "gles_renderer.h"
 #include "gles_texture.h"
+#include "log.h"
 #include "material.h"
 #include "pixel.h"
 #include "shader_program.h"
@@ -276,6 +277,20 @@ void GLESRenderer::init()
 	glSamplerParameteri(material_sampler_, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glSamplerParameteri(material_sampler_, GL_TEXTURE_WRAP_S, GL_REPEAT);
 	glSamplerParameteri(material_sampler_, GL_TEXTURE_WRAP_T, GL_REPEAT);
+	// ... and is anisotropic, 8 as Vulkan's: without it what is seen low (the ground) takes the level of detail of its long side, and is a blur
+	if (context_->has_extension("GL_EXT_texture_filter_anisotropic"))
+	{
+		// (GLES2/gl2ext.h's names, WebGL's EXT_texture_filter_anisotropic the same)
+		constexpr GLenum TEXTURE_MAX_ANISOTROPY = 0x84FE, MAX_TEXTURE_MAX_ANISOTROPY = 0x84FF;
+		GLfloat most = 1;
+		glGetFloatv(MAX_TEXTURE_MAX_ANISOTROPY, &most);
+		auto const *const name = reinterpret_cast<char const *>(glGetString(GL_RENDERER));
+		if (!name)
+			throw std::runtime_error("OpenGL ES gives no GL_RENDERER");
+		glSamplerParameterf(material_sampler_, TEXTURE_MAX_ANISOTROPY, sampler_anisotropy(name, most));
+	}
+	else
+		EDGE_LOG_WARN("the OpenGL ES has no anisotropic filtering: textures are filtered without it");
 	glGenSamplers(1, &global_sampler_);
 	glSamplerParameteri(global_sampler_, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glSamplerParameteri(global_sampler_, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -290,6 +305,11 @@ void GLESRenderer::init()
 	glSamplerParameteri(compare_sampler_, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
 	glSamplerParameteri(compare_sampler_, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
 	check_gl("creating the renderer");
+}
+
+float GLESRenderer::sampler_anisotropy(char const *renderer_name, float limit)
+{
+	return std::strncmp(renderer_name, "llvmpipe", 8) == 0 ? 1.0f : std::min(8.0f, limit);
 }
 
 GpuTimer &GLESRenderer::gpu_timer() const
